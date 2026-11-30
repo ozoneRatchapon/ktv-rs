@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.42.0] - 2026-12-01
+## [0.42.0] - 2026-12-01 (`b9261ae2`)
 ### Added
 - Medley on the beat: when a song's beat has been tapped on this device (**Tap** in the practice row), its medley part is played on the beat. The part starts on the nearest beat and lasts a whole number of bars (the song is assumed to be in 4). A later part starts a bar early, and four clicks count it in, so the join lands on the beat. The medley builder marks these parts "♩ 120 · on the beat". Parts without a tapped beat play exactly as marked, and the saved medley is never changed.
 
