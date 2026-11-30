@@ -71,7 +71,7 @@ fn test_every_part_of_one_queued_medley_shares_its_take_id_and_the_next_medley_d
         book.add_song(&builtin_catalog()[i]).unwrap();
     }
     let parts = |book: &MedleyBook| {
-        slots(&book.draft).unwrap().into_iter().map(|(_, slot)| (builtin_catalog()[0].clone(), slot)).collect::<Vec<_>>()
+        slots(&book.draft, &Default::default()).unwrap().into_iter().map(|(_, slot)| (builtin_catalog()[0].clone(), slot)).collect::<Vec<_>>()
     };
     let mut booth = Booth::default();
     booth.add_medley(parts(&book), Requester::Singer, Placement::Now);

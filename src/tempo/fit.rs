@@ -10,6 +10,8 @@ pub const MIN_BPM: f64 = 40.0;
 pub const MAX_BPM: f64 = 240.0;
 /// Clicks before the part.
 pub const COUNT_IN_BEATS: u32 = 4;
+/// Beats in a bar. Only the beat is tapped, never the metre, so every song is taken to be in 4 (most pop is).
+pub const BEATS_PER_BAR: u32 = 4;
 /// Playback starts this long before the first click, so the video is already running when it sounds.
 pub const PRE_ROLL_SECS: f64 = 1.0;
 /// A tap further than this from its beat (as a share of a beat) is a slip and is left out of the fit.
@@ -18,6 +20,11 @@ const MAX_TAP_ERROR: f64 = 0.2;
 impl BeatGrid {
     pub fn bpm(&self) -> f64 {
         60.0 / self.period
+    }
+
+    /// Seconds in one bar of [`BEATS_PER_BAR`] beats.
+    pub fn bar(&self) -> f64 {
+        self.period * f64::from(BEATS_PER_BAR)
     }
 
     /// The beat closest to `t`.

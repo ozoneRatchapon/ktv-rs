@@ -55,10 +55,10 @@ pub struct QueueItem {
 }
 
 impl QueueItem {
-    /// Karaoke second this entry plays from: a medley part's start, else the song's (with or without its intro).
+    /// Karaoke second this entry plays from: a medley part's start (or its lead-in), else the song's (with or without its intro).
     pub fn start_at(&self, skip_intro: bool) -> f64 {
         match &self.part {
-            Some(slot) => slot.span.start,
+            Some(slot) => slot.play_from(),
             None => self.song.start_sec(skip_intro) as f64,
         }
     }

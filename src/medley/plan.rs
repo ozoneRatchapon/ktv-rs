@@ -1,6 +1,8 @@
 //! Medley building: parts (marked or guessed), the draft, saved medleys, and the queue slots a medley becomes.
 
+use super::beat::on_beat;
 use super::types::{Edge, Medley, MedleyBook, MedleyError, MedleyPart, MedleySlot, PartSource, Span};
+use crate::tempo::BeatGrids;
 use crate::types::Song;
 
 /// A part shorter than this is a slip of the finger, not a section.
@@ -81,8 +83,9 @@ pub(super) fn clean_title(title: &str) -> String {
     title.trim().chars().take(MAX_TITLE_CHARS).collect()
 }
 
-/// The queue entries a medley becomes, in order: each part's song id and its slot.
-pub fn slots(medley: &Medley) -> Result<Vec<(String, MedleySlot)>, MedleyError> {
+/// The queue entries a medley becomes, in order: each part's song id and its slot. A part whose song has a tapped
+/// beat grid in `grids` is put on the beat ([`super::on_beat`]); the saved medley is left as marked.
+pub fn slots(medley: &Medley, grids: &BeatGrids) -> Result<Vec<(String, MedleySlot)>, MedleyError> {
     if medley.parts.len() < MIN_PARTS {
         return Err(MedleyError::TooFewParts);
     }
@@ -92,7 +95,11 @@ pub fn slots(medley: &Medley) -> Result<Vec<(String, MedleySlot)>, MedleyError> 
         .parts
         .iter()
         .enumerate()
-        .map(|(i, p)| (p.song_id.clone(), MedleySlot { title: title.clone(), index: i as u32, count, span: p.span }))
+        .map(|(i, p)| {
+            let beat = grids.get(&p.song_id).copied();
+            let span = beat.map_or(p.span, |grid| on_beat(p.span, &grid, p.duration_secs));
+            (p.song_id.clone(), MedleySlot { title: title.clone(), index: i as u32, count, span, beat })
+        })
         .collect())
 }
 

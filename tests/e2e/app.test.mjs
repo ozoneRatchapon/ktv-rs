@@ -745,6 +745,53 @@ test('medley key hint: with chord charts on this device, each join says same / n
   assert.equal(await page.eval(keys), JSON.stringify(['key C', 'C → G · near key', 'G → D · near key']));
 }));
 
+test('medley on the beat: with tapped beat grids, parts start on a beat and last whole bars, and a later part starts a bar (plus pre-roll) early to be clicked in', () => with_page({}, async (page) => {
+  const open_queue = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
+  const button = (scope, label) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  const set_input = (id, value) => page.eval(`(() => { const i = document.getElementById(${JSON.stringify(id)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const beats = `JSON.stringify([...document.querySelectorAll('.medley-part')].map((p) => p.querySelector('.medley-beat')?.textContent ?? null))`;
+
+  await page.eval(open_queue);
+  await page.wait_for(`!!document.getElementById('medley_code')`);
+  for (const code of ['10001', '10005']) {
+    await set_input('medley_code', code);
+    await page.eval(`${button('.medley-add button', 'Add')}.click()`);
+  }
+  await page.wait_for(`document.querySelectorAll('.medley-part').length === 2`);
+  assert.equal(await page.eval(beats), '[null,null]', 'no beat grids: played as marked');
+
+  // 120 BPM grids (beats at 0.25 + k / 2, bars of 2 s) for both songs, as Tap would save them
+  const spans = JSON.parse(await page.eval(`(() => {
+    const parts = JSON.parse(localStorage.getItem('ktv.medleys.v1')).draft.parts;
+    localStorage.setItem('ktv.tempo.v1', JSON.stringify(Object.fromEntries(parts.map((p) => [p.song_id, { period: 0.5, anchor: 0.25 }]))));
+    return JSON.stringify(parts.map((p) => p.span));
+  })()`));
+  await page.reload();
+  await page.eval(open_queue);
+  await page.wait_for(`document.querySelectorAll('.medley-part .medley-beat').length === 2`);
+  assert.equal(await page.eval(beats), JSON.stringify(['♩ 120 · on the beat', '♩ 120 · on the beat']));
+  const on_beat = ({ start, end }) => {
+    const s = 0.25 + Math.round((start - 0.25) / 0.5) * 0.5;
+    return { start: s, end: s + Math.max(3, Math.round((end - s) / 2)) * 2 };
+  };
+  const [one, two] = spans.map(on_beat);
+
+  await page.eval(`${button('.medley-actions button', 'Play now')}.click()`);
+  await page.wait_for(`document.querySelector('.medley-banner')?.textContent.startsWith('Medley 1/2')`);
+  let part = JSON.parse(await page.eval(`JSON.stringify(window.KtvSync.debug().part)`));
+  assert.ok(Math.abs(part.end - one.end) < 1e-6, `part 1 ends on a bar line: ${part.end} vs ${one.end}`);
+  // The first part is introduced by the MC: no lead-in, it starts at its own (beat) start
+  assert.ok(await page.eval(`document.getElementById('ktv-youtube-player').src.includes('start=${Math.floor(one.start)}&')`), `part 1 starts at ${one.start}`);
+
+  await page.eval(`(() => { const k = window.KtvSync; k.on_message(false, { event: 'infoDelivery', info: { currentTime: ${part.end} + 0.5, playerState: 1 } }); k.tick(); })()`);
+  await page.wait_for(`document.querySelector('.medley-banner')?.textContent.startsWith('Medley 2/2')`);
+  part = JSON.parse(await page.eval(`JSON.stringify(window.KtvSync.debug().part)`));
+  assert.ok(Math.abs(part.end - two.end) < 1e-6, `part 2 ends on a bar line: ${part.end} vs ${two.end}`);
+  // A join: one bar (4 beats, 2 s) of clicks before its first beat, and 1 s of pre-roll before that
+  const lead = Math.floor(two.start - 2 - 1);
+  await page.wait_for(`document.getElementById('ktv-youtube-player')?.src.includes('start=${lead}&')`);
+}));
+
 test('medley score: each part gets its own card, and after the last part the card shows the whole medley\'s total', () => with_page({ fake_mic: true }, async (page) => {
   const button = (scope, label) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((b) => b.textContent === ${JSON.stringify(label)})`;
   const set_input = (id, value) => page.eval(`(() => { const i = document.getElementById(${JSON.stringify(id)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);

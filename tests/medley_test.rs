@@ -133,13 +133,13 @@ fn test_save_needs_two_parts_names_it_and_replaces_by_title() {
 fn test_slots_carry_title_position_and_span() {
     let book = book_with(&[0, 1, 2]);
     let medley = Medley { title: "  ".to_string(), ..book.draft.clone() };
-    let slots = medley::slots(&medley).unwrap();
+    let slots = medley::slots(&medley, &Default::default()).unwrap();
     assert_eq!(slots.len(), 3);
     assert_eq!(slots[1].0, song(1).id);
-    assert_eq!(slots[1].1, MedleySlot { title: "Medley".to_string(), index: 1, count: 3, span: book.draft.parts[1].span });
+    assert_eq!(slots[1].1, MedleySlot { title: "Medley".to_string(), index: 1, count: 3, span: book.draft.parts[1].span, beat: None });
     assert_eq!(slots[1].1.label(), "Medley 2/3 · Medley");
     assert!(!slots[0].1.is_join() && slots[2].1.is_join());
-    assert_eq!(medley::slots(&Medley { parts: book.draft.parts[..1].to_vec(), ..medley }), Err(MedleyError::TooFewParts));
+    assert_eq!(medley::slots(&Medley { parts: book.draft.parts[..1].to_vec(), ..medley }, &Default::default()), Err(MedleyError::TooFewParts));
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn test_stored_book_round_trips_and_old_queue_items_load() {
 
 fn medley_parts(indices: &[usize]) -> Vec<(Song, MedleySlot)> {
     let book = book_with(indices);
-    let slots = medley::slots(&book.draft).unwrap();
+    let slots = medley::slots(&book.draft, &Default::default()).unwrap();
     indices.iter().zip(slots).map(|(&i, (_, slot))| (song(i), slot)).collect()
 }
 

@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::tempo::BeatGrid;
+
 /// A stretch of a karaoke video, in karaoke seconds (`end > start`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Span {
@@ -56,6 +58,9 @@ pub struct MedleySlot {
     pub index: u32,
     pub count: u32,
     pub span: Span,
+    /// The song's tapped beat grid, when it has one: the span is then on the beat and a later part is counted in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beat: Option<BeatGrid>,
 }
 
 /// Which end of a part a nudge moves.

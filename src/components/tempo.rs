@@ -9,6 +9,11 @@ use crate::tempo::{self, BeatGrids, CountIn, MIN_TAPS};
 const START_TIMEOUT_MS: i32 = 5_000;
 const POLL_MS: i32 = 25;
 
+/// Beat grids tapped on this device, made safe to use.
+pub fn load_grids() -> BeatGrids {
+    storage::load::<BeatGrids>(TEMPO_KEY).map(tempo::sanitize).unwrap_or_default()
+}
+
 /// Tap tempo + count-in (musician mode). Tap along with the beat a few times and the song's beat grid is saved on
 /// this device; Count-in then jumps a few beats before the loop's A (or where the song is) and clicks them in.
 #[component]
@@ -19,7 +24,7 @@ pub fn TempoTools(
     /// Where the practice part starts: the loop's A, if one is set.
     part_start: Option<f64>,
 ) -> Element {
-    let mut grids = use_signal(|| storage::load::<BeatGrids>(TEMPO_KEY).map(tempo::sanitize).unwrap_or_default());
+    let mut grids = use_signal(load_grids);
     use_effect(move || storage::save(TEMPO_KEY, &*grids.read()));
     let mut taps = use_signal(Vec::<f64>::new);
     let mut counting = use_signal(|| false);
@@ -82,6 +87,13 @@ pub fn TempoTools(
 /// Seek to the count-in start (resuming if paused), wait until the video is playing, then click the beats in.
 async fn play_count_in(plan: &CountIn) {
     SyncCommand::Restart(plan.start).run();
+    click_in(plan).await;
+}
+
+/// Wait until the video plays from the count-in's start, then click the beats in on the audio clock; returns once
+/// the part begins (or at once if the video does not start in time). A medley join calls this on its own: the new
+/// part's player already starts at `plan.start`.
+pub async fn click_in(plan: &CountIn) {
     let mut waited = 0;
     // Playing again: the clock has moved on from the seek target
     while sync::karaoke_time().is_none_or(|t| t < plan.start + 0.05 || t > plan.land) {
