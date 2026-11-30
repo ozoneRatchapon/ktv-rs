@@ -4,5 +4,5 @@
 mod fit;
 mod types;
 
-pub use fit::{add_tap, fit, sanitize, COUNT_IN_BEATS, MAX_BPM, MIN_BPM, MIN_TAPS, PRE_ROLL_SECS, TAP_GAP_SECS};
+pub use fit::{add_tap, fit, sanitize, BEATS_PER_BAR, COUNT_IN_BEATS, MAX_BPM, MIN_BPM, MIN_TAPS, PRE_ROLL_SECS, TAP_GAP_SECS};
 pub use types::{BeatGrid, BeatGrids, CountIn};

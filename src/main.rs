@@ -272,7 +272,7 @@ fn App() -> Element {
 
     // A medley goes in as one entry per part, back to back; every part's song must be found first
     let mut queue_medley = move |medley: Medley, requester: Requester, placement: Placement| -> Result<String, String> {
-        let slots = medley::slots(&medley).map_err(|e| e.message())?;
+        let slots = medley::slots(&medley, &components::tempo::load_grids()).map_err(|e| e.message())?;
         let mut parts = Vec::with_capacity(slots.len());
         for (song_id, slot) in slots {
             let found = catalog::find_song(&catalog.read(), song_library(), |s| s.id == song_id).cloned();

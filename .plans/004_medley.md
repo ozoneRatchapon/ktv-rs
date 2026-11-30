@@ -60,9 +60,20 @@ fades in, then decks swap. The guide MV is off during an M2 crossfade: a third i
   pane already follows): a player may only play while visible (≥ 200×200), so deck B may wait loaded and paused
   but must be on screen before it plays: the crossfade shows both players side by side for its 2.5 s. An ad on
   deck B cannot be skipped or hidden, so the join falls back to M1 behaviour when one plays.
-- [ ] M3. On the beat: if both songs have a `BeatGrid`, snap `end` and the next `start` to bar lines and start the
-  next part so its first downbeat lands one bar after the last one; count-in clicks can bridge the join.
-  Optional tempo match by rate when the BPMs are within ~6 %.
+- [x] M3. On the beat. Done 2026-12-01 (v0.42.0). `src/medley/beat.rs` (pure): `on_beat(span, grid, duration)` moves a
+  part's start to its nearest beat (never before 0 s) and its end to the nearest whole number of bars after it
+  (`tempo::BEATS_PER_BAR` = 4: only the beat is tapped, never the metre), at least `MIN_PART_SECS`, inside the song;
+  the span is kept as marked when no whole-bar part fits. `slots(medley, grids)` applies it at queue time to parts
+  whose song has a `BeatGrid` on this device (`ktv.tempo.v1`) and stores the grid on the `MedleySlot` (`beat`,
+  serde default, so queues saved before load). The saved medley is never changed. A later part with a grid has a
+  `lead_in()` (the existing count-in: 4 clicks before its first beat, 1 s pre-roll); `QueueItem::start_at` plays it
+  from there, and the player clicks it in with `components::tempo::click_in` (shared with the practice Count-in,
+  scheduled from the karaoke clock once the new part plays, so the 0.5 s join gap and the whole-second embed start
+  do not shift the clicks). The first part gets none (the MC introduces it). Builder: "♩ 120 · on the beat" per part.
+  Not built: tempo match by rate. YouTube only offers 0.25-step playback rates, so a within-6 % match is not
+  possible. "One bar after the last one" is not built either: on one deck the join gap (~0.5 s, more on a TV stick or
+  with an ad) is not ours to time; the count-in gives the singer the beat instead. Tests: `medley_beat_test` (4),
+  e2e "medley on the beat".
 - [x] M4. Key hint: when chord charts exist, show "same key / near key / far key" between neighbouring parts and
   suggest an order (circle of fifths). A hint only; nothing is transposed. Done 2026-09-29 (v0.41.0, Worker `cc56e4fe`).
   `chords::key` (pure): `ChordChart::key_between(start, end)` weights the chord tones sounding inside the part by

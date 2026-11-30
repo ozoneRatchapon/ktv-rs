@@ -3,7 +3,9 @@ use futures_util::StreamExt;
 use crate::sync::{self, SyncCommand, SyncEvent, GUIDE_FRAME_ID, KARAOKE_FRAME_ID};
 use crate::components::guide_timing::GuideTiming;
 use crate::components::pitch_meter::PitchMeter;
+use crate::components::tempo::click_in;
 use crate::components::volume::VolumeControl;
+use crate::browser;
 use crate::components::practice::Practice;
 use crate::score::TakeResult;
 use crate::timing::SavedTiming;
@@ -95,6 +97,11 @@ pub fn Player(
         SyncCommand::LoadSong { offset_secs, rate }.run();
         if let Some(slot) = &it.part {
             SyncCommand::SetPart { end: slot.span.end }.run();
+            // On the beat (plan 004 M3): the part starts a bar early and its beats are clicked in over the join
+            if let Some(plan) = slot.lead_in() {
+                browser::prepare_clicks();
+                spawn(async move { click_in(&plan).await });
+            }
         }
     }));
 

@@ -5,6 +5,7 @@ use crate::browser;
 use crate::chords::KeyStep;
 use crate::components::chords::load_charts;
 use crate::components::practice::format_mark;
+use crate::components::tempo::load_grids;
 use crate::medley::{
     display_title, key_order, part_keys, share_fragment, shown_title, Edge, Medley, MedleyBook, Opened, PartSource, SharedMedley, MIN_PARTS,
 };
@@ -41,6 +42,8 @@ pub fn MedleyPanel(
     let charts = use_hook(load_charts);
     let keys = part_keys(&draft, &charts);
     let smoother = key_order(&keys);
+    // Beat grids tapped on this device: those parts are played on the beat (start on a beat, whole bars)
+    let grids = use_hook(load_grids);
 
     let mut add = move || {
         let typed = code();
@@ -151,6 +154,13 @@ pub fn MedleyPanel(
                                     None => rsx! {
                                         span { class: "medley-key", title: "Key from the chord chart on this device", "key {key}" }
                                     },
+                                }
+                            }
+                            if let Some(grid) = grids.get(&part.song_id) {
+                                span {
+                                    class: "medley-beat",
+                                    title: "This song's beat was tapped on this device: the part starts on a beat, lasts whole bars, and a later part is clicked in over the join",
+                                    "♩ {grid.bpm():.0} · on the beat"
                                 }
                             }
                             match part.source {

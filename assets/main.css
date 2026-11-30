@@ -3083,8 +3083,9 @@ details.tuning-score {
     flex: 1 1 auto;
 }
 
-/* Medley key hint (plan 004 M4) */
-.medley-key {
+/* Medley key hint (plan 004 M4) and on-the-beat badge (M3) */
+.medley-key,
+.medley-beat {
     padding: 1px 6px;
     border-radius: 6px;
     border: 1px solid var(--border-glass);
