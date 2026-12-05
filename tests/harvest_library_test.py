@@ -8,11 +8,16 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from harvest_library import (  # noqa: E402
-    assign_codes, parse_artist_first, parse_gmm, parse_lit, parse_one31, parse_smallroom, parse_tero, parse_title_colon,
+    assign_codes, one_per_song, parse_artist_first, parse_gmm, parse_lit, parse_one31, parse_smallroom, parse_tero, parse_title_colon,
     parse_title_first, retire_codes)
 
 
 class ParseGmm(unittest.TestCase):
+    def test_stray_mark_before_the_karaoke_prefix(self):
+        self.assertEqual(
+            parse_gmm("ึคาราโอเกะ โปรดช่วยกันดูแลคนดี - ตั๊กแตน ชลดา [ Original Karaoke ]"),
+            ("โปรดช่วยกันดูแลคนดี", "ตั๊กแตน ชลดา", ""))
+
     def test_romanised_alias(self):
         self.assertEqual(
             parse_gmm("คาราโอเกะ อิจฉาภรรยาอ้าย (It-Cha-Pan-Ra-Ya-Ai) - ศิริพร อำไพพงษ์ [ Original Karaoke ]"),
@@ -110,6 +115,14 @@ class Codes(unittest.TestCase):
         songs = [{"vid": "retired"}]
         assign_codes(songs, (30001, 30010), {"retired": 30003})
         self.assertEqual(songs[0]["code"], 30003)
+
+    def test_a_re_upload_never_takes_a_coded_song(self):
+        song = lambda vid, title="ซมซาน": {"vid": vid, "title": title, "artist": "LOSO"}  # noqa: E731
+        # Newest first: the re-upload is listed before the upload that has a code
+        kept = one_per_song([song("reupload"), song("old"), song("other", "เธอคือดวงใจ")], {"old": 30001})
+        self.assertEqual([s["vid"] for s in kept], ["old", "other"])
+        # Neither has a code yet: the newest wins
+        self.assertEqual([s["vid"] for s in one_per_song([song("b"), song("a")], {})], ["b"])
 
     def test_retire_codes(self):
         retired = {30003: "back"}
