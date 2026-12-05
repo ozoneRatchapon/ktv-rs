@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.43.0] - 2026-12-05
+## [0.43.0] - 2026-12-05 (`5ad338a8`)
 ### Added
 - 434 new official karaoke songs from the labels' channels since the last refresh (GMM Karaoke 419, Muzik Move Karaoke 15): 9,009 songs in the songbook, all checked to play in the embedded player.
 
