@@ -31,9 +31,17 @@ jobs:
           status=0
           headers=$(curl -sSI --max-time 20 "$KTV_URL") || status=1
           echo "$headers" | grep -qi '^content-security-policy:.*wasm-unsafe-eval' || status=1
-          node --test --test-timeout=120000 tests/e2e/app.test.mjs > e2e.log 2>&1 || status=1
+          # A second run before filing, as the deploy's prod e2e does: a test that needs real YouTube playback fails
+          # now and then on a runner (2 single, different tests in 100 runs, 2026-11), which is not an outage
+          runs=0
+          for _ in 1 2; do
+            runs=$((runs + 1))
+            node --test --test-timeout=120000 tests/e2e/app.test.mjs > e2e.log 2>&1 && break
+            [ $runs = 2 ] && status=1
+            sleep 10
+          done
           {
-            echo "## Prod check $( [ $status = 0 ] && echo passed || echo failed ) ($(date -u +%FT%TZ))"
+            echo "## Prod check $( [ $status = 0 ] && echo passed || echo failed ) ($(date -u +%FT%TZ), e2e runs: $runs)"
             echo
             echo '```'
             echo "$headers" | grep -i -E '^(HTTP|content-security-policy|permissions-policy|cross-origin-opener-policy)' || echo "no response / missing headers"
