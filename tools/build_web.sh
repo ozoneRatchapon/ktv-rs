@@ -10,6 +10,13 @@ out="$target_dir/dx/app/release/web/public"
 # Dioxus CLI from cargo (binstall in CI); a bare `dx` may resolve to Deno's `dx` on Homebrew setups
 dx_bin="${DX:-$HOME/.cargo/bin/dx}"
 
+# macOS: the toolchain's rust-objcopy (dx strips the release binary with it) looks for libLLVM.dylib beside itself and
+# misses the one in the sysroot's lib/. DYLD_* set by the caller is dropped on the way in (SIP strips it from
+# /usr/bin/env), so point the loader there from inside the script, where dx inherits it.
+if [[ "$(uname)" == "Darwin" ]]; then
+  export DYLD_FALLBACK_LIBRARY_PATH="$(rustc --print sysroot)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+fi
+
 # dx never prunes old hashed files from its output; start clean so dist holds only this build
 rm -rf "$out"
 "$dx_bin" build --release --platform web 2>&1 | tee dx-build.log
