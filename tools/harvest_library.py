@@ -4,7 +4,8 @@
 Reads video metadata only (id, title, length) with `yt-dlp --flat-playlist`; nothing is downloaded.
 Each title is parsed into song title / artist (and GMM's romanised title as a search alias). Longplays,
 medleys and titles that do not parse are skipped, as are videos already in the curated
-assets/catalog.json and duplicate uploads of the same song. Every video is checked for embedding with
+assets/catalog.json and duplicate uploads of the same song (the upload that already has a code is kept, so a
+re-upload never takes a song's code). Every video is checked for embedding with
 YouTube oEmbed (same rule as tools/link_check.py), so the app never lists a song it cannot play.
 
 Keypad codes are stable: a video keeps the code it got in the previous assets/library.json, and new
@@ -36,13 +37,15 @@ UNCLOSED_TAG = re.compile(r"\s*\[[^\]]*$")  # "ศิลปิน [ Original Kar
 # "Uploaded", "Original Karaoke ]", "( Original Karaoke )", "[ Original Karaokeo ]" at the end
 TRAILER = re.compile(r"\s*[\[({]?\s*(Uploaded|Original Karaoke\w*)\s*[\])}]?$", re.I)
 GMM_EVENT = re.compile(r"\s*\([^)]*GMM GRAMMY[^)]*\)")  # "(ซนซน 40 ปี GMM GRAMMY)"
+# "คาราโอเกะ " before the title; GMM sometimes typed a stray Thai vowel or tone mark ahead of it ("ึคาราโอเกะ")
+KARAOKE_PREFIX = re.compile(r"^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*คาราโอเ+กะ\s*")
 LOOSE_DASH = re.compile(r"(?<=\S)\s+-(?=[^\s-])|(?<=[^\s-])-\s+(?=\S)")
 ROMANISED = re.compile(r"\s*\(([A-Za-z0-9' .,&!?-]*-[A-Za-z0-9' .,&!?-]*)\)\s*")
 
 
 def parse_gmm(title):
     """`คาราโอเกะ ชื่อเพลง (Rom-an-ised) - ศิลปิน [ Original Karaoke ]` -> (title, artist, alias)."""
-    text = re.sub(r"^คาราโอเ+กะ\s*", "", title).replace(" – ", " - ")
+    text = KARAOKE_PREFIX.sub("", title).replace(" – ", " - ")
     text = UNCLOSED_TAG.sub("", TAG.sub(" ", text))
     text = GMM_EVENT.sub("", TRAILER.sub("", text.strip()))
     match = ROMANISED.search(text)
@@ -205,29 +208,41 @@ def song_key(title, artist):
 
 
 def harvest(channel, curated_ids, old_codes, check_embed):
-    songs, seen, skipped = [], set(), 0
+    songs, skipped = [], 0
     for vid, secs, raw in list_videos(channel):
         parsed = None if SKIP_WORDS.search(raw) or not MIN_SECS <= secs <= MAX_SECS else channel["parse"](raw)
         if vid in curated_ids or parsed is None or not parsed[0] or not parsed[1]:
             skipped += 1
             continue
-        key = song_key(parsed[0], parsed[1])
-        if key in seen:  # newest upload of a song wins (channels list newest first)
-            skipped += 1
-            continue
-        seen.add(key)
         songs.append({"vid": vid, "secs": secs, "title": parsed[0], "artist": parsed[1], "alias": parsed[2]})
+    # Embedding is checked before duplicates are dropped, so an unplayable upload never hides a playable one
     if check_embed:
         with ThreadPoolExecutor(max_workers=16) as pool:
             codes = list(pool.map(lambda s: status(s["vid"]), songs))
         dropped = sum(1 for c in codes if c is not None and c != 200)
         songs = [s for s, c in zip(songs, codes) if c is None or c == 200]  # network trouble: keep
         print(f"  {dropped} not embeddable", file=sys.stderr)
+    unique = one_per_song(songs, old_codes)
+    skipped += len(songs) - len(unique)
+    songs = unique
     assign_codes(songs, channel["codes"], old_codes)
     songs.sort(key=lambda s: s["code"])
     print(f"{channel['name']}: {len(songs)} songs ({skipped} skipped)", file=sys.stderr)
     return {"name": channel["name"], "intro_skip_secs": channel["intro_skip_secs"], "genre": channel.get("genre"),
             "genres": {}, "songs": [[s["vid"], s["code"], s["secs"], s["title"], s["artist"], s["alias"]] for s in songs]}
+
+
+def one_per_song(songs, old_codes):
+    """One upload per song (same title and artist), in listing order. The upload that already has a keypad code
+    wins, so a re-upload never takes a song's code (and its timings and scores) away; otherwise the newest
+    (channels list newest first)."""
+    best = {}
+    for s in songs:
+        key = song_key(s["title"], s["artist"])
+        if key not in best or (best[key]["vid"] not in old_codes and s["vid"] in old_codes):
+            best[key] = s
+    chosen = {id(s) for s in best.values()}
+    return [s for s in songs if id(s) in chosen]
 
 
 def assign_codes(songs, code_range, old_codes):

@@ -60,7 +60,7 @@ fades in, then decks swap. The guide MV is off during an M2 crossfade: a third i
   pane already follows): a player may only play while visible (≥ 200×200), so deck B may wait loaded and paused
   but must be on screen before it plays: the crossfade shows both players side by side for its 2.5 s. An ad on
   deck B cannot be skipped or hidden, so the join falls back to M1 behaviour when one plays.
-- [x] M3. On the beat. Done 2026-12-01 (v0.42.0). `src/medley/beat.rs` (pure): `on_beat(span, grid, duration)` moves a
+- [x] M3. On the beat. Done 2026-12-01 (v0.42.0, Worker `b9261ae2`). `src/medley/beat.rs` (pure): `on_beat(span, grid, duration)` moves a
   part's start to its nearest beat (never before 0 s) and its end to the nearest whole number of bars after it
   (`tempo::BEATS_PER_BAR` = 4: only the beat is tapped, never the metre), at least `MIN_PART_SECS`, inside the song;
   the span is kept as marked when no whole-bar part fits. `slots(medley, grids)` applies it at queue time to parts
