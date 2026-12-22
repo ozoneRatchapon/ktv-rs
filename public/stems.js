@@ -71,6 +71,88 @@ function loop_range(a, b, duration) {
     return end - start >= MIN_LOOP ? { start, end } : null;
 }
 
+/** A tap marks a turn this many seconds before it is heard: the time it takes to hear the new singer and press. */
+const REACTION = 0.15;
+/** Turns closer than this (seconds) are the same tap. */
+const SAME_TAP = 0.3;
+/** Fade between singers' turns (seconds). */
+const TURN_FADE = 0.03;
+
+/** Turns `[{ at, singer }]` sorted, the first at 0, and no two in a row for the same singer. */
+function tidy_turns(turns) {
+    const sorted = [...turns].sort((x, y) => x.at - y.at);
+    const out = [{ at: 0, singer: sorted[0]?.singer ?? 1 }];
+    for (const t of sorted.slice(1)) if (t.at > 0 && t.singer !== out.at(-1).singer) out.push({ at: t.at, singer: t.singer });
+    return out;
+}
+
+/** `singer` sings from `at` on (until the next turn); a tap near an earlier one replaces it. */
+function add_turn(turns, at, singer) {
+    const kept = turns.filter((t) => Math.abs(t.at - at) >= SAME_TAP);
+    const start = at < SAME_TAP ? 0 : at;
+    return tidy_turns([...kept.filter((t) => t.at !== start), { at: start, singer }]);
+}
+
+/** The other singer for the `index`th turn (neighbours of the same singer merge into it). */
+function flip_turn(turns, index) {
+    return tidy_turns(turns.map((t, i) => (i === index ? { ...t, singer: 3 - t.singer } : t)));
+}
+
+/** Index of the turn playing at `at`. */
+function turn_at(turns, at) {
+    let index = 0;
+    turns.forEach((t, i) => {
+        if (t.at <= at) index = i;
+    });
+    return index;
+}
+
+/** Per sample, how much of the lead is singer 2's (0 or 1, faded over TURN_FADE at each change). */
+function singer_two_gain(turns, length, sample_rate) {
+    const gain = new Float32Array(length);
+    const fade = Math.max(1, Math.round(TURN_FADE * sample_rate));
+    turns.forEach((t, i) => {
+        const from = Math.min(length, Math.round(t.at * sample_rate));
+        const to = Math.min(length, i + 1 < turns.length ? Math.round(turns[i + 1].at * sample_rate) : length);
+        gain.fill(t.singer === 2 ? 1 : 0, from, to);
+    });
+    for (const t of turns.slice(1)) {
+        const centre = Math.round(t.at * sample_rate);
+        const [from, to] = [Math.max(0, centre - fade / 2), Math.min(length, centre + fade / 2)];
+        const [a, b] = [gain[Math.max(0, from - 1)], gain[Math.min(length - 1, to)]];
+        for (let i = from; i < to; i++) gain[i] = a + ((b - a) * (i - from + 0.5)) / (to - from);
+    }
+    return gain;
+}
+
+/** Two copies of the lead's channels: singer 1's part and singer 2's part (they add up to the lead). */
+function split_lead(channels, turns, sample_rate) {
+    const gain = singer_two_gain(turns, channels[0].length, sample_rate);
+    const part = (two) => channels.map((ch) => ch.map((v, i) => v * (two ? gain[i] : 1 - gain[i])));
+    return [part(false), part(true)];
+}
+
+/** 32-bit float WAV of `channels`. */
+function encode_wav(channels, sample_rate) {
+    const [frames, count] = [channels[0].length, channels.length];
+    const view = new DataView(new ArrayBuffer(44 + frames * count * 4));
+    const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF');
+    view.setUint32(4, 36 + frames * count * 4, true);
+    text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 3, true);
+    view.setUint16(22, count, true);
+    view.setUint32(24, sample_rate, true);
+    view.setUint32(28, sample_rate * count * 4, true);
+    view.setUint16(32, count * 4, true);
+    view.setUint16(34, 32, true);
+    text(36, 'data');
+    view.setUint32(40, frames * count * 4, true);
+    for (let i = 0; i < frames; i++) for (let c = 0; c < count; c++) view.setFloat32(44 + (i * count + c) * 4, channels[c][i], true);
+    return new Blob([view.buffer], { type: 'audio/wav' });
+}
+
 /** Plays several equal-length AudioBuffers in lockstep. Times are song seconds; at a slower `rate` the buffers are
  *  stretched copies (public/stretch.js), so song time = buffer time * rate. */
 class Mixer {
@@ -181,6 +263,11 @@ class Stretcher {
         this.worker.postMessage({ type: 'load', stems });
     }
 
+    /** New channels for the `index`th stem (a singer's part after the turns changed). */
+    set(index, channels) {
+        this.worker.postMessage({ type: 'set', index, channels });
+    }
+
     /** AudioBuffers of every stem at `rate`. */
     at(ctx, rate) {
         return new Promise((done) => {
@@ -287,13 +374,38 @@ function main() {
         }
     }
 
+    /** Duet turns saved per song on this device. */
+    const TURNS_KEY = 'ktv.stems.duet.v1';
+    const saved_turns = () => {
+        try {
+            return JSON.parse(localStorage.getItem(TURNS_KEY)) ?? {};
+        } catch {
+            return {};
+        }
+    };
+    let duet = null; // { key, turns, apply(turns) } of the song in the mixer
+
     function show_mixer(ctx, name, loaded) {
-        const originals = loaded.map((l) => l.buffer);
+        const sample_rate = loaded[0].buffer.sampleRate;
+        const lead = loaded[0].buffer;
+        const lead_channels = Array.from({ length: lead.numberOfChannels }, (_, c) => lead.getChannelData(c));
+        const to_buffer = (channels) => {
+            const buffer = ctx.createBuffer(channels.length, channels[0].length, sample_rate);
+            channels.forEach((ch, c) => buffer.copyToChannel(ch, c));
+            return buffer;
+        };
+        const key = `${name}|${Math.round(lead.duration)}`;
+        let turns = tidy_turns(saved_turns()[key] ?? []);
+        let parts = split_lead(lead_channels, turns, sample_rate);
+        // Tracks: singer 1's lead, singer 2's lead, then backing, drums, bass, other
+        const originals = [...parts.map(to_buffer), ...loaded.slice(1).map((l) => l.buffer)];
+        const names = ['Lead vocal', 'Lead – singer 2', ...STEMS.slice(1).map((s) => s.name)];
+        const files = ['lead.wav', 'lead-singer-2.wav', ...STEMS.slice(1).map((s) => s.file)];
         mixer = new Mixer(ctx, originals);
         stretcher?.close();
         stretcher = new Stretcher(originals);
-        show_speeds(ctx, originals);
-        const tracks = STEMS.map(() => ({ muted: false, solo: false, volume: 1 }));
+        show_speeds(ctx, () => originals);
+        const tracks = originals.map(() => ({ muted: false, solo: false, volume: 1 }));
         const rows = $('stems');
         rows.replaceChildren();
         const update_gains = () => {
@@ -301,31 +413,36 @@ function main() {
             mixer.set_gains(values);
             [...rows.children].forEach((row, i) => row.classList.toggle('silent', values[i] === 0));
         };
-        STEMS.forEach((stem, i) => {
+        const base = name.replace(/\.[^.]+$/, '');
+        originals.forEach((buffer, i) => {
             const row = document.createElement('div');
             row.className = 'stem';
-            const title = Object.assign(document.createElement('span'), { className: 'name', textContent: stem.name });
+            const title = Object.assign(document.createElement('span'), { className: 'name', textContent: names[i] });
             const buttons = Object.assign(document.createElement('div'), { className: 'buttons' });
-            const toggle = (label, key) => {
+            const toggle = (label, field) => {
                 const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
                 button.setAttribute('aria-pressed', 'false');
                 button.addEventListener('click', () => {
-                    tracks[i][key] = !tracks[i][key];
-                    button.setAttribute('aria-pressed', String(tracks[i][key]));
+                    tracks[i][field] = !tracks[i][field];
+                    button.setAttribute('aria-pressed', String(tracks[i][field]));
                     update_gains();
                 });
                 return button;
             };
             const volume = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1.5, step: 0.05, value: 1 });
-            volume.setAttribute('aria-label', `${stem.name} volume`);
+            volume.setAttribute('aria-label', `${names[i]} volume`);
             volume.addEventListener('input', () => {
                 tracks[i].volume = Number(volume.value);
                 update_gains();
             });
-            const download = Object.assign(document.createElement('a'), {
-                className: 'download', href: URL.createObjectURL(loaded[i].blob), textContent: 'Download',
+            const download = Object.assign(document.createElement('a'), { className: 'download', textContent: 'Download', href: '#' });
+            download.download = `${base} - ${files[i]}`;
+            // A singer's part is made when asked for; the other stems are the helper's files
+            download.addEventListener('click', () => {
+                if (download.dataset.url) URL.revokeObjectURL(download.dataset.url);
+                const blob = i < 2 ? (duet_on() ? encode_wav(parts[i], sample_rate) : loaded[0].blob) : loaded[i - 1].blob;
+                download.href = download.dataset.url = URL.createObjectURL(blob);
             });
-            download.download = `${name.replace(/\.[^.]+$/, '')} - ${stem.file}`;
             buttons.append(toggle('Mute', 'muted'), toggle('Solo', 'solo'), volume);
             const canvas = document.createElement('canvas');
             canvas.addEventListener('click', (e) => {
@@ -334,13 +451,52 @@ function main() {
             });
             row.append(title, buttons, download, canvas);
             rows.append(row);
-            row.peaks = peaks(loaded[i].buffer.getChannelData(0), 600);
+            row.peaks = peaks(buffer.getChannelData(0), 600);
         });
+        const duet_on = () => turns.some((t) => t.singer === 2);
+        const show_duet = () => {
+            const on = duet_on();
+            rows.children[0].querySelector('.name').textContent = on ? 'Lead – singer 1' : 'Lead vocal';
+            rows.children[1].hidden = !on;
+            parts.forEach((channels, i) => (rows.children[i].peaks = peaks(channels[0], 600)));
+            $('duet_text').textContent = on
+                ? `${turns.length} turns. Click a turn on the lane to give it to the other singer.`
+                : 'Two singers on the lead? Press 1 or 2 (or the buttons) as each one starts singing.';
+        };
+        let pending = Promise.resolve();
+        const apply = (next) => {
+            turns = next;
+            duet.turns = turns;
+            const all = saved_turns();
+            all[key] = turns;
+            localStorage.setItem(TURNS_KEY, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-50))));
+            parts = split_lead(lead_channels, turns, sample_rate);
+            parts.forEach((channels, i) => {
+                originals[i] = to_buffer(channels);
+                stretcher.set(i, channels);
+            });
+            show_duet();
+            // Swap in the new parts at the speed playing now (one stretch at a time, the last one wins)
+            pending = pending.then(async () => {
+                const rate = mixer.rate;
+                const buffers = rate === 1 ? [...originals] : await stretcher.at(ctx, rate);
+                if (duet?.turns === turns && mixer.rate === rate) mixer.set_speed(buffers, rate);
+            });
+        };
+        duet = { key, turns, apply };
+        show_duet();
         $('song_name').textContent = name;
         $('mixer').hidden = false;
         update_gains();
         set_loop_marks(null, null);
         requestAnimationFrame(draw);
+    }
+
+    /** `singer` starts here: where the song is now, less the reaction time while it plays. */
+    function mark_singer(singer) {
+        if (!mixer || !duet) return;
+        const at = Math.max(0, mixer.position() - (mixer.playing ? REACTION * mixer.rate : 0));
+        duet.apply(add_turn(duet.turns, at, singer));
     }
 
     function show_speeds(ctx, originals) {
@@ -354,7 +510,7 @@ function main() {
             button.addEventListener('click', async () => {
                 asked = rate;
                 $('speed_text').textContent = rate === 1 ? '' : 'Slowing down…';
-                const buffers = rate === 1 ? originals : await stretcher.at(ctx, rate);
+                const buffers = rate === 1 ? [...originals()] : await stretcher.at(ctx, rate);
                 if (asked !== rate) return; // another speed was picked meanwhile
                 mixer.set_speed(buffers, rate);
                 $('speed_text').textContent = '';
@@ -364,11 +520,34 @@ function main() {
         }
     }
 
+    /** The turn lane: each singer's turns as coloured blocks, the place in the song as a line. */
+    function draw_lane(at) {
+        const canvas = $('duet_lane');
+        const [w, h] = [canvas.clientWidth * devicePixelRatio, canvas.clientHeight * devicePixelRatio];
+        if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+        const g = canvas.getContext('2d');
+        g.clearRect(0, 0, w, h);
+        const turns = duet?.turns ?? [];
+        g.font = `${12 * devicePixelRatio}px sans-serif`;
+        g.textBaseline = 'middle';
+        turns.forEach((t, i) => {
+            const x0 = (t.at / mixer.duration) * w;
+            const x1 = ((turns[i + 1]?.at ?? mixer.duration) / mixer.duration) * w;
+            g.fillStyle = t.singer === 1 ? '#1e3a8a' : '#9d174d';
+            g.fillRect(x0, 0, Math.max(1, x1 - x0 - 1), h);
+            g.fillStyle = '#e2e8f0';
+            if (x1 - x0 > 30 * devicePixelRatio) g.fillText(String(t.singer), x0 + 6 * devicePixelRatio, h / 2);
+        });
+        g.fillStyle = '#ffffff';
+        g.fillRect((at / mixer.duration) * w - 1, 0, 2, h);
+    }
+
     function draw() {
         if (!mixer) return;
         const at = mixer.position();
         const range = loop_range(marks.a, marks.b, mixer.duration);
         for (const row of $('stems').children) {
+            if (row.hidden) continue;
             const canvas = row.querySelector('canvas');
             const [w, h] = [canvas.clientWidth * devicePixelRatio, canvas.clientHeight * devicePixelRatio];
             if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
@@ -387,6 +566,7 @@ function main() {
             g.fillStyle = '#ffffff';
             g.fillRect((at / mixer.duration) * w - 1, 0, 2, h);
         }
+        draw_lane(at);
         $('time').textContent = `${format_time(at)} / ${format_time(mixer.duration)}`;
         $('time').dataset.at = at.toFixed(2);
         if (document.activeElement !== $('seek')) $('seek').value = String(at / mixer.duration);
@@ -419,8 +599,18 @@ function main() {
         mixer.set_loop(mixer.loop ? null : range);
         $('loop').setAttribute('aria-pressed', String(Boolean(mixer.loop)));
     });
+    $('singer_1').addEventListener('click', () => mark_singer(1));
+    $('singer_2').addEventListener('click', () => mark_singer(2));
+    $('clear_turns').addEventListener('click', () => duet?.apply(tidy_turns([])));
+    $('duet_lane').addEventListener('click', (e) => {
+        if (!mixer || !duet) return;
+        const box = $('duet_lane').getBoundingClientRect();
+        duet.apply(flip_turn(duet.turns, turn_at(duet.turns, ((e.clientX - box.left) / box.width) * mixer.duration)));
+    });
     document.addEventListener('keydown', (e) => {
-        if (e.code !== 'Space' || e.target.closest?.('input, button, a')) return;
+        if (e.target.closest?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === '1' || e.key === '2') return mark_singer(Number(e.key));
+        if (e.code !== 'Space' || e.target.closest?.('button, a')) return;
         e.preventDefault();
         play_pause();
     });
@@ -440,7 +630,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, MIN_LOOP, Mixer, SPEEDS, STEMS, STEPS, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, add_turn, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

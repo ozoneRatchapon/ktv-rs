@@ -92,12 +92,15 @@ function stretch(stems, rate) {
 if (typeof module !== 'undefined') {
     module.exports = { FRAME, HOP, SEEK, apply_plan, splice_plan, stretch };
 } else if (typeof WorkerGlobalScope !== 'undefined') {
-    // `load` keeps the stems here (one copy); `stretch` sends back the stems at a speed, moved, not copied
+    // `load` keeps the stems here (one copy), `set` replaces one; `stretch` sends back the stems at a speed, moved, not copied
     let stems = null;
     self.onmessage = (e) => {
         switch (e.data.type) {
             case 'load':
                 stems = e.data.stems;
+                break;
+            case 'set':
+                stems[e.data.index] = e.data.channels;
                 break;
             case 'stretch': {
                 // Always new arrays: transferring the kept stems would empty them

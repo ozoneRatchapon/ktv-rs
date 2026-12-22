@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { HELPER, MIN_LOOP, Mixer, STEMS, STEPS, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+const { HELPER, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
 
 test('the helper address and stem files match the Rust helper and the CSP', () => {
     const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
@@ -102,4 +102,44 @@ test('at a slower speed the mixer plays stretched stems from the same place, and
     mixer.set_loop({ start: 60, end: 70 });
     const looped = started.slice(-2);
     assert.ok(looped.every((s) => s.loopStart === 120 && s.loopEnd === 140 && s.offset === 120), 'loop marks in buffer time');
+});
+
+test('duet turns: a tap starts a singer, near taps replace, flips merge, the first turn is at 0', () => {
+    let turns = tidy_turns([]);
+    assert.deepEqual(turns, [{ at: 0, singer: 1 }]);
+    turns = add_turn(turns, 12, 2);
+    turns = add_turn(turns, 30, 1);
+    assert.deepEqual(turns, [{ at: 0, singer: 1 }, { at: 12, singer: 2 }, { at: 30, singer: 1 }]);
+    assert.deepEqual(add_turn(turns, 12 + SAME_TAP / 2, 2), [{ at: 0, singer: 1 }, { at: 12 + SAME_TAP / 2, singer: 2 }, { at: 30, singer: 1 }], 'a second tap moves it');
+    assert.deepEqual(add_turn(turns, 20, 2), turns, 'singer 2 already sings then');
+    assert.deepEqual(add_turn(turns, SAME_TAP / 2, 2), [{ at: 0, singer: 2 }, { at: 30, singer: 1 }], 'from the start');
+    assert.deepEqual(flip_turn(turns, 1), [{ at: 0, singer: 1 }], 'flipping the middle turn joins all three');
+    assert.deepEqual(flip_turn(turns, 0), [{ at: 0, singer: 2 }, { at: 30, singer: 1 }]);
+    assert.equal(turn_at(turns, 5), 0);
+    assert.equal(turn_at(turns, 12), 1);
+    assert.equal(turn_at(turns, 99), 2);
+});
+
+test('the lead splits into two parts that add up to it, with a short fade at each turn', () => {
+    const rate = 1000;
+    const lead = [Float32Array.from({ length: 3000 }, (_, i) => Math.sin(i / 7)), new Float32Array(3000).fill(0.5)];
+    const turns = [{ at: 0, singer: 1 }, { at: 1, singer: 2 }, { at: 2, singer: 1 }];
+    const gain = singer_two_gain(turns, 3000, rate);
+    assert.equal(gain[500], 0);
+    assert.equal(gain[1500], 1);
+    assert.equal(gain[2500], 0);
+    assert.ok(gain[1000] > 0 && gain[1000] < 1, 'fading at the turn');
+    const [one, two] = split_lead(lead, turns, rate);
+    for (const c of [0, 1]) for (let i = 0; i < 3000; i += 37) assert.ok(Math.abs(one[c][i] + two[c][i] - lead[c][i]) < 1e-6);
+    assert.equal(two[1][500], 0, 'singer 2 silent in singer 1\'s turn');
+});
+
+test('a singer\'s part downloads as a float WAV', async () => {
+    const blob = encode_wav([new Float32Array([0.5, -0.25]), new Float32Array([1, 0])], 44100);
+    const bytes = new DataView(await blob.arrayBuffer());
+    assert.equal(blob.size, 44 + 2 * 2 * 4);
+    assert.equal(String.fromCharCode(bytes.getUint8(0), bytes.getUint8(1), bytes.getUint8(2), bytes.getUint8(3)), 'RIFF');
+    assert.equal(bytes.getUint16(20, true), 3, 'IEEE float');
+    assert.equal(bytes.getFloat32(44, true), 0.5);
+    assert.equal(bytes.getFloat32(48, true), 1, 'interleaved: left then right');
 });
