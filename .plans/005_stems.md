@@ -31,4 +31,6 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
   `ort` in `stems/src/demucs.rs`, opt-in with `--guitar-piano` (CPU; Core ML hangs on its graph). 75 s for the 170 s
   test song. Also: `--cpu` now really keeps ONNX Runtime off Core ML.
 - [ ] Owner listening test: are `guitar.wav` / `piano.wav` usable for learning a part?
+- [x] S4a The stem mixer's WSOLA stretch in Rust (`stretch/`, WebAssembly, loaded by the worker `public/stretch.js`),
+  1.7x the JS speed. Next if wanted: the rest of the page (`public/stems.js`) in Rust.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?

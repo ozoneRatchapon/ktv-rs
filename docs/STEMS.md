@@ -59,10 +59,12 @@ cargo run --release -- serve --guitar-piano   # and offer guitar and piano on th
   two more rows, guitar and piano; *other* then holds the strings, synths and the rest.
 - Five rows: lead vocal, backing vocals, drums, bass, other (seven with guitar and piano). Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
 - **Play / Pause** (Space), a position slider, and **Set A / Set B / Loop A-B**: all stems loop sample-exactly together.
-- **Speed** 100 / 90 / 80 / 70 / 60 / 50 % at the same pitch (`public/stretch.js`, WSOLA in a Web Worker: 46 ms frames
-  at half overlap, each moved up to 5.8 ms to continue the one before). The splice points are found once on the mix of
-  all stems and used for every stem, so the stems stay locked together. A 2:49 song's three stems took 0.9 s at 50 %.
-  Place, loop and song length stay in song time.
+- **Speed** 100 / 90 / 80 / 70 / 60 / 50 % at the same pitch: WSOLA in Rust (`stretch/src/wsola.rs`: 46 ms frames at
+  half overlap, each moved up to 5.8 ms to continue the one before), built to WebAssembly as `/stretch.wasm` (27 KB,
+  plain C ABI, no bindings generator) and run in a Web Worker (`public/stretch.js` only copies samples in and out).
+  The splice points are found once on the mix of all stems and used for every stem, so the stems stay locked
+  together. A 3-minute song's three stereo stems take 0.46 s at 50 % (the earlier JavaScript took 0.77 s); a 20 s
+  clip's stems were ready in 0.2 s in Chrome. Place, loop and song length stay in song time.
 - **Duet**: when two people share the lead (a male and a female singer, say), press **1** or **2** (or *Singer 1 / 2
   from here*) as each one starts singing, also while it plays (a tap counts 0.15 s earlier, for reaction time). The
   lead row becomes *Lead – singer 1* and *Lead – singer 2*, cut at the turns with a 30 ms fade (the two add up to the
@@ -140,9 +142,10 @@ and gains come from UVR's model data (`src/models.rs`).
   guitar and piano on request and refused by a helper without them, a file ffmpeg cannot read, pruning). The models themselves are not run in CI (not committed).
 - `tests/stems_page.test.cjs`: mute / solo / volume, progress, peaks, loop marks, and the mixer's lockstep playback
   with a fake AudioContext; the port, stem names and CSP entry match the helper.
-- `tests/stretch.test.cjs`: a stretched tone keeps its pitch and level at 90 / 75 / 50 %, stretched stems add up to the
-  stretched song, the splice plan stays within reach, and a 3-minute song's three stereo stems stretch in under 15 s
-  (0.7 s on this Mac).
+- `cargo test --release` in `stretch/` (CI job "Stem mixer stretch"): a stretched tone keeps its pitch and level at
+  90 / 75 / 50 %, stretched stems add up to the stretched song, the splice plan stays within reach, timing.
+- `tests/stretch.test.cjs` (same CI job, after the wasm build): the same through the worker glue and the real
+  `stretch.wasm`, and that the wasm memory is given back after each stretch.
 - e2e "stem mixer": the Settings link, a refused then granted Local Network Access, a stand-in helper on port 7878, a
   dropped file, solo, play, A-B loop, half speed (song time runs at half the listening time), downloads, duet turns,
   and a second song with guitar and piano (seven rows) in headless Chrome.
