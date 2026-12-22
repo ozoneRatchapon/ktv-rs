@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.47.0] - 2026-12-22
+## [0.47.0] - 2026-12-22 (`6b05dd51`)
 ### Added
 - Stem mixer duets: when two people share the lead vocal, press **1** or **2** as each one starts singing (or use *Singer 1 / 2 from here*). The lead splits into *Lead – singer 1* and *Lead – singer 2*, so you can mute one singer and sing that part yourself while the other singer's lines still play. Click a turn on the lane to give it to the other singer. Turns are remembered for the song on this device. Who sings when is marked by you: on the test duet both singers sing in the same range, so it could not be told apart reliably from the sound.
 
