@@ -43,6 +43,10 @@ cargo run --release -- serve        # http://127.0.0.1:7878, loads the models on
   lead, backing and music come back as WAV. Progress shows both steps.
 - Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
 - **Play / Pause** (Space), a position slider, and **Set A / Set B / Loop A-B**: all stems loop sample-exactly together.
+- **Speed** 100 / 90 / 80 / 70 / 60 / 50 % at the same pitch (`public/stretch.js`, WSOLA in a Web Worker: 46 ms frames
+  at half overlap, each moved up to 5.8 ms to continue the one before). The splice points are found once on the mix of
+  all stems and used for every stem, so the stems stay locked together. A 2:49 song's three stems took 0.9 s at 50 %.
+  Place, loop and song length stay in song time.
 - Chrome asks once whether the site may reach apps on this device (Local Network Access): allow it. If it was
   refused, the page says where to allow it. Tested in Chrome; Safari and Firefox may block a secure page from calling
   `http://127.0.0.1`.
@@ -93,5 +97,9 @@ and gains come from UVR's model data (`src/models.rs`).
   ffmpeg cannot read, pruning). The models themselves are not run in CI (not committed).
 - `tests/stems_page.test.cjs`: mute / solo / volume, progress, peaks, loop marks, and the mixer's lockstep playback
   with a fake AudioContext; the port, stem names and CSP entry match the helper.
+- `tests/stretch.test.cjs`: a stretched tone keeps its pitch and level at 90 / 75 / 50 %, stretched stems add up to the
+  stretched song, the splice plan stays within reach, and a 3-minute song's three stereo stems stretch in under 15 s
+  (0.7 s on this Mac).
 - e2e "stem mixer": the Settings link, a refused then granted Local Network Access, a stand-in helper on port 7878, a
-  dropped file, solo, play, A-B loop and downloads in headless Chrome.
+  dropped file, solo, play, A-B loop, half speed (song time runs at half the listening time) and downloads in
+  headless Chrome.

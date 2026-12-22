@@ -10,10 +10,13 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
   `stems serve` helper on the user's computer (loopback only, origin + host checked, one job at a time, last 3 kept).
   Page: drop / choose a file, two-step progress, mute / solo / volume / waveform / download per stem, play, seek, A-B
   loop (all stems loop together). Real song through Chrome: 2:49 split and playing in 7.6 s. Chrome's Local Network
-  Access prompt: refused → the page says where to allow it. Not built: slow down without changing pitch.
+  Access prompt: refused → the page says where to allow it. Slow-down: S2b.
   - Option B (split in the browser, onnxruntime-web WebGPU): the model release on GitHub sends no CORS header, so the
     user would have to pick the model files by hand.
   - Option C (models on R2): needs UVR's permission first; the files carry no licence.
-- [ ] S2b Slow down without changing pitch (a time-stretch on the stems, or the helper renders a slower copy).
+- [x] S2b (2026-12-22) Speed 100-50 % at the same pitch: WSOLA in a Web Worker (`public/stretch.js`), splice points
+  from the mix of all stems and shared, so the stems stay locked. Real 2:49 song at 50 %: 0.9 s. `tests/stretch.test.cjs`
+  (7), mixer speed unit test, e2e half speed. Owner listening test still open (WSOLA can sound phasey on sustained
+  chords at 50 %).
 - [ ] S3 Instruments (drums / bass / guitar / keys): Demucs htdemucs_6s exported to ONNX once, plus its time branch.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?
