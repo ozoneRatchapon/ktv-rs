@@ -27,6 +27,10 @@ rm dx-build.log
 rm -rf dist
 cp -R "$out" dist
 cp deploy/_headers dist/_headers
+# The stem mixer's time stretch (public/stretch.js loads /stretch.wasm): Rust, its own crate, built for the browser
+cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path stretch/Cargo.toml
+stretch_target=$(cargo metadata --format-version 1 --no-deps --manifest-path stretch/Cargo.toml | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+cp "$stretch_target/wasm32-unknown-unknown/release/ktv_stretch.wasm" dist/stretch.wasm
 # Song index for the phone request page (/request): the booth's own codes, built from the same library
 cargo run --quiet --locked --example songs_index > dist/songs.txt
 echo "staged $(du -sh dist | cut -f1) in dist/"

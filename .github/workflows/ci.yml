@@ -56,6 +56,37 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
 
+  stretch:
+    name: Stem mixer stretch (Rust to wasm) tests + clippy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: stretch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: stretch
+      - run: cargo fmt --check
+      - run: cargo test --locked --release
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build --locked --release --target wasm32-unknown-unknown
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      # The worker glue (public/stretch.js) over the wasm just built
+      - run: node --test tests/stretch.test.cjs
+        working-directory: .
+        env:
+          STRETCH_WASM: stretch/target/wasm32-unknown-unknown/release/ktv_stretch.wasm
+
   js:
     name: Sync core tests + lint
     runs-on: ubuntu-26.04
@@ -66,7 +97,7 @@ jobs:
         with:
           node-version: 24
       # Pass the file, not the directory: Node 24 treats a directory argument as a module to run
-      - run: node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs tests/stretch.test.cjs
+      - run: node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
@@ -76,7 +107,7 @@ jobs:
 
   build:
     name: Web release build
-    needs: [rust, js]
+    needs: [rust, js, stretch]
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:

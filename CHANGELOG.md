@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.48.0] - 2026-12-23
+## [0.49.0] - 2026-12-23
+### Changed
+- Stem mixer speed: the slow-down at the same pitch is now Rust, run in the browser as WebAssembly (`stretch/`, 27 KB), instead of JavaScript. It sounds the same and is about 1.7 times as fast (a 3-minute song's three stems at 50 %: 0.46 s, was 0.77 s).
+
+## [0.48.0] - 2026-12-23 (`d27880da`)
 ### Added
 - Stem mixer guitar and piano: start the helper with `cargo run --release -- serve --guitar-piano` and tick **Guitar and piano too** before dropping a song. Guitar and piano get their own rows next to drums and bass, so you can mute the guitar and play it yourself. It is slower (a 3-minute song takes about a minute and a quarter) and downloads one more model (258 MB) on first use. Everything still runs in Rust on your own computer, with no Python.
 

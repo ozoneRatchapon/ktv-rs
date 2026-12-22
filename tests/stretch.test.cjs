@@ -1,10 +1,27 @@
-// Unit tests for the stem mixer's time stretch (public/stretch.js). Run: node --test tests/stretch.test.cjs
+// Tests for the stem mixer's time stretch worker (public/stretch.js) over the Rust WebAssembly build of `stretch/`.
+// Build it first: cargo build --release --target wasm32-unknown-unknown --manifest-path stretch/Cargo.toml
+// Run: node --test tests/stretch.test.cjs (STRETCH_WASM=<path> to use another build)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { FRAME, HOP, splice_plan, stretch } = require('../public/stretch.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { wasm_stretch } = require('../public/stretch.js');
 
 const RATE = 44100;
+const HOP = 1024;
+
+function wasm_path() {
+    if (process.env.STRETCH_WASM) return process.env.STRETCH_WASM;
+    const manifest = path.join(__dirname, '../stretch/Cargo.toml');
+    const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--manifest-path', manifest]));
+    return path.join(meta.target_directory, 'wasm32-unknown-unknown/release/ktv_stretch.wasm');
+}
+
+const wasm = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(wasm_path()))).exports;
+const stretch = wasm_stretch(wasm);
+
 const tone = (hz, secs, amp = 0.5) => Float32Array.from({ length: Math.round(secs * RATE) }, (_, i) => Math.sin((2 * Math.PI * hz * i) / RATE) * amp);
 
 /** Frequency from upward zero crossings over the middle of the signal (away from the edges). */
@@ -44,12 +61,13 @@ test('the stems stay locked: stretched stems add up to the stretched song', () =
     assert.ok(worst < 1e-5, `differs by ${worst}`);
 });
 
-test('the splice plan moves forward at the speed, each frame within reach of its place', () => {
-    const plan = splice_plan(tone(300, 3), 0.5);
-    for (let k = 1; k < plan.length - 4; k++) {
-        assert.ok(Math.abs(plan[k] - Math.round(k * HOP * 0.5)) <= 256, `frame ${k} at ${plan[k]}`);
-    }
-    assert.equal(splice_plan(new Float32Array(FRAME / 2), 0.5).every((p) => p === 0), true, 'shorter than a frame');
+test('the wasm memory is given back: many stretches do not keep growing it', () => {
+    const stems = [[tone(300, 3), tone(301, 3)]];
+    stretch(stems, 0.5);
+    const after_one = wasm.memory.buffer.byteLength;
+    for (let i = 0; i < 10; i++) stretch(stems, 0.5);
+    assert.equal(wasm.memory.buffer.byteLength, after_one);
+    assert.equal(wasm.frames(3 * RATE, 0.5), Math.ceil((3 * RATE) / 0.5 / HOP));
 });
 
 test('a 3-minute song with three stereo stems stretches in reasonable time', () => {
@@ -57,8 +75,9 @@ test('a 3-minute song with three stereo stems stretches in reasonable time', () 
     const noise = () => Float32Array.from({ length: secs * RATE }, () => Math.random() * 0.2 - 0.1);
     const stems = [0, 1, 2].map(() => [noise(), noise()]);
     const started = performance.now();
-    stretch(stems, 0.5);
+    const out = stretch(stems, 0.5);
     const took = performance.now() - started;
+    assert.equal(out[2][1].length, 2 * secs * RATE);
     assert.ok(took < 15000, `${took} ms`);
     console.log(`3-minute song, 3 stems at 50%: ${Math.round(took)} ms`);
 });
