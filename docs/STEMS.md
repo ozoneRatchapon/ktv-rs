@@ -1,6 +1,6 @@
 # Stems: split a song for practice
 
-`stems/` is a command-line tool, separate from the web app, that splits a song file into four WAV files:
+`stems/` is a command-line tool, separate from the web app, that splits a song file into seven WAV files:
 
 | File | Holds |
 |---|---|
@@ -8,9 +8,13 @@
 | `lead.wav` | the lead voice |
 | `backing.wav` | backing vocals and harmonies |
 | `music.wav` | everything but the voices |
+| `drums.wav` | the drums of the music |
+| `bass.wav` | the bass of the music |
+| `other.wav` | the music without drums and bass: guitars, keys, strings, synths |
 
-`vocals` = `lead` + `backing`, and `vocals` + `music` = the song, sample for sample. Practise with `music` (sing the
-lead), `music` + `backing` (sing the lead with the harmonies around you), or solo `backing` to learn a harmony part.
+`vocals` = `lead` + `backing`, `music` = `drums` + `bass` + `other`, and `vocals` + `music` = the song, sample for
+sample. Practise with `music` (sing the lead), `music` + `backing` (sing the lead with the harmonies around you), solo
+`backing` to learn a harmony part, or leave out `bass` (or `drums`) to play it yourself.
 
 ## Run
 
@@ -22,12 +26,12 @@ cargo run --release -- song.m4a --cpu                   # without Core ML
 ```
 
 - Any file ffmpeg reads (mp4, mp3, m4a, wav, flac...). Needs `ffmpeg` on the PATH (`brew install ffmpeg`).
-- The first run downloads the two models (120 MB) into `~/.cache/ktv-stems` (`STEMS_MODELS` to put them elsewhere) and
+- The first run downloads the four models (180 MB) into `~/.cache/ktv-stems` (`STEMS_MODELS` to put them elsewhere) and
   checks them against a pinned blake3.
 - Output is 44.1 kHz stereo 32-bit float WAV (about 60 MB per 3 minutes per file).
 
-On this Mac (M5 Pro) a 170 s song took 9 s with Core ML and 19 s on the CPU alone; the two outputs differ by -74 dB RMS
-(inaudible).
+On this Mac (M5 Pro) a 170 s song took 9 s with Core ML and 19 s on the CPU alone for the voices; the two outputs
+differ by -74 dB RMS (inaudible). With drums and bass the whole split takes 13-14 s.
 
 ## Stem mixer page (`/stems.html`)
 
@@ -41,7 +45,7 @@ cargo run --release -- serve        # http://127.0.0.1:7878, loads the models on
 
 - Drop a file on the page (or choose one): it goes to the helper over the loopback address only, is split, and the
   lead, backing and music come back as WAV. Progress shows both steps.
-- Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
+- Five rows: lead vocal, backing vocals, drums, bass, other. Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
 - **Play / Pause** (Space), a position slider, and **Set A / Set B / Loop A-B**: all stems loop sample-exactly together.
 - **Speed** 100 / 90 / 80 / 70 / 60 / 50 % at the same pitch (`public/stretch.js`, WSOLA in a Web Worker: 46 ms frames
   at half overlap, each moved up to 5.8 ms to continue the one before). The splice points are found once on the mix of
@@ -57,8 +61,8 @@ The helper (`src/serve/`, `tiny_http`):
 |---|---|
 | `GET /health` | `{ "stems": "<version>" }` |
 | `POST /jobs` (body: the file, max 512 MB) | `202 { "id": n }`, split one job at a time |
-| `GET /jobs/<n>` | `queued` / `running` (`step`: `voices` or `lead`, `done`/`total` chunks) / `done` / `failed` (`error`) |
-| `GET /jobs/<n>/<stem>.wav` | a finished stem (`vocals`, `lead`, `backing`, `music`) |
+| `GET /jobs/<n>` | `queued` / `running` (`step`: `voices`, `lead`, `drums` or `bass`, `done`/`total` chunks) / `done` / `failed` (`error`) |
+| `GET /jobs/<n>/<stem>.wav` | a finished stem (`vocals`, `lead`, `backing`, `music`, `drums`, `bass`, `other`) |
 
 It listens on 127.0.0.1 only, answers only the live site and `wrangler dev` origins (`--allow-origin <url>` adds one),
 and only when addressed as `127.0.0.1:<port>` or `localhost:<port>`, so another website cannot use it, also not by
@@ -68,11 +72,17 @@ ones deleted. The page is a plain script (`public/stems.js`) like the phone page
 
 ## How it works
 
-Two MDX-Net models from Ultimate Vocal Remover, run with ONNX Runtime (`ort`) in Rust:
+Four MDX-Net models from Ultimate Vocal Remover's public release, run with ONNX Runtime (`ort`) in Rust
+(`src/split.rs`):
 
 1. **UVR-MDX-NET Voc FT** takes the song and gives the voices; the music is the song minus the voices.
 2. **UVR-MDX-NET Karaoke 2** takes the voices. Its output is "everything but the lead", which fed voices alone is the
    backing; the lead is the voices minus the backing.
+3. **KUIELab drums** (Music Demixing Challenge 2021) takes the music and gives the drums.
+4. **KUIELab bass** takes the music without the drums and gives the bass; `other` is what is left.
+
+On the test song the bass stem holds almost nothing above 2 kHz (-66 dB) and `other` sits in the mids (-28 dB below
+200 Hz against -16.5 dB overall).
 
 Each model works on a spectrogram: the song in chunks of 255 hops (1024 samples each), an STFT matching
 `torch.stft(center=True)` (`src/spec.rs`, `rustfft`), the lowest `dim_f` bins in, the model's spectrogram out and back
@@ -83,7 +93,8 @@ and gains come from UVR's model data (`src/models.rs`).
 
 - Lead and backing split cleanly where the harmony sits apart from the lead; a harmony in unison or in the lead's
   range partly stays in `lead.wav`.
-- It does not split the instruments (drums, bass, guitar, keys). That needs Demucs, which has no published ONNX file.
+- Guitars and keys stay together in `other`. Splitting them needs Demucs (htdemucs_6s), which has no published ONNX
+  file: it would have to be exported from PyTorch once.
 - The model files carry no licence statement, so they are downloaded from UVR's release on each machine and never
   committed or served.
 - Use it on files you have the right to use. It does not fetch songs: downloading YouTube audio is against YouTube's

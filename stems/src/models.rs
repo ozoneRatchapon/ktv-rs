@@ -1,4 +1,4 @@
-//! The two MDX-Net models (UVR's public releases), fetched once into a local cache, and ONNX Runtime sessions for them.
+//! The four MDX-Net models (UVR's public release), fetched once into a local cache, and ONNX Runtime sessions for them.
 //! The files carry no licence, so they are downloaded from the release for personal use and never committed.
 
 use std::path::{Path, PathBuf};
@@ -38,6 +38,30 @@ pub const KARAOKE: MdxSpec = MdxSpec {
     compensate: 1.065,
     primary: Primary::Instrumental,
     blake3: "d5d1017ba1249c57ed5076be36a20338a61a95d026487730115f4bbaa30e1596",
+};
+
+/// Drums from the rest (KUIELab MDX-Net, Music Demixing Challenge 2021, via UVR's release).
+pub const DRUMS: MdxSpec = MdxSpec {
+    file: "kuielab_a_drums.onnx",
+    n_fft: 4096,
+    hop: 1024,
+    dim_f: 2048,
+    dim_t: 512,
+    compensate: 1.035,
+    primary: Primary::Instrument,
+    blake3: "730c6dd2d836542b3d483818765fb43339f4fb8db31577959ffec27901515080",
+};
+
+/// Bass from the rest (KUIELab MDX-Net).
+pub const BASS: MdxSpec = MdxSpec {
+    file: "kuielab_a_bass.onnx",
+    n_fft: 16384,
+    hop: 1024,
+    dim_f: 2048,
+    dim_t: 512,
+    compensate: 1.035,
+    primary: Primary::Instrument,
+    blake3: "d34871df9ba23cb29e7d281125036d13fb281799853567f5d0d4548a17523e27",
 };
 
 /// Where models are kept: `$STEMS_MODELS`, else `~/.cache/ktv-stems`.

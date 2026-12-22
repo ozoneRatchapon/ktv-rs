@@ -99,7 +99,7 @@ pub fn Settings(
                 div { class: "setting-row",
                     div { class: "setting-desc",
                         div { class: "setting-title", "Stem Mixer" }
-                        div { class: "setting-sub", "Split a song file you own into lead vocal, backing vocals and music on this computer, then mute, solo and loop each one for practice" }
+                        div { class: "setting-sub", "Split a song file you own into lead vocal, backing vocals, drums, bass and the rest on this computer, then mute, solo, slow down and loop each one for practice" }
                     }
                     a { class: "toggle-btn stem-mixer-link", href: "/stems.html", target: "_blank", "Open" }
                 }

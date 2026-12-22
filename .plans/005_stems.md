@@ -18,5 +18,9 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
   from the mix of all stems and shared, so the stems stay locked. Real 2:49 song at 50 %: 0.9 s. `tests/stretch.test.cjs`
   (7), mixer speed unit test, e2e half speed. Owner listening test still open (WSOLA can sound phasey on sustained
   chords at 50 %).
-- [ ] S3 Instruments (drums / bass / guitar / keys): Demucs htdemucs_6s exported to ONNX once, plus its time branch.
+- [x] S3a (2026-12-22) Drums and bass: KUIELab MDX-Net drums on the music, bass on the music without drums, `other` the
+  rest (so drums + bass + other = music). Same MDX pipeline (`Pipeline` of four `Stage`s in `src/split.rs`), 7 stems,
+  real song 13-14 s; mixer shows 5 rows. Band check on the real song: bass -66 dB above 2 kHz.
+- [ ] S3b Guitar / keys apart: Demucs htdemucs_6s exported to ONNX once (needs Python + PyTorch for the export only),
+  plus its time branch in Rust.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?

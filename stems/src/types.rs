@@ -13,6 +13,8 @@ pub enum Primary {
     Vocals,
     /// The input without its (lead) vocals.
     Instrumental,
+    /// The one instrument the model is for (drums, bass).
+    Instrument,
 }
 
 /// An MDX-Net model: its spectrogram shape and where to get it (parameters from UVR's model data).
@@ -53,10 +55,22 @@ pub enum Stem {
     Backing,
     /// Everything but the voices.
     Music,
+    Drums,
+    Bass,
+    /// The music without drums and bass: guitars, keys, strings, synths...
+    Other,
 }
 
 impl Stem {
-    pub const ALL: [Stem; 4] = [Stem::Vocals, Stem::Lead, Stem::Backing, Stem::Music];
+    pub const ALL: [Stem; 7] = [
+        Stem::Vocals,
+        Stem::Lead,
+        Stem::Backing,
+        Stem::Music,
+        Stem::Drums,
+        Stem::Bass,
+        Stem::Other,
+    ];
 
     pub fn file_name(self) -> &'static str {
         match self {
@@ -64,6 +78,9 @@ impl Stem {
             Stem::Lead => "lead.wav",
             Stem::Backing => "backing.wav",
             Stem::Music => "music.wav",
+            Stem::Drums => "drums.wav",
+            Stem::Bass => "bass.wav",
+            Stem::Other => "other.wav",
         }
     }
 

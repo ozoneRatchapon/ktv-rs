@@ -1,35 +1,18 @@
+mod common;
+
+use common::{pipeline, SHARES};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ndarray::Array4;
 use stems::audio::write_wav;
-use stems::mdx::SpecModel;
-use stems::serve::{admit, route, serve, work, Jobs, Route, TwoStage, KEEP, ORIGINS};
-use stems::types::{Error, MdxSpec, Primary, Stem, SAMPLE_RATE};
+use stems::serve::{admit, route, serve, work, Jobs, Route, KEEP, ORIGINS};
+use stems::types::{Stem, SAMPLE_RATE};
 use tiny_http::Method;
 
-const SMALL: MdxSpec = MdxSpec {
-    file: "test.onnx",
-    n_fft: 512,
-    hop: 128,
-    dim_f: 257,
-    dim_t: 16,
-    compensate: 1.0,
-    primary: Primary::Vocals,
-    blake3: "",
-};
 const SITE: &str = ORIGINS[0];
-
-struct Gain(f32);
-
-impl SpecModel for Gain {
-    fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error> {
-        Ok(spec.mapv(|v| v * self.0))
-    }
-}
 
 #[test]
 fn test_routes() {
@@ -149,17 +132,7 @@ fn test_upload_split_and_fetch_stems_over_http() {
     let jobs = Arc::new(Jobs::new(root.clone(), queue).unwrap());
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
-    // Voices are half the song; the backing is a quarter of the voices
-    let splitter = TwoStage {
-        vocals: (Gain(0.5), SMALL),
-        karaoke: (
-            Gain(0.25),
-            MdxSpec {
-                primary: Primary::Instrumental,
-                ..SMALL
-            },
-        ),
-    };
+    let splitter = pipeline();
     let worker = Arc::clone(&jobs);
     std::thread::spawn(move || work(worker, jobs_in, splitter));
     let served = Arc::clone(&jobs);
@@ -208,7 +181,7 @@ fn test_upload_split_and_fetch_stems_over_http() {
         headers.contains(&format!("Content-Length: {}", lead.len())),
         "sized, not chunked: {headers}"
     );
-    // Lead = voices - backing = 0.5 - 0.125 of the song
+    // Lead is half the song (common::pipeline)
     let samples: Vec<f32> = hound::WavReader::new(&lead[..])
         .unwrap()
         .samples::<f32>()
@@ -221,7 +194,7 @@ fn test_upload_split_and_fetch_stems_over_http() {
         .collect();
     let mid = samples.len() / 2;
     assert!(
-        (samples[mid] - original[mid] * 0.375).abs() < 1e-3,
+        (samples[mid] - original[mid] * SHARES[1]).abs() < 1e-3,
         "{} vs {}",
         samples[mid],
         original[mid]

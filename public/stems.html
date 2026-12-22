@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Stem mixer · KTV-RS</title>
-    <meta name="description" content="Split a song you own into lead vocals, backing vocals and music, and practise with each one." />
+    <meta name="description" content="Split a song you own into lead vocals, backing vocals, drums, bass and the rest, and practise with each one." />
     <link rel="icon" href="/favicon.ico" />
     <style>
         body { margin: 0; background: #0b0d13; color: #e2e8f0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -48,8 +48,8 @@
 <body>
 <main>
     <h1>Stem mixer</h1>
-    <p class="muted">Split a song file into lead vocals, backing vocals and music, then practise with each one: mute the
-        lead to sing it yourself, or solo the backing to learn a harmony. <a href="/">Back to KTV</a></p>
+    <p class="muted">Split a song file into lead vocals, backing vocals, drums, bass and the rest, then practise with each
+        one: mute the lead to sing it yourself, solo the backing to learn a harmony, or mute the bass to play it. <a href="/">Back to KTV</a></p>
 
     <section class="panel" id="helper" data-state="missing" aria-live="polite">
         <h2><span class="dot"></span><span class="when-ready">Splitter running on this computer</span><span class="when-missing">Start the splitter on this computer</span></h2>
@@ -57,7 +57,7 @@
         <div class="when-missing">
             <p class="muted">The split runs on your own computer, so your file never leaves it. In the KTV-RS source folder:</p>
             <p><code>cd stems &amp;&amp; cargo run --release -- serve</code></p>
-            <p class="muted">The first start downloads the two separation models (120 MB). This page finds it by itself.</p>
+            <p class="muted">The first start downloads the four separation models (180 MB). This page finds it by itself.</p>
             <p id="refused" hidden>Your browser has blocked this page from reaching apps on this computer. Allow it in
                 this site's settings (the icon beside the address bar, local network access), then reload.</p>
         </div>

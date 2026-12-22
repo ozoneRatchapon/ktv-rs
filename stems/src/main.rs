@@ -1,4 +1,4 @@
-//! `stems <song> [--out <dir>] [--cpu]`: writes vocals.wav, lead.wav, backing.wav and music.wav.
+//! `stems <song> [--out <dir>] [--cpu]`: writes vocals, lead, backing, music, drums, bass and other (.wav).
 //! `stems serve [--port <n>] [--cpu] [--allow-origin <url>]`: the helper for the web app's stem mixer.
 
 use std::path::PathBuf;
@@ -8,9 +8,12 @@ use std::time::Instant;
 
 use ort::environment::Environment;
 use stems::audio::{decode, write_wav};
-use stems::models::{cache_dir, environment, fetch, Device, OnnxModel, KARAOKE, VOCALS};
-use stems::serve::{serve, work, Jobs, Splitter, TwoStage, ORIGINS, PORT};
-use stems::types::{Error, Stem, SAMPLE_RATE};
+use stems::models::{
+    cache_dir, environment, fetch, Device, OnnxModel, BASS, DRUMS, KARAOKE, VOCALS,
+};
+use stems::serve::{serve, work, Jobs, ORIGINS, PORT};
+use stems::split::{Pipeline, Stage};
+use stems::types::{Error, MdxSpec, Stem, SAMPLE_RATE};
 
 const USAGE: &str = "usage: stems <song file> [--out <dir>] [--cpu]\n       stems serve [--port <n>] [--cpu] [--allow-origin <url>]";
 
@@ -56,13 +59,20 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
     Some(Command::Split { song, out, device })
 }
 
-/// Both models, downloaded on first use. `env` must outlive them.
-fn load(env: &Environment, device: Device) -> Result<TwoStage<OnnxModel, OnnxModel>, Error> {
+/// All four models, downloaded on first use. `env` must outlive them.
+fn load(env: &Environment, device: Device) -> Result<Pipeline<OnnxModel>, Error> {
     let dir = cache_dir();
-    let (vocals, karaoke) = (fetch(&VOCALS, &dir)?, fetch(&KARAOKE, &dir)?);
-    Ok(TwoStage {
-        vocals: (OnnxModel::load(env, &vocals, device)?, VOCALS),
-        karaoke: (OnnxModel::load(env, &karaoke, device)?, KARAOKE),
+    let stage = |spec: MdxSpec| -> Result<Stage<OnnxModel>, Error> {
+        Ok(Stage {
+            model: OnnxModel::load(env, &fetch(&spec, &dir)?, device)?,
+            spec,
+        })
+    };
+    Ok(Pipeline {
+        vocals: stage(VOCALS)?,
+        karaoke: stage(KARAOKE)?,
+        drums: stage(DRUMS)?,
+        bass: stage(BASS)?,
     })
 }
 
@@ -73,9 +83,11 @@ fn split(song: PathBuf, out: PathBuf, device: Device) -> Result<(), Error> {
     let mix = decode(&song)?;
     let secs = mix[0].len() as f32 / SAMPLE_RATE as f32;
     eprintln!("{} ({secs:.0} s)", song.display());
-    let stems = models.split(&mix, &mut |stem, done, total| {
+    let stems = models.split(&mix, |stem, done, total| {
         let step = match stem {
             Stem::Vocals => "voices / music",
+            Stem::Drums => "drums",
+            Stem::Bass => "bass / other",
             _ => "lead / backing",
         };
         eprint!("\r{step}: {done}/{total}   ");

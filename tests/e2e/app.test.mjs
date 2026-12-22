@@ -1055,11 +1055,11 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     assert.deepEqual(helper.seen.uploads, ['fake song bytes']);
     assert.equal(await page.eval(`getComputedStyle(document.getElementById('progress_row')).display`), 'none', 'progress gone once loaded');
     assert.equal(await page.eval(`document.getElementById('song_name').textContent`), 'My Song.mp3');
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem .name')].map((n) => n.textContent)`), ['Lead vocal', 'Backing vocals', 'Music']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem .name')].map((n) => n.textContent)`), ['Lead vocal', 'Backing vocals', 'Drums', 'Bass', 'Other (guitars, keys…)']);
     assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02');
     // Solo the backing: the other two go quiet
     await page.eval(`document.querySelectorAll('.stem')[1].querySelectorAll('button')[1].click()`);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem')].map((r) => r.classList.contains('silent'))`), [true, false, true]);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem')].map((r) => r.classList.contains('silent'))`), [true, false, true, true, true]);
     await page.tap('#play');
     await page.wait_for(`document.getElementById('play').textContent === '⏸ Pause'`);
     await sleep(700);
@@ -1169,12 +1169,12 @@ function float_wav(hz, secs = 2, rate = 44100) {
 }
 
 /** Stand-in for `stems serve` on its real port: same routes and CORS, answers only the app's origin.
- *  The job runs through queued -> voices -> lead -> done, one step per poll. */
+ *  The job runs through queued -> voices -> lead -> drums -> bass -> done, one step per poll. */
 async function fake_stems_helper(origin) {
   const seen = { uploads: [], origins: new Set() };
   let polls = 0;
-  const steps = [{ state: 'queued' }, { state: 'running', step: 'voices', done: 3, total: 6 }, { state: 'running', step: 'lead', done: 6, total: 6 }];
-  const wavs = { 'lead.wav': float_wav(440), 'backing.wav': float_wav(660), 'music.wav': float_wav(220) };
+  const steps = [{ state: 'queued' }, ...['voices', 'lead', 'drums', 'bass'].map((step) => ({ state: 'running', step, done: 6, total: 6 }))];
+  const wavs = Object.fromEntries(['lead', 'backing', 'drums', 'bass', 'other'].map((name, i) => [`${name}.wav`, float_wav(220 * (i + 1))]));
   const server = createServer((req, res) => {
     seen.origins.add(req.headers.origin);
     if (req.headers.origin !== origin) return res.writeHead(403).end();

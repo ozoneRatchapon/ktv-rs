@@ -10,10 +10,10 @@ use serde_json::{json, Value};
 
 use crate::audio::{decode, write_wav};
 use crate::mdx::SpecModel;
-use crate::split::{split_song, Stage};
-use crate::types::{Error, MdxSpec, Stem, Stereo, SAMPLE_RATE};
+use crate::split::Pipeline;
+use crate::types::{Error, Stem, Stereo, SAMPLE_RATE};
 
-/// Finished jobs kept on disk; older ones are deleted (each is about 60 MB per stem for a 3-minute song).
+/// Finished jobs kept on disk; older ones are deleted (each is about 60 MB per stem for a 3-minute song, 7 stems).
 pub const KEEP: usize = 3;
 const UPLOAD: &str = "upload";
 
@@ -26,37 +26,20 @@ pub trait Splitter: Send {
     ) -> Result<Vec<(Stem, Stereo)>, Error>;
 }
 
-/// The two-model split of `split_song`.
-pub struct TwoStage<V: SpecModel, K: SpecModel> {
-    pub vocals: (V, MdxSpec),
-    pub karaoke: (K, MdxSpec),
-}
-
-impl<V: SpecModel + Send, K: SpecModel + Send> Splitter for TwoStage<V, K> {
+impl<M: SpecModel + Send> Splitter for Pipeline<M> {
     fn split(
         &mut self,
         mix: &Stereo,
         progress: &mut dyn FnMut(Stem, usize, usize),
     ) -> Result<Vec<(Stem, Stereo)>, Error> {
-        split_song(
-            &mut Stage {
-                model: &mut self.vocals.0,
-                spec: self.vocals.1,
-            },
-            &mut Stage {
-                model: &mut self.karaoke.0,
-                spec: self.karaoke.1,
-            },
-            mix,
-            progress,
-        )
+        Pipeline::split(self, mix, progress)
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobState {
     Queued,
-    /// `stem` is the model's step: `Vocals` (voices / music) or `Lead` (lead / backing).
+    /// `stem` is the model's step: `Vocals` (voices / music), `Lead` (lead / backing), `Drums` or `Bass`.
     Running {
         stem: Stem,
         done: usize,
@@ -75,6 +58,8 @@ impl JobState {
             JobState::Running { stem, done, total } => {
                 let step = match stem {
                     Stem::Vocals => "voices",
+                    Stem::Drums => "drums",
+                    Stem::Bass => "bass",
                     _ => "lead",
                 };
                 json!({ "state": "running", "step": step, "done": done, "total": total })
