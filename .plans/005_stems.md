@@ -21,6 +21,12 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
 - [x] S3a (2026-12-22) Drums and bass: KUIELab MDX-Net drums on the music, bass on the music without drums, `other` the
   rest (so drums + bass + other = music). Same MDX pipeline (`Pipeline` of four `Stage`s in `src/split.rs`), 7 stems,
   real song 13-14 s; mixer shows 5 rows. Band check on the real song: bass -66 dB above 2 kHz.
+- [x] S2c (2026-12-22) Duet turns: owner asked to sing only the male half of a male / female lead. Tried automatic
+  first, both rejected on the test song: pitch groups (McLeod via the app's `src/pitch`) and timbre groups (MFCC
+  k-means, separation 1.7) both split phrase endings, not singers (the two sing in the same range). Built instead:
+  mark turns by key 1 / 2 (reaction 0.15 s) or buttons, flip a turn on the lane, saved per song; the page cuts the lead
+  into singer 1 / singer 2 rows (30 ms fades, sum = lead) and re-stretches them at the current speed. Checked on a real
+  clip through the helper at 50 %: turns at 1.90 s and 3.90 s, playback uninterrupted.
 - [ ] S3b Guitar / keys apart: Demucs htdemucs_6s exported to ONNX once (needs Python + PyTorch for the export only),
   plus its time branch in Rust.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?

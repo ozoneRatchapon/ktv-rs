@@ -51,6 +51,12 @@ cargo run --release -- serve        # http://127.0.0.1:7878, loads the models on
   at half overlap, each moved up to 5.8 ms to continue the one before). The splice points are found once on the mix of
   all stems and used for every stem, so the stems stay locked together. A 2:49 song's three stems took 0.9 s at 50 %.
   Place, loop and song length stay in song time.
+- **Duet**: when two people share the lead (a male and a female singer, say), press **1** or **2** (or *Singer 1 / 2
+  from here*) as each one starts singing, also while it plays (a tap counts 0.15 s earlier, for reaction time). The
+  lead row becomes *Lead – singer 1* and *Lead – singer 2*, cut at the turns with a 30 ms fade (the two add up to the
+  lead), so muting one leaves the other's part to sing along to. Click a turn on the lane to give it to the other
+  singer; *Clear* undoes it. Turns are saved per song on this device (`ktv.stems.duet.v1`); a singer's part downloads
+  as a WAV made in the page. Lines sung by both at once stay with whoever has that turn.
 - Chrome asks once whether the site may reach apps on this device (Local Network Access): allow it. If it was
   refused, the page says where to allow it. Tested in Chrome; Safari and Firefox may block a secure page from calling
   `http://127.0.0.1`.
@@ -69,6 +75,11 @@ and only when addressed as `127.0.0.1:<port>` or `localhost:<port>`, so another 
 DNS rebinding. Uploads go to a temp folder and are deleted once decoded; the last three jobs' stems are kept, older
 ones deleted. The page is a plain script (`public/stems.js`) like the phone pages; the site's CSP allows
 `connect-src http://127.0.0.1:7878` for it.
+
+Why duet turns are marked by hand: on the test song (a male / female duet) both singers' notes fall in the same range
+(MIDI 57-67), so grouping the lead's notes by pitch (the app's McLeod detector) split off phrase endings, not singers,
+and grouping by timbre (MFCC, k-means) did the same with weak separation (between / within 1.7). Neither could be
+trusted, so the page asks the person who knows the song.
 
 ## How it works
 

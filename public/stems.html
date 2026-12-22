@@ -33,6 +33,9 @@
         #play { min-width: 92px; background: #00f5d4; color: #0b0d13; border-color: #00f5d4; font-weight: 800; }
         #time { font-variant-numeric: tabular-nums; color: #8a97ab; }
         #seek { flex: 1 1 200px; accent-color: #00f5d4; }
+        .duet { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid #1d2331; }
+        .duet p { margin: 0; }
+        #duet_lane { width: 100%; height: 22px; background: #0b0d13; border-radius: 6px; cursor: pointer; }
         .speeds { display: flex; flex-wrap: wrap; gap: 6px; }
         .speeds button { padding: 6px 10px; font-size: 14px; }
         .stem { display: grid; grid-template-columns: 120px auto 1fr; gap: 10px 14px; align-items: center; padding: 12px 0; border-top: 1px solid #1d2331; }
@@ -93,8 +96,19 @@
             <div id="speeds" class="speeds" role="group" aria-label="Speed"></div>
             <span class="muted" id="speed_text" aria-live="polite"></span>
         </div>
+        <div class="duet">
+            <div class="transport">
+                <span class="muted">Duet</span>
+                <button id="singer_1" type="button" title="Singer 1 sings from here (key 1)">Singer 1 from here</button>
+                <button id="singer_2" type="button" title="Singer 2 sings from here (key 2)">Singer 2 from here</button>
+                <button id="clear_turns" type="button">Clear</button>
+            </div>
+            <canvas id="duet_lane" aria-label="Who sings when: click a turn to give it to the other singer"></canvas>
+            <p class="muted" id="duet_text"></p>
+        </div>
         <div id="stems"></div>
-        <p class="muted">Space plays or pauses. Click a waveform to jump there.</p>
+        <p class="muted">Space plays or pauses. Click a waveform to jump there. In a duet, press 1 or 2 as each singer
+            starts, then mute your singer's row and sing that part.</p>
     </section>
 </main>
 <script src="/stems.js"></script>

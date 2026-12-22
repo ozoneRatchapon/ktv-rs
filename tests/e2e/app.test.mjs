@@ -1028,7 +1028,7 @@ test('booth input: a typed code + Enter queues it, an unknown code says so; a ga
   await page.wait_for(`${now_title} !== ${JSON.stringify(before)}`);
 }));
 
-test('stem mixer: Settings links the page; it waits for the helper, sends a dropped file, and mixes the stems (solo, play, A-B loop, half speed, download)', () => with_page({}, async (page) => {
+test('stem mixer: Settings links the page; it waits for the helper, sends a dropped file, and mixes the stems (solo, play, A-B loop, half speed, download, duet turns)', () => with_page({}, async (page) => {
   await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
   await page.wait_for(`document.querySelector('a.stem-mixer-link')?.getAttribute('href') === '/stems.html'`);
   // Chrome asks the user before a website reaches a loopback address (Local Network Access). Refused, the page
@@ -1055,11 +1055,13 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     assert.deepEqual(helper.seen.uploads, ['fake song bytes']);
     assert.equal(await page.eval(`getComputedStyle(document.getElementById('progress_row')).display`), 'none', 'progress gone once loaded');
     assert.equal(await page.eval(`document.getElementById('song_name').textContent`), 'My Song.mp3');
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem .name')].map((n) => n.textContent)`), ['Lead vocal', 'Backing vocals', 'Drums', 'Bass', 'Other (guitars, keys…)']);
+    const shown = `[...document.querySelectorAll('.stem')].filter((r) => !r.hidden)`;
+    assert.deepEqual(await page.eval(`${shown}.map((r) => r.querySelector('.name').textContent)`), ['Lead vocal', 'Backing vocals', 'Drums', 'Bass', 'Other (guitars, keys…)']);
     assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02');
     // Solo the backing: the other two go quiet
-    await page.eval(`document.querySelectorAll('.stem')[1].querySelectorAll('button')[1].click()`);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem')].map((r) => r.classList.contains('silent'))`), [true, false, true, true, true]);
+    await page.eval(`${shown}[1].querySelectorAll('button')[1].click()`);
+    assert.deepEqual(await page.eval(`${shown}.map((r) => r.classList.contains('silent'))`), [true, false, true, true, true]);
+    await page.eval(`${shown}[1].querySelectorAll('button')[1].click()`); // solo off again
     await page.tap('#play');
     await page.wait_for(`document.getElementById('play').textContent === '⏸ Pause'`);
     await sleep(700);
@@ -1072,7 +1074,8 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     assert.match(await page.eval(`document.getElementById('loop_text').textContent`), /^0:00 – 0:01$/);
     await sleep(1500);
     assert.equal(await page.eval(`document.getElementById('play').textContent`), '⏸ Pause', 'still looping past the song end');
-    assert.ok(await page.eval(`[...document.querySelectorAll('.stem .download')].every((a) => a.href.startsWith('blob:') && a.download.startsWith('My Song - '))`));
+    await page.eval(`${shown}.forEach((r) => r.querySelector('.download').click())`);
+    assert.ok(await page.eval(`${shown}.every((r) => r.querySelector('.download').href.startsWith('blob:') && r.querySelector('.download').download.startsWith('My Song - '))`));
     await page.tap('#play');
     await page.wait_for(`document.getElementById('play').textContent === '▶ Play'`);
     // Half speed (same pitch, stretched in a worker): song time runs at half the listening time
@@ -1090,6 +1093,25 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     const pace = (s1 - s0) / ((t1 - t0) / 1000);
     assert.ok(pace > 0.35 && pace < 0.65, `song time at ${pace.toFixed(2)}x`);
     await page.tap('#play');
+    // Duet: singer 2 takes over from 1 s (key 2 while paused there), the lead row splits in two, and a click on the
+    // lane gives the turn back; the turns are kept for this song on this device
+    await page.eval(`document.getElementById('seek').value = '0.5'; document.getElementById('seek').dispatchEvent(new Event('input'))`);
+    await page.key('2');
+    await page.wait_for(`${shown}.length === 6`);
+    assert.deepEqual(await page.eval(`${shown}.slice(0, 2).map((r) => r.querySelector('.name').textContent)`), ['Lead – singer 1', 'Lead – singer 2']);
+    assert.deepEqual(await page.eval(`Object.values(JSON.parse(localStorage.getItem('ktv.stems.duet.v1')))[0]`), [{ at: 0, singer: 1 }, { at: 1, singer: 2 }]);
+    // Singer 2's part is silent before the turn and carries the lead after it
+    const levels = await page.eval(`(() => {
+      const r = ${shown}[1];
+      return [r.peaks[100], r.peaks[500], ${shown}[0].peaks[100], ${shown}[0].peaks[500]];
+    })()`);
+    assert.ok(levels[0] === 0 && levels[1] > 0.2 && levels[2] > 0.2 && levels[3] === 0, JSON.stringify(levels));
+    await page.eval(`(() => {
+      const lane = document.getElementById('duet_lane').getBoundingClientRect();
+      document.getElementById('duet_lane').dispatchEvent(new MouseEvent('click', { clientX: lane.left + lane.width * 0.9, clientY: lane.top + 5 }));
+    })()`);
+    await page.wait_for(`${shown}.length === 5`);
+    assert.equal(await page.eval(`${shown}[0].querySelector('.name').textContent`), 'Lead vocal');
     assert.deepEqual([...helper.seen.origins], [origin], 'only the page called the helper');
   } finally {
     await helper.close();
