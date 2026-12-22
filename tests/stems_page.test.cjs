@@ -81,3 +81,20 @@ test('the mixer starts every stem at the same time and place, and keeps place th
     ctx.currentTime = looped[0].when + 13;
     assert.ok(Math.abs(mixer.position() - 23) < 1e-9, 'wraps inside the loop');
 });
+
+test('at a slower speed the mixer plays stretched stems from the same place, and song time runs at that speed', () => {
+    const { ctx, started } = fake_audio();
+    const mixer = new Mixer(ctx, [{ duration: 100 }, { duration: 100 }]);
+    mixer.seek(40);
+    mixer.play();
+    ctx.currentTime = 10.05;
+    mixer.set_speed([{ duration: 200 }, { duration: 200 }], 0.5);
+    const slow = started.slice(-2);
+    assert.ok(slow.every((s) => Math.abs(s.offset - 50 / 0.5) < 1e-9), 'buffer place of song second 50');
+    assert.equal(mixer.duration, 100, 'the song is as long as before');
+    ctx.currentTime = slow[0].when + 4;
+    assert.ok(Math.abs(mixer.position() - 52) < 1e-9, '4 s of listening is 2 s of song');
+    mixer.set_loop({ start: 60, end: 70 });
+    const looped = started.slice(-2);
+    assert.ok(looped.every((s) => s.loopStart === 120 && s.loopEnd === 140 && s.offset === 120), 'loop marks in buffer time');
+});

@@ -63,11 +63,13 @@ function loop_range(a, b, duration) {
     return end - start >= MIN_LOOP ? { start, end } : null;
 }
 
-/** Plays several equal-length AudioBuffers in lockstep. */
+/** Plays several equal-length AudioBuffers in lockstep. Times are song seconds; at a slower `rate` the buffers are
+ *  stretched copies (public/stretch.js), so song time = buffer time * rate. */
 class Mixer {
     constructor(ctx, buffers) {
         this.ctx = ctx;
         this.buffers = buffers;
+        this.rate = 1;
         this.duration = Math.max(...buffers.map((b) => b.duration));
         this.nodes = buffers.map(() => {
             const gain = ctx.createGain();
@@ -87,7 +89,7 @@ class Mixer {
     /** Seconds into the song now (wrapped into the loop while looping). */
     position() {
         if (!this.playing) return this.offset;
-        const at = this.offset + (this.ctx.currentTime - this.started_at);
+        const at = this.offset + (this.ctx.currentTime - this.started_at) * this.rate;
         if (this.loop && at >= this.loop.end) {
             const span = this.loop.end - this.loop.start;
             return this.loop.start + ((at - this.loop.start) % span);
@@ -107,9 +109,9 @@ class Mixer {
         this.sources = this.buffers.map((buffer, i) => {
             const source = this.ctx.createBufferSource();
             source.buffer = buffer;
-            if (this.loop) Object.assign(source, { loop: true, loopStart: this.loop.start, loopEnd: this.loop.end });
+            if (this.loop) Object.assign(source, { loop: true, loopStart: this.loop.start / this.rate, loopEnd: this.loop.end / this.rate });
             source.connect(this.nodes[i]);
-            source.start(when, this.offset);
+            source.start(when, this.offset / this.rate);
             return source;
         });
         this.sources[0].onended = () => {
@@ -143,6 +145,49 @@ class Mixer {
         this.loop = range;
         if (playing) this.play();
     }
+
+    /** Plays `buffers` (the stems stretched to `rate`) from the same place in the song. */
+    set_speed(buffers, rate) {
+        const at = this.position();
+        const playing = this.playing;
+        if (playing) this.stop(at);
+        Object.assign(this, { buffers, rate });
+        if (playing) this.play();
+    }
+}
+
+/** Speeds offered, as a fraction of normal. */
+const SPEEDS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+
+/** Stretches the stems in a worker (public/stretch.js), keeping the last speed asked for. */
+class Stretcher {
+    constructor(buffers) {
+        this.worker = new Worker('/stretch.js');
+        this.sample_rate = buffers[0].sampleRate;
+        this.pending = new Map();
+        this.worker.onmessage = (e) => {
+            this.pending.get(e.data.rate)?.(e.data.stems);
+            this.pending.delete(e.data.rate);
+        };
+        const stems = buffers.map((b) => Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c)));
+        this.worker.postMessage({ type: 'load', stems });
+    }
+
+    /** AudioBuffers of every stem at `rate`. */
+    at(ctx, rate) {
+        return new Promise((done) => {
+            this.pending.set(rate, (stems) => done(stems.map((channels) => {
+                const buffer = ctx.createBuffer(channels.length, channels[0].length, this.sample_rate);
+                channels.forEach((ch, c) => buffer.copyToChannel(ch, c));
+                return buffer;
+            })));
+            this.worker.postMessage({ type: 'stretch', rate });
+        });
+    }
+
+    close() {
+        this.worker.terminate();
+    }
 }
 
 async function helper_version() {
@@ -170,6 +215,7 @@ function main() {
     const $ = (id) => document.getElementById(id);
     const [helper, drop, file_input, error] = [$('helper'), $('drop'), $('file'), $('error')];
     let mixer = null;
+    let stretcher = null;
     let busy = false;
     const marks = { a: null, b: null };
 
@@ -234,7 +280,11 @@ function main() {
     }
 
     function show_mixer(ctx, name, loaded) {
-        mixer = new Mixer(ctx, loaded.map((l) => l.buffer));
+        const originals = loaded.map((l) => l.buffer);
+        mixer = new Mixer(ctx, originals);
+        stretcher?.close();
+        stretcher = new Stretcher(originals);
+        show_speeds(ctx, originals);
         const tracks = STEMS.map(() => ({ muted: false, solo: false, volume: 1 }));
         const rows = $('stems');
         rows.replaceChildren();
@@ -285,6 +335,27 @@ function main() {
         requestAnimationFrame(draw);
     }
 
+    function show_speeds(ctx, originals) {
+        const row = $('speeds');
+        row.replaceChildren();
+        let asked = 1;
+        for (const rate of SPEEDS) {
+            const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${rate * 100}%` });
+            button.dataset.rate = String(rate);
+            button.setAttribute('aria-pressed', String(rate === 1));
+            button.addEventListener('click', async () => {
+                asked = rate;
+                $('speed_text').textContent = rate === 1 ? '' : 'Slowing down…';
+                const buffers = rate === 1 ? originals : await stretcher.at(ctx, rate);
+                if (asked !== rate) return; // another speed was picked meanwhile
+                mixer.set_speed(buffers, rate);
+                $('speed_text').textContent = '';
+                for (const b of row.children) b.setAttribute('aria-pressed', String(b === button));
+            });
+            row.append(button);
+        }
+    }
+
     function draw() {
         if (!mixer) return;
         const at = mixer.position();
@@ -309,6 +380,7 @@ function main() {
             g.fillRect((at / mixer.duration) * w - 1, 0, 2, h);
         }
         $('time').textContent = `${format_time(at)} / ${format_time(mixer.duration)}`;
+        $('time').dataset.at = at.toFixed(2);
         if (document.activeElement !== $('seek')) $('seek').value = String(at / mixer.duration);
         $('play').textContent = mixer.playing ? '⏸ Pause' : '▶ Play';
         requestAnimationFrame(draw);
@@ -360,7 +432,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, MIN_LOOP, Mixer, STEMS, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, MIN_LOOP, Mixer, SPEEDS, STEMS, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

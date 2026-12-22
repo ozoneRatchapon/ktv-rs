@@ -33,6 +33,8 @@
         #play { min-width: 92px; background: #00f5d4; color: #0b0d13; border-color: #00f5d4; font-weight: 800; }
         #time { font-variant-numeric: tabular-nums; color: #8a97ab; }
         #seek { flex: 1 1 200px; accent-color: #00f5d4; }
+        .speeds { display: flex; flex-wrap: wrap; gap: 6px; }
+        .speeds button { padding: 6px 10px; font-size: 14px; }
         .stem { display: grid; grid-template-columns: 120px auto 1fr; gap: 10px 14px; align-items: center; padding: 12px 0; border-top: 1px solid #1d2331; }
         .stem .name { font-weight: 700; }
         .stem .buttons { display: flex; gap: 6px; align-items: center; }
@@ -85,6 +87,11 @@
             <button id="set_b" type="button" title="Loop to here">Set B</button>
             <button id="loop" type="button" aria-pressed="false" disabled>Loop A-B</button>
             <span class="muted" id="loop_text"></span>
+        </div>
+        <div class="transport">
+            <span class="muted">Speed (same pitch)</span>
+            <div id="speeds" class="speeds" role="group" aria-label="Speed"></div>
+            <span class="muted" id="speed_text" aria-live="polite"></span>
         </div>
         <div id="stems"></div>
         <p class="muted">Space plays or pauses. Click a waveform to jump there.</p>

@@ -1028,7 +1028,7 @@ test('booth input: a typed code + Enter queues it, an unknown code says so; a ga
   await page.wait_for(`${now_title} !== ${JSON.stringify(before)}`);
 }));
 
-test('stem mixer: Settings links the page; it waits for the helper, sends a dropped file, and mixes the stems (solo, play, A-B loop, download)', () => with_page({}, async (page) => {
+test('stem mixer: Settings links the page; it waits for the helper, sends a dropped file, and mixes the stems (solo, play, A-B loop, half speed, download)', () => with_page({}, async (page) => {
   await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
   await page.wait_for(`document.querySelector('a.stem-mixer-link')?.getAttribute('href') === '/stems.html'`);
   // Chrome asks the user before a website reaches a loopback address (Local Network Access). Refused, the page
@@ -1075,6 +1075,21 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     assert.ok(await page.eval(`[...document.querySelectorAll('.stem .download')].every((a) => a.href.startsWith('blob:') && a.download.startsWith('My Song - '))`));
     await page.tap('#play');
     await page.wait_for(`document.getElementById('play').textContent === '▶ Play'`);
+    // Half speed (same pitch, stretched in a worker): song time runs at half the listening time
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#speeds button')].map((b) => b.textContent)`), ['100%', '90%', '80%', '70%', '60%', '50%']);
+    await page.eval(`document.getElementById('loop').click()`); // loop off
+    await page.eval(`document.getElementById('seek').value = '0'; document.getElementById('seek').dispatchEvent(new Event('input'))`);
+    await page.eval(`document.querySelector('#speeds [data-rate="0.5"]').click()`);
+    await page.wait_for(`document.querySelector('#speeds [data-rate="0.5"]').getAttribute('aria-pressed') === 'true'`);
+    assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02', 'same song length');
+    await page.tap('#play');
+    await page.wait_for(`Number(document.getElementById('time').dataset.at) > 0`);
+    const [t0, s0] = [Date.now(), Number(await page.eval(`document.getElementById('time').dataset.at`))];
+    await sleep(1000);
+    const [t1, s1] = [Date.now(), Number(await page.eval(`document.getElementById('time').dataset.at`))];
+    const pace = (s1 - s0) / ((t1 - t0) / 1000);
+    assert.ok(pace > 0.35 && pace < 0.65, `song time at ${pace.toFixed(2)}x`);
+    await page.tap('#play');
     assert.deepEqual([...helper.seen.origins], [origin], 'only the page called the helper');
   } finally {
     await helper.close();
