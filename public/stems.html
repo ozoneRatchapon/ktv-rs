@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stem mixer · KTV-RS</title>
+    <meta name="description" content="Split a song you own into lead vocals, backing vocals and music, and practise with each one." />
+    <link rel="icon" href="/favicon.ico" />
+    <style>
+        body { margin: 0; background: #0b0d13; color: #e2e8f0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 860px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+        h1 { font-size: 26px; margin: 0; }
+        h2 { font-size: 18px; margin: 0 0 8px; }
+        a { color: #00f5d4; }
+        [hidden] { display: none !important; }
+        code { background: #141926; border: 1px solid #2a3142; border-radius: 6px; padding: 1px 6px; }
+        .muted { color: #8a97ab; font-size: 14px; margin: 0; }
+        .panel { background: #10141e; border: 1px solid #2a3142; border-radius: 14px; padding: 16px; }
+        button, .button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; cursor: pointer; text-decoration: none; }
+        button:disabled { opacity: 0.45; cursor: default; }
+        button[aria-pressed="true"] { background: #f59e0b; color: #0b0d13; border-color: #f59e0b; font-weight: 700; }
+        #helper[data-state="ready"] .when-missing, #helper[data-state="missing"] .when-ready { display: none; }
+        #helper .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #ef4444; }
+        #helper[data-state="ready"] .dot { background: #22c55e; }
+        #drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px; border: 2px dashed #2a3142; border-radius: 14px; text-align: center; cursor: pointer; }
+        #drop.over { border-color: #00f5d4; background: #0f1a1f; }
+        #drop[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+        #drop input { display: none; }
+        #progress_row { display: flex; flex-direction: column; gap: 6px; }
+        progress { width: 100%; height: 10px; accent-color: #00f5d4; }
+        #error, #refused { color: #fca5a5; margin: 0; }
+        .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        #play { min-width: 92px; background: #00f5d4; color: #0b0d13; border-color: #00f5d4; font-weight: 800; }
+        #time { font-variant-numeric: tabular-nums; color: #8a97ab; }
+        #seek { flex: 1 1 200px; accent-color: #00f5d4; }
+        .stem { display: grid; grid-template-columns: 120px auto 1fr; gap: 10px 14px; align-items: center; padding: 12px 0; border-top: 1px solid #1d2331; }
+        .stem .name { font-weight: 700; }
+        .stem .buttons { display: flex; gap: 6px; align-items: center; }
+        .stem input[type="range"] { width: 90px; accent-color: #00f5d4; }
+        .stem canvas { grid-column: 1 / -1; width: 100%; height: 56px; background: #0b0d13; border-radius: 8px; cursor: pointer; }
+        .stem.silent canvas { opacity: 0.35; }
+        .stem .download { font-size: 14px; }
+        @media (max-width: 560px) { .stem { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Stem mixer</h1>
+    <p class="muted">Split a song file into lead vocals, backing vocals and music, then practise with each one: mute the
+        lead to sing it yourself, or solo the backing to learn a harmony. <a href="/">Back to KTV</a></p>
+
+    <section class="panel" id="helper" data-state="missing" aria-live="polite">
+        <h2><span class="dot"></span><span class="when-ready">Splitter running on this computer</span><span class="when-missing">Start the splitter on this computer</span></h2>
+        <p class="muted when-ready" id="helper_version"></p>
+        <div class="when-missing">
+            <p class="muted">The split runs on your own computer, so your file never leaves it. In the KTV-RS source folder:</p>
+            <p><code>cd stems &amp;&amp; cargo run --release -- serve</code></p>
+            <p class="muted">The first start downloads the two separation models (120 MB). This page finds it by itself.</p>
+            <p id="refused" hidden>Your browser has blocked this page from reaching apps on this computer. Allow it in
+                this site's settings (the icon beside the address bar, local network access), then reload.</p>
+        </div>
+    </section>
+
+    <label id="drop" aria-disabled="true">
+        <strong>Choose a song file or drop it here</strong>
+        <span class="muted">mp3, m4a, mp4, wav, flac: a file you have the right to use</span>
+        <input id="file" type="file" accept="audio/*,video/*,.mp3,.m4a,.mp4,.wav,.flac" disabled />
+    </label>
+
+    <div id="progress_row" hidden>
+        <span id="progress_text">Uploading</span>
+        <progress id="progress" max="1" value="0"></progress>
+    </div>
+    <p id="error" role="alert" hidden></p>
+
+    <section class="panel" id="mixer" hidden>
+        <h2 id="song_name"></h2>
+        <div class="transport">
+            <button id="play" type="button">▶ Play</button>
+            <span id="time">0:00 / 0:00</span>
+            <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position" />
+        </div>
+        <div class="transport">
+            <button id="set_a" type="button" title="Loop from here">Set A</button>
+            <button id="set_b" type="button" title="Loop to here">Set B</button>
+            <button id="loop" type="button" aria-pressed="false" disabled>Loop A-B</button>
+            <span class="muted" id="loop_text"></span>
+        </div>
+        <div id="stems"></div>
+        <p class="muted">Space plays or pauses. Click a waveform to jump there.</p>
+    </section>
+</main>
+<script src="/stems.js"></script>
+</body>
+</html>

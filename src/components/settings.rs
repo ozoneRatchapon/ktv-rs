@@ -95,6 +95,15 @@ pub fn Settings(
                     }
                 }
 
+                // Stem mixer (plan 005): its own page, talking to the `stems serve` helper on this computer
+                div { class: "setting-row",
+                    div { class: "setting-desc",
+                        div { class: "setting-title", "Stem Mixer" }
+                        div { class: "setting-sub", "Split a song file you own into lead vocal, backing vocals and music on this computer, then mute, solo and loop each one for practice" }
+                    }
+                    a { class: "toggle-btn stem-mixer-link", href: "/stems.html", target: "_blank", "Open" }
+                }
+
                 // Duet: two mics on one stereo receiver, scored on their own
                 div { class: "setting-row",
                     div { class: "setting-desc",

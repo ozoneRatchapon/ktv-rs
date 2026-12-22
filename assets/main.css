@@ -2334,6 +2334,13 @@ body {
     cursor: pointer;
 }
 
+/* The stem mixer opens its own page: a link styled as the row's button */
+a.stem-mixer-link {
+    text-decoration: none;
+    color: var(--accent-cyan);
+}
+
+
 .toggle-btn.active {
     background: var(--accent-cyan);
     color: black;

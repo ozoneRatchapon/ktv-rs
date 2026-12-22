@@ -1,0 +1,83 @@
+// Unit tests for the stem mixer page (public/stems.js). Run: node --test tests/stems_page.test.cjs
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { HELPER, MIN_LOOP, Mixer, STEMS, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+
+test('the helper address and stem files match the Rust helper and the CSP', () => {
+    const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
+    assert.ok(rust.includes(`pub const PORT: u16 = ${new URL(HELPER).port};`));
+    const types = fs.readFileSync(path.join(__dirname, '../stems/src/types.rs'), 'utf8');
+    for (const stem of STEMS) assert.ok(types.includes(`=> "${stem.file}"`), stem.file);
+    const headers = fs.readFileSync(path.join(__dirname, '../deploy/_headers'), 'utf8');
+    assert.match(headers, new RegExp(`connect-src [^;]*${HELPER.replace(/\./g, '\\.')}`));
+});
+
+test('solo wins over mute; volume scales what is heard', () => {
+    const t = (muted, solo, volume = 1) => ({ muted, solo, volume });
+    assert.deepEqual(gains([t(false, false), t(false, false, 0.5), t(false, false)]), [1, 0.5, 1]);
+    assert.deepEqual(gains([t(true, false), t(false, false), t(false, false)]), [0, 1, 1], 'mute the lead');
+    assert.deepEqual(gains([t(false, false), t(false, true, 1.2), t(false, false)]), [0, 1.2, 0], 'solo the backing');
+    assert.deepEqual(gains([t(false, true), t(true, true), t(false, false)]), [1, 1, 0], 'a soloed track plays even if muted');
+});
+
+test('progress runs 0 to 1 over both steps, and a failure says why', () => {
+    assert.deepEqual(job_progress({ state: 'queued' }), { fraction: 0, text: 'Waiting for the splitter' });
+    assert.deepEqual(job_progress({ state: 'running', step: 'voices', done: 15, total: 30 }), { fraction: 0.25, text: 'Finding the voices 15/30' });
+    assert.equal(job_progress({ state: 'running', step: 'lead', done: 30, total: 30 }).fraction, 1);
+    assert.equal(job_progress({ state: 'done' }).fraction, 1);
+    assert.equal(job_progress({ state: 'failed', error: 'ffmpeg: Invalid data' }).text, 'Split failed: ffmpeg: Invalid data');
+});
+
+test('peaks, time and loop marks', () => {
+    assert.deepEqual([...peaks(new Float32Array([0, -0.5, 0.25, 2, 0, 0]), 3)], [0.5, 1, 0]);
+    assert.equal(format_time(0), '0:00');
+    assert.equal(format_time(125.9), '2:05');
+    assert.deepEqual(loop_range(30, 10, 100), { start: 10, end: 30 }, 'either order');
+    assert.deepEqual(loop_range(90, 120, 100), { start: 90, end: 100 }, 'inside the song');
+    assert.equal(loop_range(10, 10 + MIN_LOOP / 2, 100), null, 'too short');
+    assert.equal(loop_range(null, 10, 100), null);
+});
+
+/** Just enough Web Audio to drive the mixer: a clock that the test moves. */
+function fake_audio() {
+    const started = [];
+    const ctx = {
+        currentTime: 0,
+        destination: {},
+        createGain: () => ({ gain: { value: 1, setTargetAtTime(v) { this.value = v; } }, connect() {} }),
+        createBufferSource: () => ({
+            connect() {},
+            start(when, offset) { started.push({ when, offset, loop: this.loop ?? false, loopStart: this.loopStart, loopEnd: this.loopEnd }); },
+            stop() {},
+        }),
+    };
+    return { ctx, started };
+}
+
+test('the mixer starts every stem at the same time and place, and keeps place through pause, seek and loop', () => {
+    const { ctx, started } = fake_audio();
+    const mixer = new Mixer(ctx, [{ duration: 100 }, { duration: 100 }, { duration: 99.5 }]);
+    assert.equal(mixer.duration, 100);
+    mixer.play();
+    assert.equal(started.length, 3);
+    assert.ok(started.every((s) => s.when === started[0].when && s.offset === 0), 'in lockstep');
+    ctx.currentTime = 10.05;
+    assert.ok(Math.abs(mixer.position() - 10) < 1e-9);
+    mixer.stop();
+    ctx.currentTime = 50;
+    assert.ok(Math.abs(mixer.position() - 10) < 1e-9, 'paused stays put');
+    mixer.seek(42);
+    assert.equal(mixer.position(), 42);
+    mixer.set_gains([0, 1, 0.5]);
+    assert.deepEqual(mixer.nodes.map((n) => n.gain.value), [0, 1, 0.5]);
+    // Loop 20-30 while playing from 42: playback jumps to A and every stem loops
+    mixer.play();
+    mixer.set_loop({ start: 20, end: 30 });
+    const looped = started.slice(-3);
+    assert.ok(looped.every((s) => s.loop && s.loopStart === 20 && s.loopEnd === 30 && s.offset === 20));
+    ctx.currentTime = looped[0].when + 13;
+    assert.ok(Math.abs(mixer.position() - 23) < 1e-9, 'wraps inside the loop');
+});
