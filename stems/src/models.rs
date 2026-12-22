@@ -1,17 +1,20 @@
-//! The four MDX-Net models (UVR's public release), fetched once into a local cache, and ONNX Runtime sessions for them.
-//! The files carry no licence, so they are downloaded from the release for personal use and never committed.
+//! The four MDX-Net models (UVR's public release) and the Demucs one, fetched once into a local cache, and ONNX Runtime
+//! sessions for them. The MDX-Net files carry no licence, so they are downloaded from the release for personal use; no
+//! model is committed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ndarray::{Array4, Ix4};
+use ndarray::{Array3, Array4, Ix4};
 use ort::environment::Environment;
 use ort::ep::ExecutionProviderDispatch;
+use ort::session::builder::AutoDevicePolicy;
 use ort::session::Session;
 use ort::value::TensorRef;
 
+use crate::demucs::{DemucsSpec, WaveModel};
 use crate::mdx::SpecModel;
-use crate::types::{Error, MdxSpec, Primary};
+use crate::types::{Error, MdxSpec, Primary, Stem};
 
 const RELEASE: &str =
     "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models";
@@ -64,6 +67,23 @@ pub const BASS: MdxSpec = MdxSpec {
     blake3: "d34871df9ba23cb29e7d281125036d13fb281799853567f5d0d4548a17523e27",
 };
 
+/// Drums, bass, other, vocals, guitar and piano (Hybrid Transformer Demucs, 6 sources, MIT; exported to ONNX by
+/// StemSplit).
+pub const DEMUCS: DemucsSpec = DemucsSpec {
+    file: "htdemucs_6s.onnx",
+    url: "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s.onnx",
+    segment: 343_980,
+    sources: 6,
+    // Its sources: drums, bass, other, vocals, guitar, piano
+    picks: [
+        (Stem::Drums, 0),
+        (Stem::Bass, 1),
+        (Stem::Guitar, 4),
+        (Stem::Piano, 5),
+    ],
+    blake3: "d1c09e7660c87eb774955076e542b6a0fec2bacd4ffb8234c01b00e51a1c008b",
+};
+
 /// Where models are kept: `$STEMS_MODELS`, else `~/.cache/ktv-stems`.
 pub fn cache_dir() -> PathBuf {
     match std::env::var_os("STEMS_MODELS") {
@@ -76,30 +96,42 @@ pub fn cache_dir() -> PathBuf {
 
 /// The model's file, downloaded and checked on first use.
 pub fn fetch(spec: &MdxSpec, dir: &Path) -> Result<PathBuf, Error> {
-    let path = dir.join(spec.file);
+    download(
+        spec.file,
+        &format!("{RELEASE}/{}", spec.file),
+        spec.blake3,
+        dir,
+    )
+}
+
+/// The Demucs model's file, downloaded and checked on first use.
+pub fn fetch_demucs(spec: &DemucsSpec, dir: &Path) -> Result<PathBuf, Error> {
+    download(spec.file, spec.url, spec.blake3, dir)
+}
+
+fn download(file: &str, url: &str, blake3: &str, dir: &Path) -> Result<PathBuf, Error> {
+    let path = dir.join(file);
     if path.exists() {
         return Ok(path);
     }
     std::fs::create_dir_all(dir)?;
     let part = path.with_extension("part");
-    eprintln!("downloading {} (once)", spec.file);
+    eprintln!("downloading {file} (once)");
     let status = Command::new("curl")
         .args(["-fL", "--retry", "2", "--progress-bar", "-o"])
         .arg(&part)
-        .arg(format!("{RELEASE}/{}", spec.file))
+        .arg(url)
         .status()?;
     if !status.success() {
         return Err(Error::Tool(format!(
-            "curl could not download {} ({status})",
-            spec.file
+            "curl could not download {file} ({status})"
         )));
     }
     let hash = blake3::hash(&std::fs::read(&part)?).to_hex().to_string();
-    if hash != spec.blake3 {
+    if hash != blake3 {
         std::fs::remove_file(&part)?;
         return Err(Error::Checksum(format!(
-            "{} is {hash}, expected {}",
-            spec.file, spec.blake3
+            "{file} is {hash}, expected {blake3}"
         )));
     }
     std::fs::rename(&part, &path)?;
@@ -137,7 +169,13 @@ pub struct OnnxModel {
 impl OnnxModel {
     /// `env` from [`environment`]: ONNX Runtime allows one per process.
     pub fn load(env: &Environment, path: &Path, device: Device) -> Result<Self, Error> {
-        let session = Session::builder(env)?
+        let builder = Session::builder(env)?;
+        // Left alone, ONNX Runtime on a Mac puts Core ML in by itself, which cannot compile every graph
+        let builder = match device {
+            Device::Accelerated => builder,
+            Device::Cpu => builder.with_auto_device(AutoDevicePolicy::PreferCPU)?,
+        };
+        let session = builder
             .with_execution_providers(providers(device))?
             .commit_from_file(path)?;
         Ok(Self { session })
@@ -149,6 +187,18 @@ impl SpecModel for OnnxModel {
         let outputs = self
             .session
             .run(ort::inputs![TensorRef::from_array_view(spec)?])?;
+        let out = outputs[0].try_extract_array::<f32>()?;
+        out.to_owned()
+            .into_dimensionality::<Ix4>()
+            .map_err(|e| Error::Shape(format!("{e}")))
+    }
+}
+
+impl WaveModel for OnnxModel {
+    fn infer(&mut self, mix: &Array3<f32>) -> Result<Array4<f32>, Error> {
+        let outputs = self
+            .session
+            .run(ort::inputs![TensorRef::from_array_view(mix)?])?;
         let out = outputs[0].try_extract_array::<f32>()?;
         out.to_owned()
             .into_dimensionality::<Ix4>()

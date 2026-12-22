@@ -1,6 +1,6 @@
 mod common;
 
-use common::{pipeline, SHARES};
+use common::{pipeline, GUITAR_SHARES, SHARES};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use stems::audio::write_wav;
 use stems::serve::{admit, route, serve, work, Jobs, Route, KEEP, ORIGINS};
-use stems::types::{Stem, SAMPLE_RATE};
+use stems::types::{Instruments, Stem, SAMPLE_RATE};
 use tiny_http::Method;
 
 const SITE: &str = ORIGINS[0];
@@ -17,7 +17,18 @@ const SITE: &str = ORIGINS[0];
 #[test]
 fn test_routes() {
     assert_eq!(route(&Method::Get, "/health"), Route::Health);
-    assert_eq!(route(&Method::Post, "/jobs"), Route::Upload);
+    assert_eq!(
+        route(&Method::Post, "/jobs"),
+        Route::Upload(Instruments::DrumsBass)
+    );
+    assert_eq!(
+        route(&Method::Post, "/jobs?guitar_piano=1"),
+        Route::Upload(Instruments::GuitarPiano)
+    );
+    assert_eq!(
+        route(&Method::Get, "/jobs/7/guitar.wav"),
+        Route::File(7, Stem::Guitar)
+    );
     assert_eq!(route(&Method::Get, "/jobs/7?t=1"), Route::Status(7));
     assert_eq!(
         route(&Method::Get, "/jobs/7/backing.wav"),
@@ -129,7 +140,7 @@ fn test_upload_split_and_fetch_stems_over_http() {
     let root: PathBuf =
         std::env::temp_dir().join(format!("stems-serve-jobs-{}", std::process::id()));
     let (queue, jobs_in) = std::sync::mpsc::channel();
-    let jobs = Arc::new(Jobs::new(root.clone(), queue).unwrap());
+    let jobs = Arc::new(Jobs::new(root.clone(), queue, Instruments::GuitarPiano).unwrap());
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let splitter = pipeline();
@@ -143,6 +154,7 @@ fn test_upload_split_and_fetch_stems_over_http() {
         (status, json(&body)["stems"].as_str()),
         (200, Some(env!("CARGO_PKG_VERSION")))
     );
+    assert_eq!(json(&body)["guitar_piano"], true);
     assert!(
         headers.contains(&format!("Access-Control-Allow-Origin: {SITE}")),
         "{headers}"
@@ -166,7 +178,15 @@ fn test_upload_split_and_fetch_stems_over_http() {
     );
     let done = wait_done(port, id);
     assert_eq!(done["state"], "done", "{done}");
-    assert_eq!(done["files"].as_array().unwrap().len(), Stem::ALL.len());
+    assert_eq!(
+        done["files"].as_array().unwrap().len(),
+        Stem::of(Instruments::DrumsBass).len()
+    );
+    assert_eq!(
+        call(port, "GET", &format!("/jobs/{id}/guitar.wav"), None, b"").0,
+        404,
+        "not split out this time"
+    );
     assert!((done["secs"].as_f64().unwrap() - 0.5).abs() < 0.01);
     let (status, headers, lead) = call(
         port,
@@ -204,6 +224,33 @@ fn test_upload_split_and_fetch_stems_over_http() {
         "the upload is deleted once decoded"
     );
 
+    // Guitar and piano when asked for
+    let (status, _, body) = call(port, "POST", "/jobs?guitar_piano=1", Some(SITE), &wav);
+    assert_eq!(status, 202);
+    let six = json(&body)["id"].as_u64().unwrap();
+    let done = wait_done(port, six);
+    let files: Vec<&str> = done["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap())
+        .collect();
+    assert_eq!(files, Stem::ALL.map(|s| s.file_name()).to_vec(), "{done}");
+    let (status, _, guitar) = call(
+        port,
+        "GET",
+        &format!("/jobs/{six}/guitar.wav"),
+        Some(SITE),
+        b"",
+    );
+    assert_eq!(status, 200);
+    let guitar: Vec<f32> = hound::WavReader::new(&guitar[..])
+        .unwrap()
+        .samples::<f32>()
+        .map(Result::unwrap)
+        .collect();
+    assert!((guitar[mid] - original[mid] * GUITAR_SHARES[6]).abs() < 1e-3);
+
     // A file ffmpeg cannot read fails with its message; old jobs are pruned past KEEP
     let (_, _, body) = call(port, "POST", "/jobs", Some(SITE), b"not a song");
     let bad = json(&body)["id"].as_u64().unwrap();
@@ -229,5 +276,25 @@ fn test_upload_split_and_fetch_stems_over_http() {
         call(port, "GET", &format!("/jobs/{last}/music.wav"), None, b"").0,
         200
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_a_helper_without_demucs_turns_guitar_and_piano_away_at_upload() {
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("stems-serve-small-{}", std::process::id()));
+    let (queue, _jobs_in) = std::sync::mpsc::channel();
+    let jobs = Arc::new(Jobs::new(root.clone(), queue, Instruments::DrumsBass).unwrap());
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || serve(server, jobs, ORIGINS.map(String::from).to_vec()));
+    let (_, _, body) = call(port, "GET", "/health", Some(SITE), b"");
+    assert_eq!(json(&body)["guitar_piano"], false);
+    let (status, _, body) = call(port, "POST", "/jobs?guitar_piano=1", Some(SITE), b"x");
+    assert_eq!(status, 400);
+    assert!(json(&body)["error"]
+        .as_str()
+        .unwrap()
+        .contains("--guitar-piano"));
     let _ = std::fs::remove_dir_all(&root);
 }

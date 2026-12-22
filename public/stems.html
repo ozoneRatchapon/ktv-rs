@@ -26,6 +26,7 @@
         #drop.over { border-color: #00f5d4; background: #0f1a1f; }
         #drop[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
         #drop input { display: none; }
+        #guitar_piano_row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
         #progress_row { display: flex; flex-direction: column; gap: 6px; }
         progress { width: 100%; height: 10px; accent-color: #00f5d4; }
         #error, #refused { color: #fca5a5; margin: 0; }
@@ -60,7 +61,8 @@
         <div class="when-missing">
             <p class="muted">The split runs on your own computer, so your file never leaves it. In the KTV-RS source folder:</p>
             <p><code>cd stems &amp;&amp; cargo run --release -- serve</code></p>
-            <p class="muted">The first start downloads the four separation models (180 MB). This page finds it by itself.</p>
+            <p class="muted">The first start downloads the four separation models (180 MB). This page finds it by itself.
+                Add <code>--guitar-piano</code> to split guitar and piano too (one more model, 260 MB).</p>
             <p id="refused" hidden>Your browser has blocked this page from reaching apps on this computer. Allow it in
                 this site's settings (the icon beside the address bar, local network access), then reload.</p>
         </div>
@@ -71,6 +73,8 @@
         <span class="muted">mp3, m4a, mp4, wav, flac: a file you have the right to use</span>
         <input id="file" type="file" accept="audio/*,video/*,.mp3,.m4a,.mp4,.wav,.flac" disabled />
     </label>
+    <label id="guitar_piano_row" class="muted" hidden><input id="guitar_piano" type="checkbox" /> Guitar and piano
+        too (slower: about half the song's length)</label>
 
     <div id="progress_row" hidden>
         <span id="progress_text">Uploading</span>

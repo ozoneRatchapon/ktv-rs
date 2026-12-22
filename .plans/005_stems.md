@@ -27,6 +27,8 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
   mark turns by key 1 / 2 (reaction 0.15 s) or buttons, flip a turn on the lane, saved per song; the page cuts the lead
   into singer 1 / singer 2 rows (30 ms fades, sum = lead) and re-stretches them at the current speed. Checked on a real
   clip through the helper at 50 %: turns at 1.90 s and 3.90 s, playback uninterrupted.
-- [ ] S3b Guitar / keys apart: Demucs htdemucs_6s exported to ONNX once (needs Python + PyTorch for the export only),
-  plus its time branch in Rust.
+- [x] S3b Guitar / piano apart (2026-12-23): Demucs htdemucs_6s from StemSplit's MIT ONNX export (no Python), run by
+  `ort` in `stems/src/demucs.rs`, opt-in with `--guitar-piano` (CPU; Core ML hangs on its graph). 75 s for the 170 s
+  test song. Also: `--cpu` now really keeps ONNX Runtime off Core ML.
+- [ ] Owner listening test: are `guitar.wav` / `piano.wav` usable for learning a part?
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?

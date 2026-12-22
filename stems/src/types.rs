@@ -57,20 +57,46 @@ pub enum Stem {
     Music,
     Drums,
     Bass,
-    /// The music without drums and bass: guitars, keys, strings, synths...
+    /// Only with [`Instruments::GuitarPiano`].
+    Guitar,
+    /// Only with [`Instruments::GuitarPiano`].
+    Piano,
+    /// The music without the instruments split out: guitars, keys, strings, synths...
     Other,
 }
 
+/// How far the music is split.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Instruments {
+    /// Drums, bass and the rest (MDX-Net; quick).
+    #[default]
+    DrumsBass,
+    /// Drums, bass, guitar, piano and the rest (Demucs 6 sources; about a third of the song's length on the CPU).
+    GuitarPiano,
+}
+
 impl Stem {
-    pub const ALL: [Stem; 7] = [
+    pub const ALL: [Stem; 9] = [
         Stem::Vocals,
         Stem::Lead,
         Stem::Backing,
         Stem::Music,
         Stem::Drums,
         Stem::Bass,
+        Stem::Guitar,
+        Stem::Piano,
         Stem::Other,
     ];
+
+    /// The stems a split gives, in `ALL` order.
+    pub fn of(instruments: Instruments) -> Vec<Stem> {
+        Stem::ALL
+            .into_iter()
+            .filter(|s| {
+                instruments == Instruments::GuitarPiano || !matches!(s, Stem::Guitar | Stem::Piano)
+            })
+            .collect()
+    }
 
     pub fn file_name(self) -> &'static str {
         match self {
@@ -80,6 +106,8 @@ impl Stem {
             Stem::Music => "music.wav",
             Stem::Drums => "drums.wav",
             Stem::Bass => "bass.wav",
+            Stem::Guitar => "guitar.wav",
+            Stem::Piano => "piano.wav",
             Stem::Other => "other.wav",
         }
     }
