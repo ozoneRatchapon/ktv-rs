@@ -1,0 +1,8 @@
+//! Split a song into vocals, lead, backing vocals and music for practice.
+
+pub mod audio;
+pub mod mdx;
+pub mod models;
+pub mod spec;
+pub mod split;
+pub mod types;
