@@ -1,7 +1,7 @@
 //! `stems serve`: a loopback-only HTTP helper for the web app's stem mixer page (`/stems.html`).
 //!
-//! - `GET /health`: `{ "stems": "<version>" }`
-//! - `POST /jobs` (body: the song file): `202 { "id": n }`
+//! - `GET /health`: `{ "stems": "<version>", "guitar_piano": bool }` (started with `--guitar-piano`)
+//! - `POST /jobs` (body: the song file; `?guitar_piano=1` for guitar and piano too): `202 { "id": n }`
 //! - `GET /jobs/<n>`: `{ "state": "queued" | "running" | "done" | "failed", ... }`
 //! - `GET /jobs/<n>/<stem>.wav`: a finished stem
 //!
@@ -15,7 +15,7 @@ use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 use super::jobs::Jobs;
-use crate::types::Stem;
+use crate::types::{Instruments, Stem};
 
 pub const PORT: u16 = 7878;
 /// Biggest upload taken: a long song as a video file.
@@ -31,19 +31,24 @@ pub const ORIGINS: [&str; 3] = [
 pub enum Route {
     Preflight,
     Health,
-    Upload,
+    Upload(Instruments),
     Status(u64),
     File(u64, Stem),
     NotFound,
 }
 
 pub fn route(method: &Method, url: &str) -> Route {
-    let path = url.split('?').next().unwrap_or_default();
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (method, parts.as_slice()) {
         (Method::Options, _) => Route::Preflight,
         (Method::Get, ["health"]) => Route::Health,
-        (Method::Post, ["jobs"]) => Route::Upload,
+        (Method::Post, ["jobs"]) => {
+            Route::Upload(match query.split('&').any(|p| p == "guitar_piano=1") {
+                true => Instruments::GuitarPiano,
+                false => Instruments::DrumsBass,
+            })
+        }
         (Method::Get, ["jobs", id]) => id.parse().map_or(Route::NotFound, Route::Status),
         (Method::Get, ["jobs", id, file]) => match (id.parse(), Stem::from_file_name(file)) {
             (Ok(id), Some(stem)) => Route::File(id, stem),
@@ -120,14 +125,24 @@ fn handle(mut request: Request, jobs: &Jobs, port: u16, origins: &[String]) {
     };
     let response = match route(request.method(), request.url()) {
         Route::Preflight => json_response(204, json!(null)),
-        Route::Health => json_response(200, json!({ "stems": env!("CARGO_PKG_VERSION") })),
-        Route::Upload => match request.body_length() {
+        Route::Health => json_response(
+            200,
+            json!({
+                "stems": env!("CARGO_PKG_VERSION"),
+                "guitar_piano": jobs.most() == Instruments::GuitarPiano,
+            }),
+        ),
+        Route::Upload(instruments) if instruments > jobs.most() => json_response(
+            400,
+            json!({ "error": "start the helper with --guitar-piano for guitar and piano" }),
+        ),
+        Route::Upload(instruments) => match request.body_length() {
             Some(len) if len as u64 > MAX_UPLOAD => {
                 json_response(413, json!({ "error": "file too big" }))
             }
             _ => {
                 let mut body = request.as_reader().take(MAX_UPLOAD);
-                match jobs.add(&mut body) {
+                match jobs.add(&mut body, instruments) {
                     Ok(id) => json_response(202, json!({ "id": id })),
                     Err(e) => json_response(500, json!({ "error": e.to_string() })),
                 }

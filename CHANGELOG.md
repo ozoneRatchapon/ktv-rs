@@ -3,7 +3,14 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.47.0] - 2026-12-22
+## [0.48.0] - 2026-12-23
+### Added
+- Stem mixer guitar and piano: start the helper with `cargo run --release -- serve --guitar-piano` and tick **Guitar and piano too** before dropping a song. Guitar and piano get their own rows next to drums and bass, so you can mute the guitar and play it yourself. It is slower (a 3-minute song takes about a minute and a quarter) and downloads one more model (258 MB) on first use. Everything still runs in Rust on your own computer, with no Python.
+
+### Fixed
+- The `stems` tool's `--cpu` now really runs on the CPU only (before, ONNX Runtime still used Core ML on a Mac by itself).
+
+## [0.47.0] - 2026-12-22 (`6b05dd51`)
 ### Added
 - Stem mixer duets: when two people share the lead vocal, press **1** or **2** as each one starts singing (or use *Singer 1 / 2 from here*). The lead splits into *Lead – singer 1* and *Lead – singer 2*, so you can mute one singer and sing that part yourself while the other singer's lines still play. Click a turn on the lane to give it to the other singer. Turns are remembered for the song on this device. Who sings when is marked by you: on the test duet both singers sing in the same range, so it could not be told apart reliably from the sound.
 

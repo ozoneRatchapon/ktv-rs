@@ -9,11 +9,12 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::audio::{decode, write_wav};
+use crate::demucs::WaveModel;
 use crate::mdx::SpecModel;
 use crate::split::Pipeline;
-use crate::types::{Error, Stem, Stereo, SAMPLE_RATE};
+use crate::types::{Error, Instruments, Stem, Stereo, SAMPLE_RATE};
 
-/// Finished jobs kept on disk; older ones are deleted (each is about 60 MB per stem for a 3-minute song, 7 stems).
+/// Finished jobs kept on disk; older ones are deleted (each is about 60 MB per stem for a 3-minute song, 7 or 9 stems).
 pub const KEEP: usize = 3;
 const UPLOAD: &str = "upload";
 
@@ -22,24 +23,27 @@ pub trait Splitter: Send {
     fn split(
         &mut self,
         mix: &Stereo,
+        instruments: Instruments,
         progress: &mut dyn FnMut(Stem, usize, usize),
     ) -> Result<Vec<(Stem, Stereo)>, Error>;
 }
 
-impl<M: SpecModel + Send> Splitter for Pipeline<M> {
+impl<M: SpecModel + Send, W: WaveModel + Send> Splitter for Pipeline<M, W> {
     fn split(
         &mut self,
         mix: &Stereo,
+        instruments: Instruments,
         progress: &mut dyn FnMut(Stem, usize, usize),
     ) -> Result<Vec<(Stem, Stereo)>, Error> {
-        Pipeline::split(self, mix, progress)
+        Pipeline::split(self, mix, instruments, progress)
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobState {
     Queued,
-    /// `stem` is the model's step: `Vocals` (voices / music), `Lead` (lead / backing), `Drums` or `Bass`.
+    /// `stem` is the model's step: `Vocals` (voices / music), `Lead` (lead / backing), `Drums`, `Bass`, or `Guitar`
+    /// (all the instruments at once).
     Running {
         stem: Stem,
         done: usize,
@@ -47,6 +51,7 @@ pub enum JobState {
     },
     Done {
         secs: f32,
+        stems: Vec<Stem>,
     },
     Failed(String),
 }
@@ -60,12 +65,13 @@ impl JobState {
                     Stem::Vocals => "voices",
                     Stem::Drums => "drums",
                     Stem::Bass => "bass",
+                    Stem::Guitar | Stem::Piano => "guitar",
                     _ => "lead",
                 };
                 json!({ "state": "running", "step": step, "done": done, "total": total })
             }
-            JobState::Done { secs } => {
-                let files: Vec<&str> = Stem::ALL.iter().map(|s| s.file_name()).collect();
+            JobState::Done { secs, stems } => {
+                let files: Vec<&str> = stems.iter().map(|s| s.file_name()).collect();
                 json!({ "state": "done", "secs": secs, "files": files })
             }
             JobState::Failed(why) => json!({ "state": "failed", "error": why }),
@@ -77,12 +83,17 @@ pub struct Jobs {
     root: PathBuf,
     states: Mutex<BTreeMap<u64, JobState>>,
     next: AtomicU64,
-    queue: Mutex<Sender<u64>>,
+    queue: Mutex<Sender<(u64, Instruments)>>,
+    most: Instruments,
 }
 
 impl Jobs {
-    /// Jobs under `root` (emptied first), fed to the worker through `queue`.
-    pub fn new(root: PathBuf, queue: Sender<u64>) -> Result<Self, Error> {
+    /// Jobs under `root` (emptied first), fed to the worker through `queue`, which can split up to `most`.
+    pub fn new(
+        root: PathBuf,
+        queue: Sender<(u64, Instruments)>,
+        most: Instruments,
+    ) -> Result<Self, Error> {
         match std::fs::remove_dir_all(&root) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
@@ -93,15 +104,25 @@ impl Jobs {
             states: Mutex::new(BTreeMap::new()),
             next: AtomicU64::new(1),
             queue: Mutex::new(queue),
+            most,
         })
+    }
+
+    /// The most the worker can split the music into.
+    pub fn most(&self) -> Instruments {
+        self.most
     }
 
     fn dir(&self, id: u64) -> PathBuf {
         self.root.join(id.to_string())
     }
 
-    /// Saves an upload and queues it; returns its id.
-    pub fn add(&self, upload: &mut dyn std::io::Read) -> Result<u64, Error> {
+    /// Saves an upload and queues it, to be split into `instruments`; returns its id.
+    pub fn add(
+        &self,
+        upload: &mut dyn std::io::Read,
+        instruments: Instruments,
+    ) -> Result<u64, Error> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         self.set(id, JobState::Queued);
         let saved = (|| {
@@ -114,7 +135,7 @@ impl Jobs {
             self.forget(id);
             return Err(e);
         }
-        let _ = self.queue.lock().map(|q| q.send(id));
+        let _ = self.queue.lock().map(|q| q.send((id, instruments)));
         Ok(id)
     }
 
@@ -125,7 +146,9 @@ impl Jobs {
     /// A finished job's stem file.
     pub fn file(&self, id: u64, stem: Stem) -> Option<PathBuf> {
         match self.state(id)? {
-            JobState::Done { .. } => Some(self.dir(id).join(stem.file_name())),
+            JobState::Done { stems, .. } if stems.contains(&stem) => {
+                Some(self.dir(id).join(stem.file_name()))
+            }
             _ => None,
         }
     }
@@ -158,15 +181,23 @@ impl Jobs {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn run(&self, id: u64, splitter: &mut dyn Splitter) -> Result<f32, Error> {
+    fn run(
+        &self,
+        id: u64,
+        instruments: Instruments,
+        splitter: &mut dyn Splitter,
+    ) -> Result<JobState, Error> {
         let dir = self.dir(id);
         let mix = decode(&dir.join(UPLOAD))?;
         let _ = std::fs::remove_file(dir.join(UPLOAD));
-        let stems = splitter.split(&mix, &mut |stem, done, total| {
+        let stems = splitter.split(&mix, instruments, &mut |stem, done, total| {
             self.set(id, JobState::Running { stem, done, total })
         })?;
         write_all(&dir, &stems)?;
-        Ok(mix[0].len() as f32 / SAMPLE_RATE as f32)
+        Ok(JobState::Done {
+            secs: mix[0].len() as f32 / SAMPLE_RATE as f32,
+            stems: stems.iter().map(|(stem, _)| *stem).collect(),
+        })
     }
 }
 
@@ -178,12 +209,11 @@ fn write_all(dir: &Path, stems: &[(Stem, Stereo)]) -> Result<(), Error> {
 }
 
 /// Splits queued jobs one by one until the queue closes.
-pub fn work(jobs: Arc<Jobs>, queue: Receiver<u64>, mut splitter: impl Splitter) {
-    for id in queue {
-        let state = match jobs.run(id, &mut splitter) {
-            Ok(secs) => JobState::Done { secs },
-            Err(e) => JobState::Failed(e.to_string()),
-        };
+pub fn work(jobs: Arc<Jobs>, queue: Receiver<(u64, Instruments)>, mut splitter: impl Splitter) {
+    for (id, instruments) in queue {
+        let state = jobs
+            .run(id, instruments, &mut splitter)
+            .unwrap_or_else(|e| JobState::Failed(e.to_string()));
         eprintln!("job {id}: {state:?}");
         jobs.set(id, state);
         jobs.prune();

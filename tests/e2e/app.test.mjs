@@ -1112,6 +1112,18 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     })()`);
     await page.wait_for(`${shown}.length === 5`);
     assert.equal(await page.eval(`${shown}[0].querySelector('.name').textContent`), 'Lead vocal');
+    // Guitar and piano too, offered because the helper has the model: two more rows
+    await page.wait_for(`!document.getElementById('guitar_piano_row').hidden`);
+    await page.eval(`document.getElementById('guitar_piano').click()`);
+    await page.eval(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['second song'], 'Band.mp3', { type: 'audio/mpeg' }));
+      document.getElementById('drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    })()`);
+    await page.wait_for(`document.getElementById('song_name').textContent === 'Band.mp3' || !document.getElementById('error').hidden`);
+    assert.equal(await page.eval(`document.getElementById('error').textContent`), '');
+    assert.deepEqual(helper.seen.jobs.map((j) => j.guitar_piano), [false, true]);
+    assert.deepEqual(await page.eval(`${shown}.map((r) => r.querySelector('.name').textContent)`), ['Lead vocal', 'Backing vocals', 'Drums', 'Bass', 'Guitar', 'Piano', 'Other (keys, strings, synths…)']);
     assert.deepEqual([...helper.seen.origins], [origin], 'only the page called the helper');
   } finally {
     await helper.close();
@@ -1190,13 +1202,15 @@ function float_wav(hz, secs = 2, rate = 44100) {
   return out;
 }
 
-/** Stand-in for `stems serve` on its real port: same routes and CORS, answers only the app's origin.
- *  The job runs through queued -> voices -> lead -> drums -> bass -> done, one step per poll. */
+/** Stand-in for `stems serve --guitar-piano` on its real port: same routes and CORS, answers only the app's origin.
+ *  A job runs through queued -> voices -> lead -> drums -> bass -> done, one step per poll (with `?guitar_piano=1`:
+ *  queued -> voices -> lead -> guitar -> done, and guitar and piano among the files). */
 async function fake_stems_helper(origin) {
-  const seen = { uploads: [], origins: new Set() };
+  const seen = { uploads: [], origins: new Set(), jobs: [] };
   let polls = 0;
-  const steps = [{ state: 'queued' }, ...['voices', 'lead', 'drums', 'bass'].map((step) => ({ state: 'running', step, done: 6, total: 6 }))];
-  const wavs = Object.fromEntries(['lead', 'backing', 'drums', 'bass', 'other'].map((name, i) => [`${name}.wav`, float_wav(220 * (i + 1))]));
+  const running = (names) => [{ state: 'queued' }, ...names.map((step) => ({ state: 'running', step, done: 6, total: 6 }))];
+  const wavs = Object.fromEntries(['lead', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'].map((name, i) => [`${name}.wav`, float_wav(220 * (i + 1))]));
+  const quick = Object.keys(wavs).filter((f) => !['guitar.wav', 'piano.wav'].includes(f));
   const server = createServer((req, res) => {
     seen.origins.add(req.headers.origin);
     if (req.headers.origin !== origin) return res.writeHead(403).end();
@@ -1204,20 +1218,29 @@ async function fake_stems_helper(origin) {
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    const file = req.url.match(/^\/jobs\/1\/(\w+\.wav)$/)?.[1];
+    const id = seen.jobs.length;
+    const job = seen.jobs[id - 1];
+    const file = req.url.match(new RegExp(`^/jobs/${id}/(\\w+\\.wav)$`))?.[1];
     if (req.method === 'OPTIONS') return res.writeHead(204).end();
-    if (req.url === '/health') return res.end(JSON.stringify({ stems: '0.1.0' }));
-    if (req.method === 'POST' && req.url === '/jobs') {
+    if (req.url === '/health') return res.end(JSON.stringify({ stems: '0.1.0', guitar_piano: true }));
+    if (req.method === 'POST' && req.url.startsWith('/jobs')) {
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         seen.uploads.push(Buffer.concat(chunks).toString());
-        res.writeHead(202).end(JSON.stringify({ id: 1 }));
+        const guitar_piano = req.url === '/jobs?guitar_piano=1';
+        seen.jobs.push({ guitar_piano, steps: running(guitar_piano ? ['voices', 'lead', 'guitar'] : ['voices', 'lead', 'drums', 'bass']) });
+        polls = 0;
+        res.writeHead(202).end(JSON.stringify({ id: seen.jobs.length }));
       });
       return;
     }
-    if (req.url === '/jobs/1') return res.end(JSON.stringify(steps[polls++] ?? { state: 'done', secs: 2, files: Object.keys(wavs) }));
-    if (file && wavs[file]) return res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wavs[file]);
+    if (job && req.url === `/jobs/${id}`) {
+      return res.end(JSON.stringify(job.steps[polls++] ?? { state: 'done', secs: 2, files: job.guitar_piano ? Object.keys(wavs) : quick }));
+    }
+    if (file && (job.guitar_piano ? Object.keys(wavs) : quick).includes(file)) {
+      return res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wavs[file]);
+    }
     res.writeHead(404).end();
   });
   await new Promise((done, fail) => server.once('error', fail).listen(7878, '127.0.0.1', done));

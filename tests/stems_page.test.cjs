@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { HELPER, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+const { HELPER, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
 
 test('the helper address and stem files match the Rust helper and the CSP', () => {
     const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
@@ -34,6 +34,23 @@ test('progress runs 0 to 1 over both steps, and a failure says why', () => {
     assert.equal(job_progress({ state: 'running', step: 'bass', done: 6, total: 6 }).fraction, 1);
     assert.equal(job_progress({ state: 'done' }).fraction, 1);
     assert.equal(job_progress({ state: 'failed', error: 'ffmpeg: Invalid data' }).text, 'Split failed: ffmpeg: Invalid data');
+});
+
+test('with guitar and piano: one Demucs step, and the extra rows only when the job gave them', () => {
+    assert.deepEqual(steps_for(false).map(([s]) => s), ['voices', 'lead', 'drums', 'bass']);
+    assert.deepEqual(steps_for(true).map(([s]) => s), ['voices', 'lead', 'guitar']);
+    assert.deepEqual(job_progress({ state: 'running', step: 'guitar', done: 15, total: 30 }, true), {
+        fraction: 2.5 / 3,
+        text: 'Finding drums, bass, guitar and piano 15/30',
+    });
+    const quick = ['vocals.wav', 'lead.wav', 'backing.wav', 'music.wav', 'drums.wav', 'bass.wav', 'other.wav'];
+    assert.deepEqual(stems_of(quick).map((s) => s.file), ['lead.wav', 'backing.wav', 'drums.wav', 'bass.wav', 'other.wav']);
+    assert.equal(stems_of(quick).at(-1).name, 'Other (guitars, keys…)');
+    const full = [...quick.slice(0, 6), 'guitar.wav', 'piano.wav', 'other.wav'];
+    const rows = stems_of(full);
+    assert.deepEqual(rows.map((s) => s.file), ['lead.wav', 'backing.wav', 'drums.wav', 'bass.wav', 'guitar.wav', 'piano.wav', 'other.wav']);
+    assert.equal(rows.at(-1).name, 'Other (keys, strings, synths…)');
+    assert.equal(STEMS.at(-1).name, 'Other (guitars, keys…)', 'the list itself is left alone');
 });
 
 test('peaks, time and loop marks', () => {

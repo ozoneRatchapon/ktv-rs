@@ -1,5 +1,5 @@
-// Stem mixer (plan 005 S2, S3a): sends a song file to the `stems serve` helper on this computer, then plays its lead,
-// backing, drums, bass and other stems together with mute / solo / volume per stem and an A-B loop. Plain script, like the phone
+// Stem mixer (plan 005 S2, S3a, S3b): sends a song file to the `stems serve` helper on this computer, then plays its
+// lead, backing, drums, bass, (guitar, piano) and other stems together with mute / solo / volume per stem and an A-B loop. Plain script, like the phone
 // pages. The helper only answers this site's origin (stems/src/serve/http.rs).
 'use strict';
 
@@ -9,6 +9,9 @@ const STEMS = [
     { file: 'backing.wav', name: 'Backing vocals' },
     { file: 'drums.wav', name: 'Drums' },
     { file: 'bass.wav', name: 'Bass' },
+    // Only when the song was split with guitar and piano (a helper started with --guitar-piano)
+    { file: 'guitar.wav', name: 'Guitar' },
+    { file: 'piano.wav', name: 'Piano' },
     { file: 'other.wav', name: 'Other (guitars, keys…)' },
 ];
 /** The helper's steps in order (`step` of a running job) and what each one does. */
@@ -17,7 +20,20 @@ const STEPS = [
     ['lead', 'Splitting lead from backing'],
     ['drums', 'Finding the drums'],
     ['bass', 'Splitting bass from the rest'],
+    ['guitar', 'Finding drums, bass, guitar and piano'],
 ];
+
+/** The steps of a split: one Demucs step for guitar and piano, else the drums and bass steps. */
+function steps_for(guitar_piano) {
+    const skipped = guitar_piano ? ['drums', 'bass'] : ['guitar'];
+    return STEPS.filter(([step]) => !skipped.includes(step));
+}
+
+/** The page's stems a finished job gave (`files` of `GET /jobs/<n>`), in mixer order; `other` says what is left in it. */
+function stems_of(files) {
+    const guitar = files.includes('guitar.wav');
+    return STEMS.filter((s) => files.includes(s.file)).map((s) => (s.file === 'other.wav' && guitar ? { ...s, name: 'Other (keys, strings, synths…)' } : s));
+}
 /** Shortest A-B loop, seconds. */
 const MIN_LOOP = 0.2;
 
@@ -31,14 +47,15 @@ function gains(tracks) {
 }
 
 /** Progress bar value 0..1 and its label for a job state from `GET /jobs/<n>`. */
-function job_progress(job) {
+function job_progress(job, guitar_piano = false) {
+    const steps = steps_for(guitar_piano);
     switch (job.state) {
         case 'queued':
             return { fraction: 0, text: 'Waiting for the splitter' };
         case 'running': {
-            const index = Math.max(0, STEPS.findIndex(([step]) => step === job.step));
+            const index = Math.max(0, steps.findIndex(([step]) => step === job.step));
             const part = job.total > 0 ? job.done / job.total : 0;
-            return { fraction: (index + part) / STEPS.length, text: `${STEPS[index][1]} ${job.done}/${job.total}` };
+            return { fraction: (index + part) / steps.length, text: `${steps[index][1]} ${job.done}/${job.total}` };
         }
         case 'done':
             return { fraction: 1, text: 'Loading the stems' };
@@ -285,10 +302,11 @@ class Stretcher {
     }
 }
 
-async function helper_version() {
+/** `{ stems: version, guitar_piano }` of the running helper, or null. */
+async function helper_health() {
     try {
         const res = await fetch(`${HELPER}/health`, { cache: 'no-store' });
-        return res.ok ? (await res.json()).stems : null;
+        return res.ok ? await res.json() : null;
     } catch {
         return null;
     }
@@ -325,8 +343,11 @@ function main() {
 
     // Find the helper, and keep checking while it is not there
     (async function watch() {
-        const version = await helper_version();
+        const health = await helper_health();
+        const version = health?.stems;
         helper.dataset.state = version ? 'ready' : 'missing';
+        $('guitar_piano_row').hidden = !health?.guitar_piano;
+        if (!health?.guitar_piano) $('guitar_piano').checked = false;
         $('refused').hidden = Boolean(version) || !(await loopback_refused());
         $('helper_version').textContent = version ? `stems ${version} at ${HELPER}` : '';
         set_ready(Boolean(version));
@@ -345,25 +366,28 @@ function main() {
             $('progress').value = fraction;
             $('progress_text').textContent = text;
         };
+        const guitar_piano = $('guitar_piano').checked;
         try {
             progress(0, `Sending ${file.name}`);
-            const sent = await fetch(`${HELPER}/jobs`, { method: 'POST', body: file });
+            const sent = await fetch(`${HELPER}/jobs${guitar_piano ? '?guitar_piano=1' : ''}`, { method: 'POST', body: file });
             if (!sent.ok) throw new Error((await sent.json().catch(() => ({}))).error ?? `the splitter said ${sent.status}`);
             const { id } = await sent.json();
+            let job;
             for (;;) {
-                const job = await (await fetch(`${HELPER}/jobs/${id}`, { cache: 'no-store' })).json();
-                const shown = job_progress(job);
+                job = await (await fetch(`${HELPER}/jobs/${id}`, { cache: 'no-store' })).json();
+                const shown = job_progress(job, guitar_piano);
                 progress(shown.fraction, shown.text);
                 if (job.state === 'failed') throw new Error(shown.text);
                 if (job.state === 'done') break;
                 await sleep(400);
             }
             const ctx = new AudioContext();
-            const loaded = await Promise.all(STEMS.map(async (stem) => {
+            const stems = stems_of(job.files ?? []);
+            const loaded = await Promise.all(stems.map(async (stem) => {
                 const blob = await (await fetch(`${HELPER}/jobs/${id}/${stem.file}`)).blob();
                 return { blob, buffer: await ctx.decodeAudioData(await blob.arrayBuffer()) };
             }));
-            show_mixer(ctx, file.name, loaded);
+            show_mixer(ctx, file.name, loaded, stems);
             $('progress_row').hidden = true;
         } catch (e) {
             show_error(e.message.startsWith('Split failed') ? e.message : `Could not split the song: ${e.message}`);
@@ -385,7 +409,7 @@ function main() {
     };
     let duet = null; // { key, turns, apply(turns) } of the song in the mixer
 
-    function show_mixer(ctx, name, loaded) {
+    function show_mixer(ctx, name, loaded, stems) {
         const sample_rate = loaded[0].buffer.sampleRate;
         const lead = loaded[0].buffer;
         const lead_channels = Array.from({ length: lead.numberOfChannels }, (_, c) => lead.getChannelData(c));
@@ -397,10 +421,10 @@ function main() {
         const key = `${name}|${Math.round(lead.duration)}`;
         let turns = tidy_turns(saved_turns()[key] ?? []);
         let parts = split_lead(lead_channels, turns, sample_rate);
-        // Tracks: singer 1's lead, singer 2's lead, then backing, drums, bass, other
+        // Tracks: singer 1's lead, singer 2's lead, then backing, drums, bass, (guitar, piano,) other
         const originals = [...parts.map(to_buffer), ...loaded.slice(1).map((l) => l.buffer)];
-        const names = ['Lead vocal', 'Lead – singer 2', ...STEMS.slice(1).map((s) => s.name)];
-        const files = ['lead.wav', 'lead-singer-2.wav', ...STEMS.slice(1).map((s) => s.file)];
+        const names = ['Lead vocal', 'Lead – singer 2', ...stems.slice(1).map((s) => s.name)];
+        const files = ['lead.wav', 'lead-singer-2.wav', ...stems.slice(1).map((s) => s.file)];
         mixer = new Mixer(ctx, originals);
         stretcher?.close();
         stretcher = new Stretcher(originals);
@@ -630,7 +654,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, add_turn, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

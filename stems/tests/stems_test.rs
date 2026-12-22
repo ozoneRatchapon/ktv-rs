@@ -1,10 +1,11 @@
 mod common;
 
-use common::{pipeline, Gain, SHARES, SMALL};
+use common::{pipeline, Gain, Shares, GUITAR_SHARES, SHARES, SMALL, TINY};
 use stems::audio::deinterleave;
+use stems::demucs::separate_wave;
 use stems::mdx::separate;
 use stems::spec::Stft;
-use stems::types::{MdxSpec, Stem, Stereo};
+use stems::types::{Instruments, MdxSpec, Stem, Stereo};
 
 fn tone(hz: f32, len: usize) -> Vec<f32> {
     (0..len)
@@ -88,16 +89,79 @@ fn test_pipeline_takes_lead_from_voices_and_drums_and_bass_from_the_music() {
     let mix: Stereo = [tone(440.0, 9000), tone(220.0, 9000)];
     let mut seen = Vec::new();
     let stems = pipeline()
-        .split(&mix, |stem, done, total| seen.push((stem, done == total)))
+        .split(&mix, Instruments::DrumsBass, |stem, done, total| {
+            seen.push((stem, done == total))
+        })
         .unwrap();
     let names: Vec<Stem> = stems.iter().map(|(s, _)| *s).collect();
-    assert_eq!(names, Stem::ALL);
+    assert_eq!(names, Stem::of(Instruments::DrumsBass));
+    assert!(!names.contains(&Stem::Guitar));
     for ((stem, sound), share) in stems.iter().zip(SHARES) {
         let expected: Vec<f32> = mix[0].iter().map(|v| v * share).collect();
         assert!(max_diff(&sound[0], &expected) < 1e-3, "{stem:?}");
     }
     for step in [Stem::Vocals, Stem::Lead, Stem::Drums, Stem::Bass] {
         assert!(seen.contains(&(step, true)), "{step:?} finished");
+    }
+}
+
+#[test]
+fn test_guitar_and_piano_come_from_demucs_and_other_is_the_rest_of_the_music() {
+    let mix: Stereo = [tone(440.0, 9000), tone(220.0, 9000)];
+    let mut seen = Vec::new();
+    let stems = pipeline()
+        .split(&mix, Instruments::GuitarPiano, |stem, done, total| {
+            seen.push((stem, done == total))
+        })
+        .unwrap();
+    let names: Vec<Stem> = stems.iter().map(|(s, _)| *s).collect();
+    assert_eq!(names, Stem::ALL);
+    for ((stem, sound), share) in stems.iter().zip(GUITAR_SHARES) {
+        let expected: Vec<f32> = mix[1].iter().map(|v| v * share).collect();
+        assert!(max_diff(&sound[1], &expected) < 1e-3, "{stem:?}");
+    }
+    assert!(seen.contains(&(Stem::Guitar, true)));
+    assert!(
+        !seen.iter().any(|(s, _)| *s == Stem::Drums),
+        "no MDX-Net drums step"
+    );
+
+    let mut without = pipeline();
+    without.demucs = None;
+    assert_eq!(without.most(), Instruments::DrumsBass);
+    let refused = without.split(&mix, Instruments::GuitarPiano, |_, _, _| {});
+    assert!(refused.unwrap_err().to_string().contains("--guitar-piano"));
+}
+
+#[test]
+fn test_demucs_segments_fade_into_each_other_without_a_seam_at_any_length() {
+    let mut keep = Shares(vec![1.0; 6]);
+    // Shorter than a segment, exactly one, between, and many
+    for len in [
+        1,
+        999,
+        TINY.segment,
+        TINY.segment + 1,
+        3 * TINY.segment + 17,
+    ] {
+        let mix: Stereo = [tone(330.0, len), tone(550.0, len)];
+        let mut steps = Vec::new();
+        let sources = separate_wave(&mut keep, &TINY, &mix, |done, total| {
+            steps.push((done, total))
+        })
+        .unwrap();
+        assert_eq!(sources.len(), 6);
+        for source in &sources {
+            for c in 0..2 {
+                assert!(max_diff(&source[c], &mix[c]) < 1e-5, "length {len}");
+            }
+        }
+        let total = steps.last().unwrap().1;
+        assert_eq!(steps.len(), total);
+        assert!(
+            (total - 1) * (TINY.segment - TINY.overlap()) < len.max(1),
+            "no segment past the end at {len}"
+        );
     }
 }
 
