@@ -94,3 +94,27 @@ pub unsafe extern "C" fn apply_plan(
     };
     wsola::apply_plan_into(channel, plan, out);
 }
+
+#[no_mangle]
+pub extern "C" fn pitch_factor(semitones: f64) -> f64 {
+    wsola::pitch_factor(semitones)
+}
+
+/// # Safety
+/// `input` holds `len` samples, `out` `out_len`.
+#[no_mangle]
+pub unsafe extern "C" fn resample(
+    input: *const f32,
+    len: usize,
+    out: *mut f32,
+    out_len: usize,
+    step: f64,
+) {
+    let (input, out) = unsafe {
+        (
+            std::slice::from_raw_parts(input, len),
+            std::slice::from_raw_parts_mut(out, out_len),
+        )
+    };
+    crate::resample::Resampler::new(step).process(input, out, step);
+}

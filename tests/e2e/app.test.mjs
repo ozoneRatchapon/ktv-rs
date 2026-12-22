@@ -1093,6 +1093,16 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     const pace = (s1 - s0) / ((t1 - t0) / 1000);
     assert.ok(pace > 0.35 && pace < 0.65, `song time at ${pace.toFixed(2)}x`);
     await page.tap('#play');
+    // Key: two half steps up (a button, then the ] key) at the same half speed, then back to the original key
+    assert.equal(await page.eval(`document.getElementById('key_text').textContent`), 'Original key');
+    await page.eval(`document.getElementById('key_up').click()`);
+    await page.key(']');
+    await page.wait_for(`document.getElementById('key_text').dataset.semitones === '2'`);
+    assert.equal(await page.eval(`document.getElementById('key_text').textContent`), '+2');
+    assert.equal(await page.eval(`document.querySelector('#speeds [data-rate="0.5"]').getAttribute('aria-pressed')`), 'true', 'speed kept');
+    assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02', 'same song length');
+    await page.eval(`document.getElementById('key_reset').click()`);
+    await page.wait_for(`document.getElementById('key_text').dataset.semitones === '0'`);
     // Duet: singer 2 takes over from 1 s (key 2 while paused there), the lead row splits in two, and a click on the
     // lane gives the turn back; the turns are kept for this song on this device
     await page.eval(`document.getElementById('seek').value = '0.5'; document.getElementById('seek').dispatchEvent(new Event('input'))`);

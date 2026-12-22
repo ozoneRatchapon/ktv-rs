@@ -100,6 +100,13 @@
             <div id="speeds" class="speeds" role="group" aria-label="Speed"></div>
             <span class="muted" id="speed_text" aria-live="polite"></span>
         </div>
+        <div class="transport" role="group" aria-label="Key">
+            <span class="muted">Key (same speed)</span>
+            <button id="key_down" type="button" title="Half a step lower ([)">♭ Lower</button>
+            <strong id="key_text" data-semitones="0" aria-live="polite">Original key</strong>
+            <button id="key_up" type="button" title="Half a step higher (])">♯ Higher</button>
+            <button id="key_reset" type="button" disabled>Original key</button>
+        </div>
         <div class="duet">
             <div class="transport">
                 <span class="muted">Duet</span>
@@ -111,7 +118,7 @@
             <p class="muted" id="duet_text"></p>
         </div>
         <div id="stems"></div>
-        <p class="muted">Space plays or pauses. Click a waveform to jump there. In a duet, press 1 or 2 as each singer
+        <p class="muted">Space plays or pauses. Click a waveform to jump there. [ and ] move the key half a step. In a duet, press 1 or 2 as each singer
             starts, then mute your singer's row and sing that part.</p>
     </section>
 </main>

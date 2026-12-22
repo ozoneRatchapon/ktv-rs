@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { HELPER, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+const { HELPER, KEYS, key_label, step_key, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
 
 test('the helper address and stem files match the Rust helper and the CSP', () => {
     const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
@@ -159,4 +159,14 @@ test('a singer\'s part downloads as a float WAV', async () => {
     assert.equal(bytes.getUint16(20, true), 3, 'IEEE float');
     assert.equal(bytes.getFloat32(44, true), 0.5);
     assert.equal(bytes.getFloat32(48, true), 1, 'interleaved: left then right');
+});
+
+test('key: labelled from the original key, one half step at a time, at most KEYS each way', () => {
+    assert.equal(key_label(0), 'Original key');
+    assert.equal(key_label(2), '+2');
+    assert.equal(key_label(-3), '\u22123');
+    assert.equal(step_key(0, 1), 1);
+    assert.equal(step_key(-2, -1), -3);
+    assert.equal(step_key(KEYS, 1), KEYS);
+    assert.equal(step_key(-KEYS, -1), -KEYS);
 });

@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.49.0] - 2026-12-23
+## [0.50.0] - 2026-12-23
+### Added
+- Stem mixer key change: **♭ Lower** / **♯ Higher** (or the `[` and `]` keys) move the whole song half a step at a time, up to 6 each way, without changing its speed, so you can sing it in your own range or practise a part in another key. Works together with the slower speeds, and all parts stay in time with each other. Runs in Rust (WebAssembly) in the browser; a 3-minute song is ready in about a second.
+
+## [0.49.0] - 2026-12-23 (`497aff3f`)
 ### Changed
 - Stem mixer speed: the slow-down at the same pitch is now Rust, run in the browser as WebAssembly (`stretch/`, 27 KB), instead of JavaScript. It sounds the same and is about 1.7 times as fast (a 3-minute song's three stems at 50 %: 0.46 s, was 0.77 s).
 
