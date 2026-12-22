@@ -33,4 +33,5 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
 - [ ] Owner listening test: are `guitar.wav` / `piano.wav` usable for learning a part?
 - [x] S4a The stem mixer's WSOLA stretch in Rust (`stretch/`, WebAssembly, loaded by the worker `public/stretch.js`),
   1.7x the JS speed. Next if wanted: the rest of the page (`public/stems.js`) in Rust.
+- [x] S4b Key change ±6 semitones at any speed (WSOLA + windowed-sinc resampling in `stretch/`), 2026-12-23.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?

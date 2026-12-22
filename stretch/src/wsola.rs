@@ -115,19 +115,49 @@ pub fn apply_plan(channel: &[f32], plan: &[u32], length: usize) -> Vec<f32> {
 
 /// Every channel of every stem at `rate` of its speed, same pitch. `stems[stem][channel]`, all the same length.
 pub fn stretch(stems: &[Vec<Vec<f32>>], rate: f64) -> Vec<Vec<Vec<f32>>> {
+    shift(stems, rate, 0.0)
+}
+
+/// How much higher `semitones` sounds (frequency ratio).
+pub fn pitch_factor(semitones: f64) -> f64 {
+    2f64.powf(semitones / 12.0)
+}
+
+/// The WSOLA speed that, played back `factor` times faster, gives `rate`: the stretch first makes room for the
+/// resampling that moves the key.
+pub fn stretch_rate(rate: f64, factor: f64) -> f64 {
+    rate / factor
+}
+
+/// Every stem at `rate` of its speed and `semitones` up (down when negative): a WSOLA stretch to `rate / factor`,
+/// then read `factor` samples per sample. The same plan and the same resampling for every stem keep them locked.
+pub fn shift(stems: &[Vec<Vec<f32>>], rate: f64, semitones: f64) -> Vec<Vec<Vec<f32>>> {
     let len = stems.first().and_then(|s| s.first()).map_or(0, Vec::len);
+    let factor = pitch_factor(semitones);
+    let stretched = stretch_rate(rate, factor);
     let mut mix = vec![0.0f32; len];
     for channel in stems.iter().flatten() {
         add_into(&mut mix, channel);
     }
-    let plan = splice_plan(&mix, rate);
-    let length = out_length(len, rate);
+    let plan = splice_plan(&mix, stretched);
+    let (middle, length) = (out_length(len, stretched), out_length(len, rate));
+    let resampler = (semitones != 0.0).then(|| crate::resample::Resampler::new(factor));
     stems
         .iter()
         .map(|channels| {
             channels
                 .iter()
-                .map(|c| apply_plan(c, &plan, length))
+                .map(|c| {
+                    let wide = apply_plan(c, &plan, middle);
+                    match &resampler {
+                        Some(r) => {
+                            let mut out = vec![0.0; length];
+                            r.process(&wide, &mut out, factor);
+                            out
+                        }
+                        None => wide,
+                    }
+                })
                 .collect()
         })
         .collect()

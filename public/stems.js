@@ -265,16 +265,30 @@ class Mixer {
 
 /** Speeds offered, as a fraction of normal. */
 const SPEEDS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+/** Furthest key change each way, in semitones (half steps). */
+const KEYS = 6;
 
-/** Stretches the stems in a worker (public/stretch.js), keeping the last speed asked for. */
+/** `semitones` from the song's key as shown: "Original key", "+2", "−3" (a minus sign, not a hyphen). */
+function key_label(semitones) {
+    if (semitones === 0) return 'Original key';
+    return semitones > 0 ? `+${semitones}` : `\u2212${-semitones}`;
+}
+
+/** The key one step `by` (+1 / -1) from `semitones`, kept within ±KEYS. */
+function step_key(semitones, by) {
+    return Math.max(-KEYS, Math.min(KEYS, semitones + by));
+}
+
+/** Stretches and moves the key of the stems in a worker (public/stretch.js, Rust in WebAssembly). */
 class Stretcher {
     constructor(buffers) {
         this.worker = new Worker('/stretch.js');
         this.sample_rate = buffers[0].sampleRate;
         this.pending = new Map();
         this.worker.onmessage = (e) => {
-            this.pending.get(e.data.rate)?.(e.data.stems);
-            this.pending.delete(e.data.rate);
+            const key = `${e.data.rate}|${e.data.semitones}`;
+            this.pending.get(key)?.(e.data.stems);
+            this.pending.delete(key);
         };
         const stems = buffers.map((b) => Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c)));
         this.worker.postMessage({ type: 'load', stems });
@@ -285,15 +299,15 @@ class Stretcher {
         this.worker.postMessage({ type: 'set', index, channels });
     }
 
-    /** AudioBuffers of every stem at `rate`. */
-    at(ctx, rate) {
+    /** AudioBuffers of every stem at `rate` of the speed, `semitones` from the song's key. */
+    at(ctx, rate, semitones = 0) {
         return new Promise((done) => {
-            this.pending.set(rate, (stems) => done(stems.map((channels) => {
+            this.pending.set(`${rate}|${semitones}`, (stems) => done(stems.map((channels) => {
                 const buffer = ctx.createBuffer(channels.length, channels[0].length, this.sample_rate);
                 channels.forEach((ch, c) => buffer.copyToChannel(ch, c));
                 return buffer;
             })));
-            this.worker.postMessage({ type: 'stretch', rate });
+            this.worker.postMessage({ type: 'stretch', rate, semitones });
         });
     }
 
@@ -331,6 +345,10 @@ function main() {
     let stretcher = null;
     let busy = false;
     const marks = { a: null, b: null };
+    // Speed and key playing now, the one being made (null when none), and the stems it is made from
+    let sound = { rate: 1, semitones: 0 };
+    let wanted = null;
+    let source = null; // { ctx, originals() }
 
     const show_error = (text) => {
         error.textContent = text;
@@ -428,7 +446,11 @@ function main() {
         mixer = new Mixer(ctx, originals);
         stretcher?.close();
         stretcher = new Stretcher(originals);
-        show_speeds(ctx, () => originals);
+        source = { ctx, originals: () => originals };
+        sound = { rate: 1, semitones: 0 };
+        wanted = null;
+        show_speeds();
+        show_sound();
         const tracks = originals.map(() => ({ muted: false, solo: false, volume: 1 }));
         const rows = $('stems');
         rows.replaceChildren();
@@ -500,11 +522,12 @@ function main() {
                 stretcher.set(i, channels);
             });
             show_duet();
-            // Swap in the new parts at the speed playing now (one stretch at a time, the last one wins)
+            // Swap in the new parts at the speed and key playing now (one at a time, the last one wins)
             pending = pending.then(async () => {
-                const rate = mixer.rate;
-                const buffers = rate === 1 ? [...originals] : await stretcher.at(ctx, rate);
-                if (duet?.turns === turns && mixer.rate === rate) mixer.set_speed(buffers, rate);
+                const playing = sound;
+                const { rate, semitones } = playing;
+                const buffers = rate === 1 && semitones === 0 ? [...originals] : await stretcher.at(ctx, rate, semitones);
+                if (duet?.turns === turns && sound === playing) mixer.set_speed(buffers, rate);
             });
         };
         duet = { key, turns, apply };
@@ -523,26 +546,45 @@ function main() {
         duet.apply(add_turn(duet.turns, at, singer));
     }
 
-    function show_speeds(ctx, originals) {
+    /** Plays every stem at `next` speed and key, once made; a later choice made meanwhile wins. */
+    async function set_sound(next) {
+        if (!mixer || !source) return;
+        wanted = next;
+        $('speed_text').textContent = 'Getting it ready…';
+        const plain = next.rate === 1 && next.semitones === 0;
+        const buffers = plain ? [...source.originals()] : await stretcher.at(source.ctx, next.rate, next.semitones);
+        if (wanted !== next) return;
+        mixer.set_speed(buffers, next.rate);
+        sound = next;
+        wanted = null;
+        $('speed_text').textContent = '';
+        show_sound();
+    }
+
+    /** The speed and key last asked for (the one being made, else the one playing). */
+    const target = () => wanted ?? sound;
+
+    function show_speeds() {
         const row = $('speeds');
         row.replaceChildren();
-        let asked = 1;
         for (const rate of SPEEDS) {
             const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${rate * 100}%` });
             button.dataset.rate = String(rate);
-            button.setAttribute('aria-pressed', String(rate === 1));
-            button.addEventListener('click', async () => {
-                asked = rate;
-                $('speed_text').textContent = rate === 1 ? '' : 'Slowing down…';
-                const buffers = rate === 1 ? [...originals()] : await stretcher.at(ctx, rate);
-                if (asked !== rate) return; // another speed was picked meanwhile
-                mixer.set_speed(buffers, rate);
-                $('speed_text').textContent = '';
-                for (const b of row.children) b.setAttribute('aria-pressed', String(b === button));
-            });
+            button.addEventListener('click', () => set_sound({ ...target(), rate }));
             row.append(button);
         }
     }
+
+    function show_sound() {
+        for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number(b.dataset.rate) === sound.rate));
+        $('key_text').textContent = key_label(sound.semitones);
+        $('key_text').dataset.semitones = String(sound.semitones);
+        $('key_down').disabled = sound.semitones <= -KEYS;
+        $('key_up').disabled = sound.semitones >= KEYS;
+        $('key_reset').disabled = sound.semitones === 0;
+    }
+
+    const move_key = (by) => set_sound({ ...target(), semitones: step_key(target().semitones, by) });
 
     /** The turn lane: each singer's turns as coloured blocks, the place in the song as a line. */
     function draw_lane(at) {
@@ -623,6 +665,9 @@ function main() {
         mixer.set_loop(mixer.loop ? null : range);
         $('loop').setAttribute('aria-pressed', String(Boolean(mixer.loop)));
     });
+    $('key_down').addEventListener('click', () => move_key(-1));
+    $('key_up').addEventListener('click', () => move_key(1));
+    $('key_reset').addEventListener('click', () => set_sound({ ...target(), semitones: 0 }));
     $('singer_1').addEventListener('click', () => mark_singer(1));
     $('singer_2').addEventListener('click', () => mark_singer(2));
     $('clear_turns').addEventListener('click', () => duet?.apply(tidy_turns([])));
@@ -634,6 +679,7 @@ function main() {
     document.addEventListener('keydown', (e) => {
         if (e.target.closest?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === '1' || e.key === '2') return mark_singer(Number(e.key));
+        if (e.key === '[' || e.key === ']') return mixer && move_key(e.key === ']' ? 1 : -1);
         if (e.code !== 'Space' || e.target.closest?.('button, a')) return;
         e.preventDefault();
         play_pause();
@@ -654,7 +700,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, KEYS, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, key_label, step_key, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

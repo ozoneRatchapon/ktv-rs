@@ -70,6 +70,26 @@ test('the wasm memory is given back: many stretches do not keep growing it', () 
     assert.equal(wasm.frames(3 * RATE, 0.5), Math.ceil((3 * RATE) / 0.5 / HOP));
 });
 
+for (const [rate, semitones] of [[1, 2], [1, -3], [0.7, 4]]) {
+    test(`a key change of ${semitones} at ${rate * 100}% moves the pitch and keeps the length and level`, () => {
+        const [[out]] = stretch([[tone(440, 2)]], rate, semitones);
+        assert.equal(out.length, Math.round((2 * RATE) / rate));
+        const want = 440 * 2 ** (semitones / 12);
+        assert.ok(Math.abs(pitch(out) - want) < 4, `pitch ${pitch(out)}, want ${want}`);
+        assert.ok(Math.abs(rms(out) - 0.5 / Math.SQRT2) < 0.03, `rms ${rms(out)}`);
+    });
+}
+
+test('stems stay locked after a key change, and the memory is given back', () => {
+    const [a, b] = [tone(220, 1.5), tone(330, 1.5, 0.3)];
+    const [[sa], [sb]] = stretch([[a], [b]], 0.8, -2);
+    const before = wasm.memory.buffer.byteLength;
+    const [[song]] = stretch([[a.map((v, i) => v + b[i])]], 0.8, -2);
+    const worst = song.reduce((m, v, i) => Math.max(m, Math.abs(v - (sa[i] + sb[i]))), 0);
+    assert.ok(worst < 1e-5, `differs by ${worst}`);
+    assert.equal(wasm.memory.buffer.byteLength, before);
+});
+
 test('a 3-minute song with three stereo stems stretches in reasonable time', () => {
     const secs = 180;
     const noise = () => Float32Array.from({ length: secs * RATE }, () => Math.random() * 0.2 - 0.1);
@@ -80,4 +100,7 @@ test('a 3-minute song with three stereo stems stretches in reasonable time', () 
     assert.equal(out[2][1].length, 2 * secs * RATE);
     assert.ok(took < 15000, `${took} ms`);
     console.log(`3-minute song, 3 stems at 50%: ${Math.round(took)} ms`);
+    const keyed = performance.now();
+    stretch(stems, 1, 3);
+    console.log(`3-minute song, 3 stems, +3 semitones: ${Math.round(performance.now() - keyed)} ms`);
 });

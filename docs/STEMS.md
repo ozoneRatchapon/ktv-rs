@@ -65,6 +65,12 @@ cargo run --release -- serve --guitar-piano   # and offer guitar and piano on th
   The splice points are found once on the mix of all stems and used for every stem, so the stems stay locked
   together. A 3-minute song's three stereo stems take 0.46 s at 50 % (the earlier JavaScript took 0.77 s); a 20 s
   clip's stems were ready in 0.2 s in Chrome. Place, loop and song length stay in song time.
+- **Key** ♭ Lower / ♯ Higher (or `[` / `]`), half a step at a time up to 6 each way, at any speed: every stem is
+  stretched to `speed / factor` (factor = 2^(semitones/12)) by the same WSOLA, then read `factor` samples per sample by
+  a band-limited resampler (`stretch/src/resample.rs`: windowed sinc, Kaiser window, 512-phase table, cut-off lowered
+  when reading faster so nothing folds back). Same plan and resampling for every stem, so they stay locked. A
+  3-minute song's three stereo stems move +3 in 0.75 s (wasm in node); a 20 s clip's five stems in 0.8 s in Chrome.
+  Voices move with their formants (a big shift sounds thinner or deeper than a real singer in that key).
 - **Duet**: when two people share the lead (a male and a female singer, say), press **1** or **2** (or *Singer 1 / 2
   from here*) as each one starts singing, also while it plays (a tap counts 0.15 s earlier, for reaction time). The
   lead row becomes *Lead – singer 1* and *Lead – singer 2*, cut at the turns with a 30 ms fade (the two add up to the
