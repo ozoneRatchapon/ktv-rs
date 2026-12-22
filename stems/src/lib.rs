@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod mdx;
 pub mod models;
+pub mod serve;
 pub mod spec;
 pub mod split;
 pub mod types;

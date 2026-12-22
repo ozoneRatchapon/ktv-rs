@@ -1,89 +1,135 @@
 //! `stems <song> [--out <dir>] [--cpu]`: writes vocals.wav, lead.wav, backing.wav and music.wav.
+//! `stems serve [--port <n>] [--cpu] [--allow-origin <url>]`: the helper for the web app's stem mixer.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
 
+use ort::environment::Environment;
 use stems::audio::{decode, write_wav};
 use stems::models::{cache_dir, environment, fetch, Device, OnnxModel, KARAOKE, VOCALS};
-use stems::split::{split_song, Stage};
+use stems::serve::{serve, work, Jobs, Splitter, TwoStage, ORIGINS, PORT};
 use stems::types::{Error, Stem, SAMPLE_RATE};
 
-const USAGE: &str = "usage: stems <song file> [--out <dir>] [--cpu]";
+const USAGE: &str = "usage: stems <song file> [--out <dir>] [--cpu]\n       stems serve [--port <n>] [--cpu] [--allow-origin <url>]";
 
-struct Args {
-    song: PathBuf,
-    out: PathBuf,
-    device: Device,
+enum Command {
+    Split {
+        song: PathBuf,
+        out: PathBuf,
+        device: Device,
+    },
+    Serve {
+        port: u16,
+        device: Device,
+        origins: Vec<String>,
+    },
 }
 
-fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
-    let (mut song, mut out, mut device) = (None, None, Device::Accelerated);
+fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
+    let (mut song, mut out, mut device, mut serving) = (None, None, Device::Accelerated, false);
+    let (mut port, mut origins) = (PORT, ORIGINS.map(String::from).to_vec());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--out" => out = Some(PathBuf::from(args.next()?)),
             "--cpu" => device = Device::Cpu,
+            "--port" => port = args.next()?.parse().ok()?,
+            "--allow-origin" => origins.push(args.next()?.trim_end_matches('/').to_string()),
+            "serve" if song.is_none() => serving = true,
             flag if flag.starts_with('-') => return None,
             _ => song = Some(PathBuf::from(arg)),
         }
+    }
+    if serving {
+        return Some(Command::Serve {
+            port,
+            device,
+            origins,
+        });
     }
     let song = song?;
     let out = out.unwrap_or_else(|| {
         let name = song.file_stem().unwrap_or_default().to_string_lossy();
         song.with_file_name(format!("{name} (stems)"))
     });
-    Some(Args { song, out, device })
+    Some(Command::Split { song, out, device })
 }
 
-fn run(args: Args) -> Result<(), Error> {
-    let started = Instant::now();
+/// Both models, downloaded on first use. `env` must outlive them.
+fn load(env: &Environment, device: Device) -> Result<TwoStage<OnnxModel, OnnxModel>, Error> {
     let dir = cache_dir();
-    let (vocals_path, karaoke_path) = (fetch(&VOCALS, &dir)?, fetch(&KARAOKE, &dir)?);
-    let mix = decode(&args.song)?;
-    let secs = mix[0].len() as f32 / SAMPLE_RATE as f32;
-    eprintln!("{} ({secs:.0} s)", args.song.display());
+    let (vocals, karaoke) = (fetch(&VOCALS, &dir)?, fetch(&KARAOKE, &dir)?);
+    Ok(TwoStage {
+        vocals: (OnnxModel::load(env, &vocals, device)?, VOCALS),
+        karaoke: (OnnxModel::load(env, &karaoke, device)?, KARAOKE),
+    })
+}
+
+fn split(song: PathBuf, out: PathBuf, device: Device) -> Result<(), Error> {
+    let started = Instant::now();
     let env = environment()?;
-    let mut vocals = OnnxModel::load(&env, &vocals_path, args.device)?;
-    let mut karaoke = OnnxModel::load(&env, &karaoke_path, args.device)?;
-    let stems = split_song(
-        &mut Stage {
-            model: &mut vocals,
-            spec: VOCALS,
-        },
-        &mut Stage {
-            model: &mut karaoke,
-            spec: KARAOKE,
-        },
-        &mix,
-        |stem, done, total| {
-            let step = match stem {
-                Stem::Vocals => "voices / music",
-                _ => "lead / backing",
-            };
-            eprint!("\r{step}: {done}/{total}   ");
-            if done == total {
-                eprintln!();
-            }
-        },
-    )?;
-    std::fs::create_dir_all(&args.out)?;
+    let mut models = load(&env, device)?;
+    let mix = decode(&song)?;
+    let secs = mix[0].len() as f32 / SAMPLE_RATE as f32;
+    eprintln!("{} ({secs:.0} s)", song.display());
+    let stems = models.split(&mix, &mut |stem, done, total| {
+        let step = match stem {
+            Stem::Vocals => "voices / music",
+            _ => "lead / backing",
+        };
+        eprint!("\r{step}: {done}/{total}   ");
+        if done == total {
+            eprintln!();
+        }
+    })?;
+    std::fs::create_dir_all(&out)?;
     for (stem, sound) in &stems {
-        write_wav(&args.out.join(stem.file_name()), sound)?;
+        write_wav(&out.join(stem.file_name()), sound)?;
     }
     eprintln!(
         "wrote {} in {:.0} s",
-        args.out.display(),
+        out.display(),
         started.elapsed().as_secs_f32()
     );
     Ok(())
 }
 
+fn serve_forever(port: u16, device: Device, origins: Vec<String>) -> Result<(), Error> {
+    let env = environment()?;
+    let models = load(&env, device)?;
+    let (queue, jobs_in) = std::sync::mpsc::channel();
+    let jobs = Arc::new(Jobs::new(
+        std::env::temp_dir().join("ktv-stems-jobs"),
+        queue,
+    )?);
+    let server = tiny_http::Server::http(("127.0.0.1", port))
+        .map_err(|e| Error::Tool(format!("port {port}: {e}")))?;
+    let worker = Arc::clone(&jobs);
+    std::thread::spawn(move || work(worker, jobs_in, models));
+    eprintln!(
+        "stems helper on http://127.0.0.1:{port} for {}",
+        origins.join(", ")
+    );
+    eprintln!("open the stem mixer (/stems.html) in the web app; Ctrl+C to stop");
+    serve(server, jobs, origins);
+    Ok(())
+}
+
 fn main() -> ExitCode {
-    let Some(args) = parse(std::env::args().skip(1)) else {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
+    let result = match parse(std::env::args().skip(1)) {
+        Some(Command::Split { song, out, device }) => split(song, out, device),
+        Some(Command::Serve {
+            port,
+            device,
+            origins,
+        }) => serve_forever(port, device, origins),
+        None => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
     };
-    match run(args) {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("stems: {e}");

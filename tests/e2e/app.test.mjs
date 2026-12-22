@@ -3,7 +3,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { launch, sleep } from './cdp.mjs';
+import { createServer } from 'node:http';
+import { app_url, launch, sleep } from './cdp.mjs';
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -1027,6 +1028,59 @@ test('booth input: a typed code + Enter queues it, an unknown code says so; a ga
   await page.wait_for(`${now_title} !== ${JSON.stringify(before)}`);
 }));
 
+test('stem mixer: Settings links the page; it waits for the helper, sends a dropped file, and mixes the stems (solo, play, A-B loop, download)', () => with_page({}, async (page) => {
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
+  await page.wait_for(`document.querySelector('a.stem-mixer-link')?.getAttribute('href') === '/stems.html'`);
+  // Chrome asks the user before a website reaches a loopback address (Local Network Access). Refused, the page
+  // says how to allow it; headless cannot answer the prompt, so the test then grants it.
+  const origin = new URL(app_url).origin;
+  const { targetInfo: { browserContextId } } = await page.send('Target.getTargetInfo', {});
+  const loopback = (setting) => page.send('Browser.setPermission', { origin, browserContextId, permission: { name: 'loopback-network' }, setting });
+  await loopback('denied');
+  await page.send('Page.navigate', { url: new URL('/stems.html', app_url).href });
+  await page.wait_for(`document.getElementById('helper')?.dataset.state === 'missing' && !document.getElementById('refused').hidden`);
+  assert.equal(await page.eval(`document.getElementById('file').disabled`), true, 'no file until the helper runs');
+  await loopback('granted');
+  await page.wait_for(`document.getElementById('refused').hidden`, 8000);
+  const helper = await fake_stems_helper(origin);
+  try {
+    await page.wait_for(`document.getElementById('helper').dataset.state === 'ready'`, 8000);
+    await page.eval(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['fake song bytes'], 'My Song.mp3', { type: 'audio/mpeg' }));
+      document.getElementById('drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    })()`);
+    await page.wait_for(`!document.getElementById('mixer').hidden || !document.getElementById('error').hidden`);
+    assert.equal(await page.eval(`document.getElementById('error').textContent`), '');
+    assert.deepEqual(helper.seen.uploads, ['fake song bytes']);
+    assert.equal(await page.eval(`getComputedStyle(document.getElementById('progress_row')).display`), 'none', 'progress gone once loaded');
+    assert.equal(await page.eval(`document.getElementById('song_name').textContent`), 'My Song.mp3');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem .name')].map((n) => n.textContent)`), ['Lead vocal', 'Backing vocals', 'Music']);
+    assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02');
+    // Solo the backing: the other two go quiet
+    await page.eval(`document.querySelectorAll('.stem')[1].querySelectorAll('button')[1].click()`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.stem')].map((r) => r.classList.contains('silent'))`), [true, false, true]);
+    await page.tap('#play');
+    await page.wait_for(`document.getElementById('play').textContent === '⏸ Pause'`);
+    await sleep(700);
+    await page.eval(`document.getElementById('set_a').click()`);
+    await sleep(500);
+    await page.eval(`document.getElementById('set_b').click()`);
+    await page.wait_for(`!document.getElementById('loop').disabled`);
+    await page.eval(`document.getElementById('loop').click()`);
+    assert.equal(await page.eval(`document.getElementById('loop').getAttribute('aria-pressed')`), 'true');
+    assert.match(await page.eval(`document.getElementById('loop_text').textContent`), /^0:00 – 0:01$/);
+    await sleep(1500);
+    assert.equal(await page.eval(`document.getElementById('play').textContent`), '⏸ Pause', 'still looping past the song end');
+    assert.ok(await page.eval(`[...document.querySelectorAll('.stem .download')].every((a) => a.href.startsWith('blob:') && a.download.startsWith('My Song - '))`));
+    await page.tap('#play');
+    await page.wait_for(`document.getElementById('play').textContent === '▶ Play'`);
+    assert.deepEqual([...helper.seen.origins], [origin], 'only the page called the helper');
+  } finally {
+    await helper.close();
+  }
+}));
+
 test('privacy: the note is served, and Clear my data (two taps) resets this device', () => with_page({}, async (page) => {
   assert.match(await page.eval(`fetch('/privacy.html').then((r) => r.status + ' ' + r.headers.get('content-type'))`), /^200 text\/html/);
   await page.eval(`document.querySelectorAll('.fav-btn')[0].click()`);
@@ -1082,6 +1136,57 @@ test('TV mode: toggle is remembered, shows Up next, still fits one 1080p screen'
 // its first account key becomes the paid reference, and the memo and amount are set per payment.
 const tip_tx = JSON.parse(readFileSync(new URL('../fixtures/tip/devnet_usdc_transfer_with_memo.json', import.meta.url)));
 const tip_wallet = '75AjMdh7Gn1TLigfze541AVJGJ4TyqBEaRZk3pozfBza';
+
+/** 32-bit float stereo WAV of a sine, like the helper's stems. */
+function float_wav(hz, secs = 2, rate = 44100) {
+  const frames = secs * rate;
+  const out = Buffer.alloc(44 + frames * 8);
+  out.write('RIFF', 0); out.writeUInt32LE(36 + frames * 8, 4); out.write('WAVE', 8);
+  out.write('fmt ', 12); out.writeUInt32LE(16, 16); out.writeUInt16LE(3, 20); out.writeUInt16LE(2, 22);
+  out.writeUInt32LE(rate, 24); out.writeUInt32LE(rate * 8, 28); out.writeUInt16LE(8, 32); out.writeUInt16LE(32, 34);
+  out.write('data', 36); out.writeUInt32LE(frames * 8, 40);
+  for (let i = 0; i < frames; i++) {
+    const v = Math.sin((2 * Math.PI * hz * i) / rate) * 0.3;
+    out.writeFloatLE(v, 44 + i * 8);
+    out.writeFloatLE(v, 48 + i * 8);
+  }
+  return out;
+}
+
+/** Stand-in for `stems serve` on its real port: same routes and CORS, answers only the app's origin.
+ *  The job runs through queued -> voices -> lead -> done, one step per poll. */
+async function fake_stems_helper(origin) {
+  const seen = { uploads: [], origins: new Set() };
+  let polls = 0;
+  const steps = [{ state: 'queued' }, { state: 'running', step: 'voices', done: 3, total: 6 }, { state: 'running', step: 'lead', done: 6, total: 6 }];
+  const wavs = { 'lead.wav': float_wav(440), 'backing.wav': float_wav(660), 'music.wav': float_wav(220) };
+  const server = createServer((req, res) => {
+    seen.origins.add(req.headers.origin);
+    if (req.headers.origin !== origin) return res.writeHead(403).end();
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    const file = req.url.match(/^\/jobs\/1\/(\w+\.wav)$/)?.[1];
+    if (req.method === 'OPTIONS') return res.writeHead(204).end();
+    if (req.url === '/health') return res.end(JSON.stringify({ stems: '0.1.0' }));
+    if (req.method === 'POST' && req.url === '/jobs') {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        seen.uploads.push(Buffer.concat(chunks).toString());
+        res.writeHead(202).end(JSON.stringify({ id: 1 }));
+      });
+      return;
+    }
+    if (req.url === '/jobs/1') return res.end(JSON.stringify(steps[polls++] ?? { state: 'done', secs: 2, files: Object.keys(wavs) }));
+    if (file && wavs[file]) return res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wavs[file]);
+    res.writeHead(404).end();
+  });
+  await new Promise((done, fail) => server.once('error', fail).listen(7878, '127.0.0.1', done));
+  // The browser keeps its connections open: drop them, or close() waits for ever
+  return { seen, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
+}
 
 /** Mock devnet RPC: nothing is paid until `pay(reference, { signature, memo, amount })`. `calls`: methods asked. */
 async function mock_devnet(page) {

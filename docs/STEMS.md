@@ -29,6 +29,39 @@ cargo run --release -- song.m4a --cpu                   # without Core ML
 On this Mac (M5 Pro) a 170 s song took 9 s with Core ML and 19 s on the CPU alone; the two outputs differ by -74 dB RMS
 (inaudible).
 
+## Stem mixer page (`/stems.html`)
+
+The web app's **Settings → Stem Mixer → Open** opens a page that uploads a song to a helper on this computer and plays
+the stems back together:
+
+```sh
+cd stems
+cargo run --release -- serve        # http://127.0.0.1:7878, loads the models once; Ctrl+C to stop
+```
+
+- Drop a file on the page (or choose one): it goes to the helper over the loopback address only, is split, and the
+  lead, backing and music come back as WAV. Progress shows both steps.
+- Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
+- **Play / Pause** (Space), a position slider, and **Set A / Set B / Loop A-B**: all stems loop sample-exactly together.
+- Chrome asks once whether the site may reach apps on this device (Local Network Access): allow it. If it was
+  refused, the page says where to allow it. Tested in Chrome; Safari and Firefox may block a secure page from calling
+  `http://127.0.0.1`.
+
+The helper (`src/serve/`, `tiny_http`):
+
+| Request | Answer |
+|---|---|
+| `GET /health` | `{ "stems": "<version>" }` |
+| `POST /jobs` (body: the file, max 512 MB) | `202 { "id": n }`, split one job at a time |
+| `GET /jobs/<n>` | `queued` / `running` (`step`: `voices` or `lead`, `done`/`total` chunks) / `done` / `failed` (`error`) |
+| `GET /jobs/<n>/<stem>.wav` | a finished stem (`vocals`, `lead`, `backing`, `music`) |
+
+It listens on 127.0.0.1 only, answers only the live site and `wrangler dev` origins (`--allow-origin <url>` adds one),
+and only when addressed as `127.0.0.1:<port>` or `localhost:<port>`, so another website cannot use it, also not by
+DNS rebinding. Uploads go to a temp folder and are deleted once decoded; the last three jobs' stems are kept, older
+ones deleted. The page is a plain script (`public/stems.js`) like the phone pages; the site's CSP allows
+`connect-src http://127.0.0.1:7878` for it.
+
 ## How it works
 
 Two MDX-Net models from Ultimate Vocal Remover, run with ONNX Runtime (`ort`) in Rust:
@@ -54,6 +87,11 @@ and gains come from UVR's model data (`src/models.rs`).
 
 ## Tests
 
-`cargo test` in `stems/` (CI job "Stems tool tests + clippy"): STFT round trip, chunking at any length with a
-pass-through model, `compensate` and the `dim_f` cut-off, the lead / backing / music arithmetic with stand-in models,
-and decoding. The models themselves are not run in CI (not committed).
+- `cargo test` in `stems/` (CI job "Stems tool tests + clippy"): STFT round trip, chunking at any length with a
+  pass-through model, `compensate` and the `dim_f` cut-off, the lead / backing / music arithmetic with stand-in models,
+  decoding; the helper's routes and origin / host checks, and a whole job over HTTP (upload, progress, stems, a file
+  ffmpeg cannot read, pruning). The models themselves are not run in CI (not committed).
+- `tests/stems_page.test.cjs`: mute / solo / volume, progress, peaks, loop marks, and the mixer's lockstep playback
+  with a fake AudioContext; the port, stem names and CSP entry match the helper.
+- e2e "stem mixer": the Settings link, a refused then granted Local Network Access, a stand-in helper on port 7878, a
+  dropped file, solo, play, A-B loop and downloads in headless Chrome.

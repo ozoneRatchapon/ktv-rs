@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.44.0] - 2026-12-22
+### Added
+- Stem mixer (**Settings → Stem Mixer → Open**, `/stems.html`): drop a song file you own and it is split into lead vocal, backing vocals and music, then played back together with **Mute**, **Solo** and volume per part, a waveform to click through, an A-B loop that loops every part together, and a WAV download of each. Mute the lead to sing it yourself, or solo the backing to learn a harmony. The split runs on your own computer in the `stems` helper (`cd stems && cargo run --release -- serve`, see `docs/STEMS.md`); the file never leaves it, and the site only talks to the helper at `127.0.0.1`. Chrome asks once whether the site may reach apps on this device.
+
 ## [0.43.0] - 2026-12-05 (`5ad338a8`)
 ### Added
 - 434 new official karaoke songs from the labels' channels since the last refresh (GMM Karaoke 419, Muzik Move Karaoke 15): 9,009 songs in the songbook, all checked to play in the embedded player.

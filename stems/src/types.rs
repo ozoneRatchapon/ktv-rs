@@ -66,6 +66,10 @@ impl Stem {
             Stem::Music => "music.wav",
         }
     }
+
+    pub fn from_file_name(name: &str) -> Option<Stem> {
+        Stem::ALL.into_iter().find(|s| s.file_name() == name)
+    }
 }
 
 #[derive(Debug)]

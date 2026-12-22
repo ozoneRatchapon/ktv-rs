@@ -11,6 +11,8 @@ ort = "2.0.0-rc.15"
 rustfft = "6.4"
 hound = "3.5"
 blake3 = "1.8"
+tiny_http = "0.12"
+serde_json = "1"
 
 # Neural Engine / GPU on a Mac
 [target.'cfg(target_os = "macos")'.dependencies]
