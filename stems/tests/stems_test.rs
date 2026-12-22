@@ -1,30 +1,10 @@
-use ndarray::Array4;
+mod common;
+
+use common::{pipeline, Gain, SHARES, SMALL};
 use stems::audio::deinterleave;
-use stems::mdx::{separate, SpecModel};
+use stems::mdx::separate;
 use stems::spec::Stft;
-use stems::split::{split_song, Stage};
-use stems::types::{Error, MdxSpec, Primary, Stem, Stereo};
-
-/// A small model shape so tests run fast: 512-point frames, 16 per chunk.
-const SMALL: MdxSpec = MdxSpec {
-    file: "test.onnx",
-    n_fft: 512,
-    hop: 128,
-    dim_f: 257,
-    dim_t: 16,
-    compensate: 1.0,
-    primary: Primary::Vocals,
-    blake3: "",
-};
-
-/// Gives back what it is fed, scaled.
-struct Gain(f32);
-
-impl SpecModel for Gain {
-    fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error> {
-        Ok(spec.mapv(|v| v * self.0))
-    }
-}
+use stems::types::{MdxSpec, Stem, Stereo};
 
 fn tone(hz: f32, len: usize) -> Vec<f32> {
     (0..len)
@@ -104,37 +84,21 @@ fn test_output_is_scaled_by_compensate_and_bins_above_dim_f_are_dropped() {
 }
 
 #[test]
-fn test_split_song_takes_lead_from_voices_and_the_rest_is_music() {
+fn test_pipeline_takes_lead_from_voices_and_drums_and_bass_from_the_music() {
     let mix: Stereo = [tone(440.0, 9000), tone(220.0, 9000)];
-    // Voices are 0.75 of the mix; the karaoke model keeps 1/3 of those as backing
-    let mut vocals = Gain(0.75);
-    let mut karaoke = Gain(1.0 / 3.0);
     let mut seen = Vec::new();
-    let stems = split_song(
-        &mut Stage {
-            model: &mut vocals,
-            spec: SMALL,
-        },
-        &mut Stage {
-            model: &mut karaoke,
-            spec: MdxSpec {
-                primary: Primary::Instrumental,
-                ..SMALL
-            },
-        },
-        &mix,
-        |stem, done, total| seen.push((stem, done == total)),
-    )
-    .unwrap();
+    let stems = pipeline()
+        .split(&mix, |stem, done, total| seen.push((stem, done == total)))
+        .unwrap();
     let names: Vec<Stem> = stems.iter().map(|(s, _)| *s).collect();
     assert_eq!(names, Stem::ALL);
-    let scaled = |k: f32| mix[0].iter().map(|v| v * k).collect::<Vec<_>>();
-    let [voices, lead, backing, music] = [0, 1, 2, 3].map(|i| &stems[i].1[0]);
-    assert!(max_diff(voices, &scaled(0.75)) < 1e-3);
-    assert!(max_diff(backing, &scaled(0.25)) < 1e-3);
-    assert!(max_diff(lead, &scaled(0.5)) < 1e-3);
-    assert!(max_diff(music, &scaled(0.25)) < 1e-3);
-    assert!(seen.contains(&(Stem::Vocals, true)) && seen.contains(&(Stem::Lead, true)));
+    for ((stem, sound), share) in stems.iter().zip(SHARES) {
+        let expected: Vec<f32> = mix[0].iter().map(|v| v * share).collect();
+        assert!(max_diff(&sound[0], &expected) < 1e-3, "{stem:?}");
+    }
+    for step in [Stem::Vocals, Stem::Lead, Stem::Drums, Stem::Bass] {
+        assert!(seen.contains(&(step, true)), "{step:?} finished");
+    }
 }
 
 #[test]

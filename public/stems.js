@@ -1,5 +1,5 @@
-// Stem mixer (plan 005 S2): sends a song file to the `stems serve` helper on this computer, then plays its lead,
-// backing and music stems together with mute / solo / volume per stem and an A-B loop. Plain script, like the phone
+// Stem mixer (plan 005 S2, S3a): sends a song file to the `stems serve` helper on this computer, then plays its lead,
+// backing, drums, bass and other stems together with mute / solo / volume per stem and an A-B loop. Plain script, like the phone
 // pages. The helper only answers this site's origin (stems/src/serve/http.rs).
 'use strict';
 
@@ -7,7 +7,16 @@ const HELPER = 'http://127.0.0.1:7878';
 const STEMS = [
     { file: 'lead.wav', name: 'Lead vocal' },
     { file: 'backing.wav', name: 'Backing vocals' },
-    { file: 'music.wav', name: 'Music' },
+    { file: 'drums.wav', name: 'Drums' },
+    { file: 'bass.wav', name: 'Bass' },
+    { file: 'other.wav', name: 'Other (guitars, keys…)' },
+];
+/** The helper's steps in order (`step` of a running job) and what each one does. */
+const STEPS = [
+    ['voices', 'Finding the voices'],
+    ['lead', 'Splitting lead from backing'],
+    ['drums', 'Finding the drums'],
+    ['bass', 'Splitting bass from the rest'],
 ];
 /** Shortest A-B loop, seconds. */
 const MIN_LOOP = 0.2;
@@ -27,10 +36,9 @@ function job_progress(job) {
         case 'queued':
             return { fraction: 0, text: 'Waiting for the splitter' };
         case 'running': {
+            const index = Math.max(0, STEPS.findIndex(([step]) => step === job.step));
             const part = job.total > 0 ? job.done / job.total : 0;
-            return job.step === 'voices'
-                ? { fraction: part / 2, text: `Finding the voices ${job.done}/${job.total}` }
-                : { fraction: 0.5 + part / 2, text: `Splitting lead from backing ${job.done}/${job.total}` };
+            return { fraction: (index + part) / STEPS.length, text: `${STEPS[index][1]} ${job.done}/${job.total}` };
         }
         case 'done':
             return { fraction: 1, text: 'Loading the stems' };
@@ -432,7 +440,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, MIN_LOOP, Mixer, SPEEDS, STEMS, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, MIN_LOOP, Mixer, SPEEDS, STEMS, STEPS, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

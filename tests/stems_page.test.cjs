@@ -4,13 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { HELPER, MIN_LOOP, Mixer, STEMS, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+const { HELPER, MIN_LOOP, Mixer, STEMS, STEPS, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
 
 test('the helper address and stem files match the Rust helper and the CSP', () => {
     const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
     assert.ok(rust.includes(`pub const PORT: u16 = ${new URL(HELPER).port};`));
     const types = fs.readFileSync(path.join(__dirname, '../stems/src/types.rs'), 'utf8');
     for (const stem of STEMS) assert.ok(types.includes(`=> "${stem.file}"`), stem.file);
+    // The step names the helper reports (stems/src/serve/jobs.rs)
+    const jobs = fs.readFileSync(path.join(__dirname, '../stems/src/serve/jobs.rs'), 'utf8');
+    for (const [step] of STEPS) assert.ok(jobs.includes(`=> "${step}"`), step);
     const headers = fs.readFileSync(path.join(__dirname, '../deploy/_headers'), 'utf8');
     assert.match(headers, new RegExp(`connect-src [^;]*${HELPER.replace(/\./g, '\\.')}`));
 });
@@ -25,8 +28,10 @@ test('solo wins over mute; volume scales what is heard', () => {
 
 test('progress runs 0 to 1 over both steps, and a failure says why', () => {
     assert.deepEqual(job_progress({ state: 'queued' }), { fraction: 0, text: 'Waiting for the splitter' });
-    assert.deepEqual(job_progress({ state: 'running', step: 'voices', done: 15, total: 30 }), { fraction: 0.25, text: 'Finding the voices 15/30' });
-    assert.equal(job_progress({ state: 'running', step: 'lead', done: 30, total: 30 }).fraction, 1);
+    assert.deepEqual(job_progress({ state: 'running', step: 'voices', done: 15, total: 30 }), { fraction: 0.125, text: 'Finding the voices 15/30' });
+    assert.equal(job_progress({ state: 'running', step: 'lead', done: 30, total: 30 }).fraction, 0.5);
+    assert.deepEqual(job_progress({ state: 'running', step: 'drums', done: 3, total: 6 }), { fraction: 0.625, text: 'Finding the drums 3/6' });
+    assert.equal(job_progress({ state: 'running', step: 'bass', done: 6, total: 6 }).fraction, 1);
     assert.equal(job_progress({ state: 'done' }).fraction, 1);
     assert.equal(job_progress({ state: 'failed', error: 'ffmpeg: Invalid data' }).text, 'Split failed: ffmpeg: Invalid data');
 });

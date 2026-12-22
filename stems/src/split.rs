@@ -1,46 +1,68 @@
-//! The whole split: voices from the music, then the lead voice from the backing voices.
+//! The whole split: voices from the music, the lead voice from the backing voices, then drums and bass from the music.
 
 use crate::mdx::{minus, separate, SpecModel};
 use crate::types::{Error, MdxSpec, Primary, Stem, Stereo};
 
 /// A model and the shape it was trained on.
-pub struct Stage<'a, M: SpecModel> {
-    pub model: &'a mut M,
+pub struct Stage<M: SpecModel> {
+    pub model: M,
     pub spec: MdxSpec,
 }
 
-/// `(primary, rest)` mapped to `(voices, other)` by what the model's output holds.
-fn split_by<M: SpecModel>(
-    stage: &mut Stage<M>,
-    input: &Stereo,
-    progress: &mut impl FnMut(usize, usize),
-) -> Result<(Stereo, Stereo), Error> {
-    let primary = separate(stage.model, &stage.spec, input, &mut *progress)?;
-    let rest = minus(input, &primary);
-    Ok(match stage.spec.primary {
-        Primary::Vocals => (primary, rest),
-        Primary::Instrumental => (rest, primary),
-    })
+impl<M: SpecModel> Stage<M> {
+    /// `(what the step is after, the rest)`: the model's output is either, by its `primary`.
+    fn split(
+        &mut self,
+        input: &Stereo,
+        progress: &mut impl FnMut(usize, usize),
+    ) -> Result<(Stereo, Stereo), Error> {
+        let primary = separate(&mut self.model, &self.spec, input, &mut *progress)?;
+        let rest = minus(input, &primary);
+        Ok(match self.spec.primary {
+            Primary::Vocals | Primary::Instrument => (primary, rest),
+            Primary::Instrumental => (rest, primary),
+        })
+    }
 }
 
-/// Every stem of `mix`. `vocals` finds the voices; `karaoke` splits those into lead and backing (it keeps the
-/// backing with the "instrumental", so fed voices alone it gives the backing voices).
-pub fn split_song<V: SpecModel, K: SpecModel>(
-    vocals: &mut Stage<V>,
-    karaoke: &mut Stage<K>,
-    mix: &Stereo,
-    mut progress: impl FnMut(Stem, usize, usize),
-) -> Result<Vec<(Stem, Stereo)>, Error> {
-    let (voices, music) = split_by(vocals, mix, &mut |done, total| {
-        progress(Stem::Vocals, done, total)
-    })?;
-    let (lead, backing) = split_by(karaoke, &voices, &mut |done, total| {
-        progress(Stem::Lead, done, total)
-    })?;
-    Ok(vec![
-        (Stem::Vocals, voices),
-        (Stem::Lead, lead),
-        (Stem::Backing, backing),
-        (Stem::Music, music),
-    ])
+/// The four models of a split.
+pub struct Pipeline<M: SpecModel> {
+    /// Voices from the rest.
+    pub vocals: Stage<M>,
+    /// Lead from backing; its output is "everything but the lead", so fed voices alone it gives the backing.
+    pub karaoke: Stage<M>,
+    pub drums: Stage<M>,
+    pub bass: Stage<M>,
+}
+
+impl<M: SpecModel> Pipeline<M> {
+    /// Every stem of `mix`, in `Stem::ALL` order. `progress` gets the step (`Stem::Vocals`, `Lead`, `Drums`, `Bass`) and
+    /// its chunks done and total. `other` is the music without drums and bass, so drums + bass + other = music.
+    pub fn split(
+        &mut self,
+        mix: &Stereo,
+        mut progress: impl FnMut(Stem, usize, usize),
+    ) -> Result<Vec<(Stem, Stereo)>, Error> {
+        let (voices, music) = self
+            .vocals
+            .split(mix, &mut |d, t| progress(Stem::Vocals, d, t))?;
+        let (lead, backing) = self
+            .karaoke
+            .split(&voices, &mut |d, t| progress(Stem::Lead, d, t))?;
+        let (drums, no_drums) = self
+            .drums
+            .split(&music, &mut |d, t| progress(Stem::Drums, d, t))?;
+        let (bass, other) = self
+            .bass
+            .split(&no_drums, &mut |d, t| progress(Stem::Bass, d, t))?;
+        Ok(vec![
+            (Stem::Vocals, voices),
+            (Stem::Lead, lead),
+            (Stem::Backing, backing),
+            (Stem::Music, music),
+            (Stem::Drums, drums),
+            (Stem::Bass, bass),
+            (Stem::Other, other),
+        ])
+    }
 }
