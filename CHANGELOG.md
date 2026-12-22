@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.45.0] - 2026-12-22
+## [0.45.0] - 2026-12-22 (`f44ba47f`)
 ### Added
 - Stem mixer speed: play the stems at 90, 80, 70, 60 or 50 % at the same pitch, to catch a fast harmony line. All parts slow down together and stay in time with each other; the A-B loop and the place in the song are kept. A 3-minute song is ready at a new speed in about a second.
 
