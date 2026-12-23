@@ -86,13 +86,14 @@ pub const ROFORMER: MdxSpec = MdxSpec {
     blake3: "3324d37b366cf7f29a719050d2a04d75a0d51087f4630832664452de4ce73950",
 };
 
-/// The lead voice from the song (Mel-Band RoFormer karaoke by aufr33 and viperx, MIT; the float16 ONNX export by
-/// Project42). A mask model ([`crate::mask::Masked`]): its output is the lead, the rest of its input the backing
-/// (fed voices) or everything but the lead (fed the song).
+/// The lead voice from the song (Mel-Band RoFormer karaoke by aufr33 and viperx, MIT; the float32 ONNX export by
+/// bdsqlsz, which runs 8 s in about 3.5 s on an M5 Pro's CPU where the float16 one takes 6.3 s, same SDR). A mask
+/// model ([`crate::mask::Masked`]): its output is the lead, the rest of its input the backing (fed voices) or
+/// everything but the lead (fed the song).
 pub const KARAOKE_ROFORMER: MdxSpec = MdxSpec {
-    file: "mel-roformer-karaoke.fp16.onnx",
+    file: "mel-roformer-karaoke.fp32.onnx",
     url: Some(
-        "https://huggingface.co/Project42/mel-band-roformer-karaoke-webgpu/resolve/main/model_fp16.onnx",
+        "https://huggingface.co/bdsqlsz/mel_band_roformer_karaoke_aufr33-ONNX/resolve/main/model.onnx",
     ),
     n_fft: 2048,
     hop: 441,
@@ -100,7 +101,7 @@ pub const KARAOKE_ROFORMER: MdxSpec = MdxSpec {
     dim_t: 801,
     compensate: 1.0,
     primary: Primary::Vocals,
-    blake3: "06e2be053a55a68f48629d49f1e2f0ad21adcfb428e7112ae48e9c9c36a1bed3",
+    blake3: "525c6adff0ad0fffaef7ac5d52b70e65729c8f4f35e22fdf0781afd5070977fb",
 };
 
 /// Drums, bass, other, vocals, guitar and piano (Hybrid Transformer Demucs, 6 sources, MIT; exported to ONNX by

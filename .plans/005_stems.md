@@ -63,5 +63,9 @@ mute / solo / volume, speed and key, A-B loop, duet turns.
   student (Rust training with burn or candle on its own outputs) only if that is not enough: GPU-days of training.
 - [ ] Q4 Faster RoFormer (Core ML compiles it for 1.5-2 min and its compiled cache fails; try a newer ORT or the
   NeuralNetwork format), then make it the default.
+  - Measured 2026-12-23 on the M5 Pro CPU, one 8 s chunk: vocal RoFormer fp16 2.6 s (the Kim fp32 export by
+    Ryan5453 is slower, 3.6 s); karaoke RoFormer fp16 6.3 s, fp32 (bdsqlsz) 3.4 s at the same SDR, so the karaoke
+    model is now the fp32 file. ONNX Runtime threads: default (6) is best; 12 is slower. Core ML GPU / all units
+    crash on both RoFormer graphs (`mps.matmul` contracting dimensions differ 1 & 384).
 - [ ] Q5 Owner listening test of `--best-vocals` and the Demucs drums / bass on their own songs.
 
