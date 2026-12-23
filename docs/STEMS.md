@@ -166,7 +166,9 @@ and gains come from UVR's model data (`src/models.rs`).
 - Lead and backing split cleanly where the harmony sits apart from the lead; a harmony in unison or in the lead's
   range partly stays in `lead.wav`.
 - Guitars and keys stay together in `other` unless `--guitar-piano` is on. Demucs' guitar and piano are its weakest
-  sources (no published SDR); a keyboard sound close to a guitar can land in either.
+  sources: on MoisesDB (Moises' published benchmark, `moises-ai/moises-db` `benchmark/htdemucs6.csv`, 88 songs) its
+  median SDR is guitar 3.2 dB and piano 1.6 dB, against drums 11.3, bass 12.1 and vocals 9.4; a keyboard sound close
+  to a guitar can land in either.
 - The MDX-Net model files carry no licence statement, so they are downloaded from UVR's release on each machine and
   never committed or served. The Demucs and RoFormer exports are MIT but 258 and 464 MB, so they are downloaded the
   same way.
