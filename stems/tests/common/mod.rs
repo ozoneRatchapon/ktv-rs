@@ -5,11 +5,12 @@ use ndarray::{Array3, Array4};
 use stems::demucs::{DemucsSpec, WaveModel};
 use stems::mdx::SpecModel;
 use stems::split::{Pipeline, Stage, WaveStage};
-use stems::types::{Error, MdxSpec, Primary, Stem};
+use stems::types::{Error, MdxSpec, Primary, Quality, Stem};
 
 /// A small model shape so tests run fast: 512-point frames, 16 per chunk.
 pub const SMALL: MdxSpec = MdxSpec {
     file: "test.onnx",
+    url: None,
     n_fft: 512,
     hop: 128,
     dim_f: 257,
@@ -64,6 +65,7 @@ pub fn pipeline() -> Pipeline<Gain, Shares> {
     let stage = |gain: f32, primary: Primary| Stage {
         model: Gain(gain),
         spec: MdxSpec { primary, ..SMALL },
+        quality: Quality::FAST,
     };
     Pipeline {
         vocals: stage(0.75, Primary::Vocals),
@@ -79,6 +81,10 @@ pub fn pipeline() -> Pipeline<Gain, Shares> {
 
 /// Each stem's share of the song in `pipeline()`, in `Stem::of(Instruments::DrumsBass)` order.
 pub const SHARES: [f32; 7] = [0.75, 0.5, 0.25, 0.25, 0.1, 0.075, 0.075];
+
+/// With Demucs loaded, drums and bass come from it (0.3 and 0.2 of the music) and other is the rest of the music, in
+/// `Stem::of(Instruments::DrumsBass)` order.
+pub const DEMUCS_SHARES: [f32; 7] = [0.75, 0.5, 0.25, 0.25, 0.075, 0.05, 0.125];
 
 /// The same with guitar and piano, in `Stem::ALL` order.
 pub const GUITAR_SHARES: [f32; 9] = [0.75, 0.5, 0.25, 0.25, 0.075, 0.05, 0.05, 0.025, 0.05];

@@ -46,16 +46,19 @@ function gains(tracks) {
     });
 }
 
-/** Progress bar value 0..1 and its label for a job state from `GET /jobs/<n>`. */
-function job_progress(job, guitar_piano = false) {
-    const steps = steps_for(guitar_piano);
+/** Progress bar value 0..1 and its label for a job state from `GET /jobs/<n>`. `demucs`: the helper runs the one
+ *  Demucs step (asked for guitar and piano, or a helper that does drums and bass with it too); `guitar_piano`: asked. */
+function job_progress(job, demucs = false, guitar_piano = demucs) {
+    const steps = steps_for(demucs);
     switch (job.state) {
         case 'queued':
             return { fraction: 0, text: 'Waiting for the splitter' };
         case 'running': {
             const index = Math.max(0, steps.findIndex(([step]) => step === job.step));
             const part = job.total > 0 ? job.done / job.total : 0;
-            return { fraction: (index + part) / steps.length, text: `${steps[index][1]} ${job.done}/${job.total}` };
+            const [step, label] = steps[index];
+            const text = step === 'guitar' && !guitar_piano ? 'Finding the drums and bass' : label;
+            return { fraction: (index + part) / steps.length, text: `${text} ${job.done}/${job.total}` };
         }
         case 'done':
             return { fraction: 1, text: 'Loading the stems' };
@@ -380,6 +383,7 @@ function main() {
     let mixer = null;
     let stretcher = null;
     let busy = false;
+    let health = null; // the helper's last `/health`
     const marks = { a: null, b: null };
     // Speed and key playing now, the one being made (null when none), and the stems it is made from
     let sound = { rate: 1, semitones: 0 };
@@ -399,13 +403,14 @@ function main() {
 
     // Find the helper, and keep checking while it is not there
     (async function watch() {
-        const health = await helper_health();
+        health = await helper_health();
         const version = health?.stems;
         helper.dataset.state = version ? 'ready' : 'missing';
         $('guitar_piano_row').hidden = !health?.guitar_piano;
         if (!health?.guitar_piano) $('guitar_piano').checked = false;
         $('refused').hidden = Boolean(version) || !(await loopback_refused());
-        $('helper_version').textContent = version ? `stems ${version} at ${HELPER}` : '';
+        const models = [health?.best_vocals && 'best vocals (RoFormer)', health?.demucs && 'drums and bass by Demucs'].filter(Boolean);
+        $('helper_version').textContent = version ? [`stems ${version} at ${HELPER}`, ...models].join(' · ') : '';
         set_ready(Boolean(version));
         setTimeout(watch, version ? 15000 : 3000);
     })();
@@ -423,6 +428,7 @@ function main() {
             $('progress_text').textContent = text;
         };
         const guitar_piano = $('guitar_piano').checked;
+        const demucs = guitar_piano || Boolean(health?.demucs);
         try {
             progress(0, `Sending ${file.name}`);
             const sent = await fetch(`${HELPER}/jobs${guitar_piano ? '?guitar_piano=1' : ''}`, { method: 'POST', body: file });
@@ -431,7 +437,7 @@ function main() {
             let job;
             for (;;) {
                 job = await (await fetch(`${HELPER}/jobs/${id}`, { cache: 'no-store' })).json();
-                const shown = job_progress(job, guitar_piano);
+                const shown = job_progress(job, demucs, guitar_piano);
                 progress(shown.fraction, shown.text);
                 if (job.state === 'failed') throw new Error(shown.text);
                 if (job.state === 'done') break;

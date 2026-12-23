@@ -1,6 +1,6 @@
-//! The four MDX-Net models (UVR's public release) and the Demucs one, fetched once into a local cache, and ONNX Runtime
-//! sessions for them. The MDX-Net files carry no licence, so they are downloaded from the release for personal use; no
-//! model is committed.
+//! The four MDX-Net models (UVR's public release), the RoFormer vocal model and the Demucs one, fetched once into a
+//! local cache, and ONNX Runtime sessions for them. The MDX-Net files carry no licence, so they are downloaded from the
+//! release for personal use; no model is committed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,6 +22,7 @@ const RELEASE: &str =
 /// Voices from the rest ("UVR-MDX-NET Voc FT").
 pub const VOCALS: MdxSpec = MdxSpec {
     file: "UVR-MDX-NET-Voc_FT.onnx",
+    url: None,
     n_fft: 7680,
     hop: 1024,
     dim_f: 3072,
@@ -34,6 +35,7 @@ pub const VOCALS: MdxSpec = MdxSpec {
 /// Lead voice from backing voices ("UVR-MDX-NET Karaoke 2"); its output is everything but the lead.
 pub const KARAOKE: MdxSpec = MdxSpec {
     file: "UVR_MDXNET_KARA_2.onnx",
+    url: None,
     n_fft: 5120,
     hop: 1024,
     dim_f: 2048,
@@ -46,6 +48,7 @@ pub const KARAOKE: MdxSpec = MdxSpec {
 /// Drums from the rest (KUIELab MDX-Net, Music Demixing Challenge 2021, via UVR's release).
 pub const DRUMS: MdxSpec = MdxSpec {
     file: "kuielab_a_drums.onnx",
+    url: None,
     n_fft: 4096,
     hop: 1024,
     dim_f: 2048,
@@ -58,6 +61,7 @@ pub const DRUMS: MdxSpec = MdxSpec {
 /// Bass from the rest (KUIELab MDX-Net).
 pub const BASS: MdxSpec = MdxSpec {
     file: "kuielab_a_bass.onnx",
+    url: None,
     n_fft: 16384,
     hop: 1024,
     dim_f: 2048,
@@ -65,6 +69,20 @@ pub const BASS: MdxSpec = MdxSpec {
     compensate: 1.035,
     primary: Primary::Instrument,
     blake3: "d34871df9ba23cb29e7d281125036d13fb281799853567f5d0d4548a17523e27",
+};
+
+/// Voices from the rest, cleaner and slower than [`VOCALS`] (Mel-Band RoFormer by Kimberley Jensen, MIT; ONNX
+/// with float16 weights by audiojs). Spectrogram in and out like MDX-Net, all 1025 bins, 8 s per chunk.
+pub const ROFORMER: MdxSpec = MdxSpec {
+    file: "mel-roformer.fp16.onnx",
+    url: Some("https://huggingface.co/audiojs/mel-roformer/resolve/main/mel-roformer.fp16.onnx"),
+    n_fft: 2048,
+    hop: 441,
+    dim_f: 1025,
+    dim_t: 801,
+    compensate: 1.0,
+    primary: Primary::Vocals,
+    blake3: "3324d37b366cf7f29a719050d2a04d75a0d51087f4630832664452de4ce73950",
 };
 
 /// Drums, bass, other, vocals, guitar and piano (Hybrid Transformer Demucs, 6 sources, MIT; exported to ONNX by
@@ -96,12 +114,11 @@ pub fn cache_dir() -> PathBuf {
 
 /// The model's file, downloaded and checked on first use.
 pub fn fetch(spec: &MdxSpec, dir: &Path) -> Result<PathBuf, Error> {
-    download(
-        spec.file,
-        &format!("{RELEASE}/{}", spec.file),
-        spec.blake3,
-        dir,
-    )
+    let url = match spec.url {
+        Some(url) => url.to_string(),
+        None => format!("{RELEASE}/{}", spec.file),
+    };
+    download(spec.file, &url, spec.blake3, dir)
 }
 
 /// The Demucs model's file, downloaded and checked on first use.

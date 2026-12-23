@@ -1,6 +1,8 @@
 //! `stems serve`: a loopback-only HTTP helper for the web app's stem mixer page (`/stems.html`).
 //!
-//! - `GET /health`: `{ "stems": "<version>", "guitar_piano": bool }` (started with `--guitar-piano`)
+//! - `GET /health`: `{ "stems": "<version>", "guitar_piano": bool, "demucs": bool, "best_vocals": bool }`: with
+//!   `--guitar-piano` it can split guitar and piano, and Demucs does the drums and bass of every split (one step,
+//!   `guitar`); with `--best-vocals` the voices come from the RoFormer model
 //! - `POST /jobs` (body: the song file; `?guitar_piano=1` for guitar and piano too): `202 { "id": n }`
 //! - `GET /jobs/<n>`: `{ "state": "queued" | "running" | "done" | "failed", ... }`
 //! - `GET /jobs/<n>/<stem>.wav`: a finished stem
@@ -15,7 +17,7 @@ use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 use super::jobs::Jobs;
-use crate::types::{Instruments, Stem};
+use crate::types::{Instruments, Stem, Voices};
 
 pub const PORT: u16 = 7878;
 /// Biggest upload taken: a long song as a video file.
@@ -130,6 +132,8 @@ fn handle(mut request: Request, jobs: &Jobs, port: u16, origins: &[String]) {
             json!({
                 "stems": env!("CARGO_PKG_VERSION"),
                 "guitar_piano": jobs.most() == Instruments::GuitarPiano,
+                "demucs": jobs.most() == Instruments::GuitarPiano,
+                "best_vocals": jobs.voices() == Voices::RoFormer,
             }),
         ),
         Route::Upload(instruments) if instruments > jobs.most() => json_response(

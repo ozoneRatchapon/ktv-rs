@@ -3,7 +3,15 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.51.0] - 2026-12-23
+## [0.52.0] - 2026-12-23
+### Changed
+- Cleaner stems, measured: the separation is now scored on the 50 MUSDB18 test songs, whose real stems are known (`stems eval`). With these scores:
+  - Every split: the vocal model now goes over the song twice, overlapping, for slightly cleaner voices and music (+0.1 to +0.3 dB; a 3-minute song takes 21 s instead of 20).
+  - A helper started with `--guitar-piano` now also uses its better model (Demucs) for the drums and bass of every song, not only when guitar and piano are ticked: drums +2.7 dB, bass +1.6 dB, other +1.1 dB.
+### Added
+- `--best-vocals` for the helper (`cargo run --release -- serve --best-vocals`): a newer vocal model (Mel-Band RoFormer) takes the voices out, about 1 dB cleaner, so the lead, backing and music stems are cleaner too. Slower: a 3-minute song takes about 80 s, and the model is 464 MB to download once. The page shows which models the helper uses.
+
+## [0.51.0] - 2026-12-23 (`f6e3509f`)
 ### Added
 - Stem mixer **Save what you hear**: **FLAC** or **WAV** downloads the mix exactly as it plays: your mutes, solos and volumes, the speed and key, the duet parts, and only the A-B part while the loop is on. Practise with it anywhere, without the helper. It is made in the browser by Rust (WebAssembly), with a FLAC encoder written for it: lossless, about three quarters of the WAV size, and a 3-minute mix takes under half a second. A mix louder than full scale is turned down as a whole rather than clipped.
 - The page now says, above the drop box, what the mixer can do once a song is split (the speed, key, loop and duet controls only appear then).

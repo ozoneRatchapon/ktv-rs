@@ -2,12 +2,13 @@
 
 use crate::demucs::{separate_wave, DemucsSpec, WaveModel};
 use crate::mdx::{minus, separate, SpecModel};
-use crate::types::{Error, Instruments, MdxSpec, Primary, Stem, Stereo};
+use crate::types::{Error, Instruments, MdxSpec, Primary, Quality, Stem, Stereo};
 
-/// A model and the shape it was trained on.
+/// A model, the shape it was trained on, and how hard it works.
 pub struct Stage<M: SpecModel> {
     pub model: M,
     pub spec: MdxSpec,
+    pub quality: Quality,
 }
 
 impl<M: SpecModel> Stage<M> {
@@ -17,7 +18,13 @@ impl<M: SpecModel> Stage<M> {
         input: &Stereo,
         progress: &mut impl FnMut(usize, usize),
     ) -> Result<(Stereo, Stereo), Error> {
-        let primary = separate(&mut self.model, &self.spec, input, &mut *progress)?;
+        let primary = separate(
+            &mut self.model,
+            &self.spec,
+            input,
+            self.quality,
+            &mut *progress,
+        )?;
         let rest = minus(input, &primary);
         Ok(match self.spec.primary {
             Primary::Vocals | Primary::Instrument => (primary, rest),
@@ -40,7 +47,8 @@ pub struct Pipeline<M: SpecModel, W: WaveModel> {
     pub karaoke: Stage<M>,
     pub drums: Stage<M>,
     pub bass: Stage<M>,
-    /// For [`Instruments::GuitarPiano`]; `None` when not loaded.
+    /// Drums, bass, guitar and piano when loaded (for drums and bass too, as it does them better than `drums` and
+    /// `bass`); needed for [`Instruments::GuitarPiano`].
     pub demucs: Option<WaveStage<W>>,
 }
 
@@ -54,8 +62,8 @@ impl<M: SpecModel, W: WaveModel> Pipeline<M, W> {
     }
 
     /// The stems of `mix` in `Stem::of(instruments)` order. `progress` gets the step (`Stem::Vocals`, `Lead`, then
-    /// `Drums` and `Bass`, or `Guitar` for the one Demucs step) and its chunks done and total. `other` is the music
-    /// without the instruments taken out, so the instruments and `other` add up to the music.
+    /// `Guitar` for the one Demucs step when it is loaded, else `Drums` and `Bass`) and its chunks done and total.
+    /// `other` is the music without the instruments taken out, so the instruments and `other` add up to the music.
     pub fn split(
         &mut self,
         mix: &Stereo,
@@ -73,8 +81,9 @@ impl<M: SpecModel, W: WaveModel> Pipeline<M, W> {
         let (lead, backing) = self
             .karaoke
             .split(&voices, &mut |d, t| progress(Stem::Lead, d, t))?;
-        let mut parts = match (instruments, &mut self.demucs) {
-            (Instruments::GuitarPiano, Some(demucs)) => {
+        let wanted = Stem::of(instruments);
+        let mut parts = match &mut self.demucs {
+            Some(demucs) => {
                 let sources = separate_wave(&mut demucs.model, &demucs.spec, &music, |d, t| {
                     progress(Stem::Guitar, d, t)
                 })?;
@@ -82,6 +91,7 @@ impl<M: SpecModel, W: WaveModel> Pipeline<M, W> {
                     .spec
                     .picks
                     .iter()
+                    .filter(|(stem, _)| wanted.contains(stem))
                     .map(|&(stem, index)| (stem, sources[index].clone()))
                     .collect();
                 let other = picked
@@ -89,7 +99,7 @@ impl<M: SpecModel, W: WaveModel> Pipeline<M, W> {
                     .fold(music.clone(), |rest, (_, part)| minus(&rest, part));
                 [picked, vec![(Stem::Other, other)]].concat()
             }
-            _ => {
+            None => {
                 let (drums, no_drums) = self
                     .drums
                     .split(&music, &mut |d, t| progress(Stem::Drums, d, t))?;
@@ -110,8 +120,7 @@ impl<M: SpecModel, W: WaveModel> Pipeline<M, W> {
             (Stem::Music, music),
         ];
         stems.append(&mut parts);
-        let order = Stem::of(instruments);
-        stems.sort_by_key(|(stem, _)| order.iter().position(|s| s == stem));
+        stems.sort_by_key(|(stem, _)| wanted.iter().position(|s| s == stem));
         Ok(stems)
     }
 }

@@ -12,7 +12,7 @@ use crate::audio::{decode, write_wav};
 use crate::demucs::WaveModel;
 use crate::mdx::SpecModel;
 use crate::split::Pipeline;
-use crate::types::{Error, Instruments, Stem, Stereo, SAMPLE_RATE};
+use crate::types::{Error, Instruments, Stem, Stereo, Voices, SAMPLE_RATE};
 
 /// Finished jobs kept on disk; older ones are deleted (each is about 60 MB per stem for a 3-minute song, 7 or 9 stems).
 pub const KEEP: usize = 3;
@@ -85,14 +85,17 @@ pub struct Jobs {
     next: AtomicU64,
     queue: Mutex<Sender<(u64, Instruments)>>,
     most: Instruments,
+    voices: Voices,
 }
 
 impl Jobs {
-    /// Jobs under `root` (emptied first), fed to the worker through `queue`, which can split up to `most`.
+    /// Jobs under `root` (emptied first), fed to the worker through `queue`, which can split up to `most` and takes
+    /// the voices out with `voices`.
     pub fn new(
         root: PathBuf,
         queue: Sender<(u64, Instruments)>,
         most: Instruments,
+        voices: Voices,
     ) -> Result<Self, Error> {
         match std::fs::remove_dir_all(&root) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
@@ -105,12 +108,18 @@ impl Jobs {
             next: AtomicU64::new(1),
             queue: Mutex::new(queue),
             most,
+            voices,
         })
     }
 
     /// The most the worker can split the music into.
     pub fn most(&self) -> Instruments {
         self.most
+    }
+
+    /// The model the worker takes the voices out with.
+    pub fn voices(&self) -> Voices {
+        self.voices
     }
 
     fn dir(&self, id: u64) -> PathBuf {

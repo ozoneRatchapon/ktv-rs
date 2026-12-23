@@ -26,7 +26,9 @@ cd stems
 cargo run --release -- ~/Downloads/song.mp4              # writes "song (stems)/" next to the file
 cargo run --release -- song.mp3 --out /tmp/song-stems   # choose the folder
 cargo run --release -- song.m4a --cpu                   # without Core ML
-cargo run --release -- song.mp3 --guitar-piano          # guitar and piano too (Demucs, slower)
+cargo run --release -- song.mp3 --guitar-piano          # guitar and piano too, cleaner drums and bass (Demucs, slower)
+cargo run --release -- song.mp3 --best-vocals           # cleaner voices (Mel-Band RoFormer, slower)
+cargo run --release -- eval <MUSDB18 test folder>       # score the separation (below)
 ```
 
 - Any file ffmpeg reads (mp4, mp3, m4a, wav, flac...). Needs `ffmpeg` on the PATH (`brew install ffmpeg`).
@@ -34,10 +36,30 @@ cargo run --release -- song.mp3 --guitar-piano          # guitar and piano too (
   checks them against a pinned blake3.
 - Output is 44.1 kHz stereo 32-bit float WAV (about 60 MB per 3 minutes per file).
 
-On this Mac (M5 Pro) a 170 s song took 9 s with Core ML for the voices; with drums and bass the whole split takes
-13-14 s on a quiet machine (20-45 s while other work runs). With `--guitar-piano` it took 75 s: the Demucs step runs on
-the CPU (46 s), because Core ML took minutes per 7.8 s segment of its graph. The first `--guitar-piano` run downloads
-one more model (258 MB).
+On this Mac (M5 Pro) a 3-minute song splits in 21 s; 45 s with `--guitar-piano`, 78 s with `--best-vocals` and 96 s
+with both (`stems/bench/001_separation.md`). Demucs and RoFormer run on the CPU: Core ML took minutes per 7.8 s
+segment of the Demucs graph, and compiled the RoFormer one for 1.5 to 2 minutes at every start. The first run with
+either flag downloads its model (Demucs 258 MB, RoFormer 464 MB).
+
+## Separation quality
+
+`stems eval <folder>` splits every MUSDB18 `.stem.mp4` in the folder and compares the vocals, music, drums, bass and
+other with the songs' real stems (SDR in dB, the Music Demixing challenge measure; `--tracks <n>` for fewer,
+`--guitar-piano` to score Demucs, `STEMS_EVAL_ROFORMER=1` for RoFormer). On the 50 test songs (7 s clips, Zenodo
+record 3270814, research use only, not in the repo):
+
+| stem | v0.51 | now | with `--best-vocals` / `--guitar-piano` |
+|---|---:|---:|---:|
+| vocals | 10.57 | 10.71 | 11.63 (RoFormer) |
+| music (song minus vocals) | 14.47 | 14.73 | 15.75 (RoFormer) |
+| drums | 6.80 | 6.80 | 9.54 (Demucs) |
+| bass | 6.47 | 6.47 | 8.11 (Demucs) |
+| other | 4.99 | 4.99 | 6.06 (Demucs) |
+
+The default now runs the vocal model on chunks twice as often, averaged (overlap 2); with `--guitar-piano` Demucs does
+the drums and bass of every split, also when guitar and piano are not asked for. Tried and left out: UVR's "denoise"
+(each chunk also upside down, +0.03 dB for twice the time), averaging Voc FT or the MDX-Net drums and bass with Demucs
+(lower than the better one alone), RoFormer with overlap 2 (lower). Every run is in `stems/bench/`.
 
 `--cpu` keeps every model on the CPU (the default split then took 107 s, on a busy machine). Before 0.48 it did not:
 left alone, ONNX Runtime on a Mac adds Core ML by itself, so the earlier "19 s on the CPU" figure was Core ML too.
@@ -92,9 +114,9 @@ The helper (`src/serve/`, `tiny_http`):
 
 | Request | Answer |
 |---|---|
-| `GET /health` | `{ "stems": "<version>", "guitar_piano": bool }` |
+| `GET /health` | `{ "stems": "<version>", "guitar_piano": bool, "demucs": bool, "best_vocals": bool }` (`demucs`: drums and bass come from Demucs, one `guitar` step) |
 | `POST /jobs` (body: the file, max 512 MB; `?guitar_piano=1` for guitar and piano, else 400 without `--guitar-piano`) | `202 { "id": n }`, split one job at a time |
-| `GET /jobs/<n>` | `queued` / `running` (`step`: `voices`, `lead`, then `drums` and `bass`, or `guitar`; `done`/`total` chunks) / `done` (`files`) / `failed` (`error`) |
+| `GET /jobs/<n>` | `queued` / `running` (`step`: `voices`, `lead`, then `drums` and `bass`, or `guitar` when Demucs is loaded; `done`/`total` chunks) / `done` (`files`) / `failed` (`error`) |
 | `GET /jobs/<n>/<stem>.wav` | a finished stem (`vocals`, `lead`, `backing`, `music`, `drums`, `bass`, `guitar`, `piano`, `other`), if the job made it |
 
 It listens on 127.0.0.1 only, answers only the live site and `wrangler dev` origins (`--allow-origin <url>` adds one),
@@ -113,13 +135,16 @@ trusted, so the page asks the person who knows the song.
 Four MDX-Net models from Ultimate Vocal Remover's public release, run with ONNX Runtime (`ort`) in Rust
 (`src/split.rs`):
 
-1. **UVR-MDX-NET Voc FT** takes the song and gives the voices; the music is the song minus the voices.
+1. **UVR-MDX-NET Voc FT** takes the song and gives the voices; the music is the song minus the voices. With
+   `--best-vocals`, **Mel-Band RoFormer** (Kimberley Jensen, MIT; the float16 ONNX export by audiojs on Hugging Face)
+   does it instead: the same spectrogram in and out (2048-point STFT, hop 441, all 1025 bins, 8 s chunks), so it runs
+   through the same code as the MDX-Net models.
 2. **UVR-MDX-NET Karaoke 2** takes the voices. Its output is "everything but the lead", which fed voices alone is the
    backing; the lead is the voices minus the backing.
 3. **KUIELab drums** (Music Demixing Challenge 2021) takes the music and gives the drums.
 4. **KUIELab bass** takes the music without the drums and gives the bass; `other` is what is left.
 
-With `--guitar-piano`, steps 3 and 4 are replaced by one: **Hybrid Transformer Demucs, 6 sources** (`htdemucs_6s`, MIT,
+With `--guitar-piano`, steps 3 and 4 are replaced by one (for every split, as it scores better): **Hybrid Transformer Demucs, 6 sources** (`htdemucs_6s`, MIT,
 as exported to ONNX by StemSplit on Hugging Face) takes the music in 7.8 s segments that overlap by a quarter and fade
 linearly into each other (`src/demucs.rs`, after the export's `infer.py`; the model holds its own STFT, so it takes
 and gives plain samples). Drums, bass, guitar and piano are its outputs; `other` is the music minus those four, so
@@ -132,7 +157,8 @@ On the test song the bass stem holds almost nothing above 2 kHz (-66 dB) and `ot
 
 Each model works on a spectrogram: the song in chunks of 255 hops (1024 samples each), an STFT matching
 `torch.stft(center=True)` (`src/spec.rs`, `rustfft`), the lowest `dim_f` bins in, the model's spectrogram out and back
-to sound, half a window trimmed from each end of every chunk (`src/mdx.rs`, after UVR's `demix_base`). Model shapes
+to sound, half a window trimmed from each end of every chunk (`src/mdx.rs`, after UVR's `demix_base`). The vocal
+model's chunks start every half chunk and are averaged, each weighted to fade towards its ends. Model shapes
 and gains come from UVR's model data (`src/models.rs`).
 
 ## Limits
@@ -142,7 +168,10 @@ and gains come from UVR's model data (`src/models.rs`).
 - Guitars and keys stay together in `other` unless `--guitar-piano` is on. Demucs' guitar and piano are its weakest
   sources (no published SDR); a keyboard sound close to a guitar can land in either.
 - The MDX-Net model files carry no licence statement, so they are downloaded from UVR's release on each machine and
-  never committed or served. The Demucs export is MIT but 258 MB, so it is downloaded the same way.
+  never committed or served. The Demucs and RoFormer exports are MIT but 258 and 464 MB, so they are downloaded the
+  same way.
+- The scores are on MUSDB18: the UVR models' and RoFormer's training data are not published, so they may have heard
+  those songs (Demucs did not). Treat the gaps between ways as the guide, not the numbers.
 - Use it on files you have the right to use. It does not fetch songs: downloading YouTube audio is against YouTube's
   terms, which is why the web app has no such feature (roadmap, Phase 2).
 
@@ -150,7 +179,7 @@ and gains come from UVR's model data (`src/models.rs`).
 
 - `cargo test` in `stems/` (CI job "Stems tool tests + clippy"): STFT round trip, chunking at any length with a
   pass-through model, `compensate` and the `dim_f` cut-off, the lead / backing / music arithmetic with stand-in models,
-  the guitar / piano split and its refusal without Demucs, Demucs segments fading together without a seam at any
+  the guitar / piano split and its refusal without Demucs, Demucs drums and bass whenever it is loaded, overlapping chunks and denoise keeping what the model gives at any length (and denoise cancelling what a stand-in model adds either way), Demucs segments fading together without a seam at any
   length, decoding; the helper's routes and origin / host checks, and whole jobs over HTTP (upload, progress, stems,
   guitar and piano on request and refused by a helper without them, a file ffmpeg cannot read, pruning). The models themselves are not run in CI (not committed).
 - `tests/stems_page.test.cjs`: mute / solo / volume, progress, peaks, loop marks, and the mixer's lockstep playback

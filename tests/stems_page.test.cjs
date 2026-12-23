@@ -39,6 +39,9 @@ test('progress runs 0 to 1 over both steps, and a failure says why', () => {
 test('with guitar and piano: one Demucs step, and the extra rows only when the job gave them', () => {
     assert.deepEqual(steps_for(false).map(([s]) => s), ['voices', 'lead', 'drums', 'bass']);
     assert.deepEqual(steps_for(true).map(([s]) => s), ['voices', 'lead', 'guitar']);
+    // A helper that does drums and bass with Demucs runs its one step without guitar and piano asked for too
+    assert.equal(job_progress({ state: 'running', step: 'guitar', done: 1, total: 2 }, true, false).text, 'Finding the drums and bass 1/2');
+    assert.equal(job_progress({ state: 'running', step: 'guitar', done: 1, total: 2 }, true, false).fraction, 2.5 / 3);
     assert.deepEqual(job_progress({ state: 'running', step: 'guitar', done: 15, total: 30 }, true), {
         fraction: 2.5 / 3,
         text: 'Finding drums, bass, guitar and piano 15/30',

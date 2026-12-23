@@ -5,57 +5,100 @@ use ndarray::Array4;
 use rustfft::num_complex::Complex32;
 
 use crate::spec::Stft;
-use crate::types::{Error, MdxSpec, Stereo};
+use crate::types::{Error, MdxSpec, Quality, Stereo};
 
 /// Anything that maps a `[1, 4, dim_f, dim_t]` spectrogram (left re/im, right re/im) to the same shape.
 pub trait SpecModel {
     fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error>;
 }
 
-/// The model's primary stem of `mix`, scaled by its `compensate`. `progress` is told each chunk done, and how many.
+/// The model's primary stem of `mix`, scaled by its `compensate`. `progress` is told each model run done, and how many.
+///
+/// The song goes through in chunks; each keeps its middle (the ends see padding). With `quality.overlap` above 1 the
+/// chunks start that many times as often and are averaged, each weighted to fade out towards its ends, so no sample
+/// rests on one chunk's edge. With `quality.denoise` each chunk also goes through upside down and the two are
+/// averaged (UVR's "denoise"): what the model gives back flipped with its input is kept, what it adds either way (its
+/// own noise) cancels.
 pub fn separate(
     model: &mut impl SpecModel,
     spec: &MdxSpec,
     mix: &Stereo,
+    quality: Quality,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Stereo, Error> {
     let len = mix[0].len();
     let (chunk, trim) = (spec.chunk(), spec.trim());
     let keep = chunk - 2 * trim;
-    let pad = (keep - len % keep) % keep;
+    let overlap = quality.overlap.max(1);
+    let stride = (keep / overlap).max(1);
+    let starts: Vec<usize> = (0..len).step_by(stride).collect();
+    let padded_len = starts.last().map_or(0, |at| at + chunk);
     let padded: [Vec<f32>; 2] = std::array::from_fn(|c| {
         let mut v = vec![0.0; trim];
         v.extend_from_slice(&mix[c]);
-        v.resize(trim + len + pad + trim, 0.0);
+        v.resize(padded_len.max(trim + len), 0.0);
         v
     });
+    let weight: Vec<f32> = (0..keep)
+        .map(|i| match overlap {
+            1 => 1.0,
+            _ => (i + 1).min(keep - i) as f32,
+        })
+        .collect();
     let stft = Stft::new(spec.n_fft, spec.hop);
-    let mut out: Stereo = [Vec::with_capacity(len + pad), Vec::with_capacity(len + pad)];
-    let total = (len + pad) / keep;
-    for (n, at) in (0..len + pad).step_by(keep).enumerate() {
+    let mut out: Stereo = [vec![0.0; len], vec![0.0; len]];
+    let mut total_weight = vec![0.0f32; len];
+    let runs = starts.len() * if quality.denoise { 2 } else { 1 };
+    let mut done = 0;
+    for &at in &starts {
         let input = to_spec(
             &stft,
             spec,
             [&padded[0][at..at + chunk], &padded[1][at..at + chunk]],
         );
-        let output = model.infer(&input)?;
-        if output.shape() != input.shape() {
-            return Err(Error::Shape(format!(
-                "{:?}, fed {:?}",
-                output.shape(),
-                input.shape()
-            )));
+        let mut output = infer(model, &input)?;
+        done += 1;
+        progress(done, runs);
+        if quality.denoise {
+            let flipped = infer(model, &input.mapv(|v| -v))?;
+            output = (output - flipped) * 0.5;
+            done += 1;
+            progress(done, runs);
         }
         let waves = from_spec(&stft, spec, &output);
+        let span = keep.min(len - at);
         for (c, wave) in waves.iter().enumerate() {
-            out[c].extend(wave[trim..chunk - trim].iter().map(|s| s * spec.compensate));
+            for (i, (o, s)) in out[c][at..at + span]
+                .iter_mut()
+                .zip(&wave[trim..trim + span])
+                .enumerate()
+            {
+                *o += s * spec.compensate * weight[i];
+            }
         }
-        progress(n + 1, total);
+        for (t, w) in total_weight[at..at + span].iter_mut().zip(&weight) {
+            *t += w;
+        }
     }
     for channel in &mut out {
-        channel.truncate(len);
+        for (s, w) in channel.iter_mut().zip(&total_weight) {
+            *s /= w;
+        }
     }
     Ok(out)
+}
+
+/// The model's output for `input`, checked to be the same shape.
+fn infer(model: &mut impl SpecModel, input: &Array4<f32>) -> Result<Array4<f32>, Error> {
+    let output = model.infer(input)?;
+    if output.shape() != input.shape() {
+        return Err(Error::Shape(format!(
+            "{:?}, fed {:?}",
+            output.shape(),
+            input.shape()
+        )));
+    }
+    Ok(output)
 }
 
 /// `[1, 4, dim_f, dim_t]`: left real, left imaginary, right real, right imaginary; the lowest `dim_f` bins.

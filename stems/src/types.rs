@@ -21,6 +21,8 @@ pub enum Primary {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MdxSpec {
     pub file: &'static str,
+    /// Where to download it; `None`: UVR's public release.
+    pub url: Option<&'static str>,
     pub n_fft: usize,
     pub hop: usize,
     /// Lowest bins fed to the model; the ones above are zero in its output.
@@ -32,6 +34,23 @@ pub struct MdxSpec {
     pub primary: Primary,
     /// blake3 of the published file, checked after a download.
     pub blake3: &'static str,
+}
+
+/// How hard an MDX-Net model works on a song (see `mdx::separate`): more runs, cleaner stems.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quality {
+    /// Chunks per stretch of song: 1 (each sample from one chunk), 2 (from two, averaged)...
+    pub overlap: usize,
+    /// Also run each chunk upside down and average, cancelling the model's own noise.
+    pub denoise: bool,
+}
+
+impl Quality {
+    /// One run per chunk, no overlap.
+    pub const FAST: Quality = Quality {
+        overlap: 1,
+        denoise: false,
+    };
 }
 
 impl MdxSpec {
@@ -73,6 +92,16 @@ pub enum Instruments {
     DrumsBass,
     /// Drums, bass, guitar, piano and the rest (Demucs 6 sources; about a third of the song's length on the CPU).
     GuitarPiano,
+}
+
+/// Which model takes the voices out of the song.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Voices {
+    /// UVR MDX-Net Voc FT (quick).
+    #[default]
+    MdxNet,
+    /// Mel-Band RoFormer: about 1.5 dB cleaner on MUSDB18, slower, and a 464 MB model.
+    RoFormer,
 }
 
 impl Stem {

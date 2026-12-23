@@ -52,3 +52,12 @@ mute / solo / volume, speed and key, A-B loop, duet turns.
 - [ ] M5 Previews: the first 30 s split first, so the mixer opens sooner on long songs.
 - [ ] M6 The page itself in Rust (Dioxus), last: no change users can hear.
 
+## Separation quality (owner: "not perfect yet")
+
+- [x] Q1 Score it: `stems eval` on the 50 MUSDB18 test clips, SDR per stem (stems/bench/001_separation.md).
+- [x] Q2 Vocals overlap 2 by default; Demucs drums / bass whenever loaded; `--best-vocals` (Mel-Band RoFormer) (v0.52.0).
+- [ ] Q3 Lead / backing: no ground truth in MUSDB18; needs songs with separate lead and backing tracks to score.
+- [ ] Q4 Faster RoFormer (Core ML compiles it for 1.5-2 min and its compiled cache fails; try a newer ORT or the
+  NeuralNetwork format), then make it the default.
+- [ ] Q5 Owner listening test of `--best-vocals` and the Demucs drums / bass on their own songs.
+
