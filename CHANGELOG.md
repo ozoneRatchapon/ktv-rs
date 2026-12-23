@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.52.0] - 2026-12-23
+## [0.52.0] - 2026-12-23 (`434f31f9`)
 ### Changed
 - Cleaner stems, measured: the separation is now scored on the 50 MUSDB18 test songs, whose real stems are known (`stems eval`). With these scores:
   - Every split: the vocal model now goes over the song twice, overlapping, for slightly cleaner voices and music (+0.1 to +0.3 dB; a 3-minute song takes 21 s instead of 20).
