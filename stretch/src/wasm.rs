@@ -118,3 +118,51 @@ pub unsafe extern "C" fn resample(
     };
     crate::resample::Resampler::new(step).process(input, out, step);
 }
+
+/// # Safety
+/// Both are buffers of at least `len` samples.
+#[no_mangle]
+pub unsafe extern "C" fn add_scaled(mix: *mut f32, channel: *const f32, len: usize, gain: f32) {
+    let (mix, channel) = unsafe {
+        (
+            std::slice::from_raw_parts_mut(mix, len),
+            std::slice::from_raw_parts(channel, len),
+        )
+    };
+    crate::mixdown::add_scaled(mix, channel, gain);
+}
+
+/// The file (`format`: 0 WAV, 1 FLAC) of `left` and `right` (`len` samples each); its length is written to `out_len`.
+/// Null for an unknown format. Free it with [`release_bytes`].
+///
+/// # Safety
+/// `left` and `right` hold `len` samples; `out_len` is a [`plan_buffer`] of at least 1.
+#[no_mangle]
+pub unsafe extern "C" fn encode(
+    left: *const f32,
+    right: *const f32,
+    len: usize,
+    sample_rate: u32,
+    format: u32,
+    out_len: *mut u32,
+) -> *mut u8 {
+    let Some(format) = crate::export::Format::from_code(format) else {
+        return std::ptr::null_mut();
+    };
+    let channels = unsafe {
+        [
+            std::slice::from_raw_parts(left, len),
+            std::slice::from_raw_parts(right, len),
+        ]
+    };
+    let bytes = crate::export::encode(channels, sample_rate, format).into_boxed_slice();
+    unsafe { *out_len = bytes.len() as u32 };
+    Box::leak(bytes).as_mut_ptr()
+}
+
+/// # Safety
+/// `ptr` and `len` come from one [`encode`] call, not released before.
+#[no_mangle]
+pub unsafe extern "C" fn release_bytes(ptr: *mut u8, len: usize) {
+    drop(unsafe { take(ptr, len) });
+}

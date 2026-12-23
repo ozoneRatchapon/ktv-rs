@@ -45,7 +45,7 @@ reverb, in the cloud (10 free minutes, no full download on free), outputs MP3/OG
 full split; no mixer, key or speed on the site. Ours: on the user's computer, free and unlimited, 9 stems, mixer with
 mute / solo / volume, speed and key, A-B loop, duet turns.
 
-- [ ] M1 Export the mix as heard (mutes, volumes, speed, key, loop range) as WAV or FLAC, made in the wasm.
+- [x] M1 Export the mix as heard (mutes, volumes, speed, key, loop range) as WAV or FLAC, made in the wasm (v0.51.0).
 - [ ] M2 Keep split songs on this device (IndexedDB), so reopening a song needs no new split; a list of them.
 - [ ] M3 Record yourself over the mix (mic), play your take back against it, download it.
 - [ ] M4 De-echo / de-reverb of the voices (UVR MDX-Net reverb model, ONNX), as an option like guitar / piano.
