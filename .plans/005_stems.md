@@ -35,3 +35,20 @@ Owner ask (2026-12-22): split a song into vocals, backing harmonies and music fo
   1.7x the JS speed. Next if wanted: the rest of the page (`public/stems.js`) in Rust.
 - [x] S4b Key change ±6 semitones at any speed (WSOLA + windowed-sinc resampling in `stretch/`), 2026-12-23.
 - [ ] Owner listening test: is `backing.wav` clean enough to learn a harmony part from?
+
+## Next: mixer against other sites (looked at 2026-12-23, all in Rust)
+
+What they do (from their own pages): karadeo.com's lead/backing splitter takes an isolated vocal and gives lead and
+backing, with per-stem volume, in the cloud, 10 free credits a month (1 per minute). lalal.ai splits vocals,
+drums, bass, electric and acoustic guitar, piano, synth, strings, wind, voice/noise, lead/back vocals and echo /
+reverb, in the cloud (10 free minutes, no full download on free), outputs MP3/OGG/AAC/WAV/FLAC, previews before the
+full split; no mixer, key or speed on the site. Ours: on the user's computer, free and unlimited, 9 stems, mixer with
+mute / solo / volume, speed and key, A-B loop, duet turns.
+
+- [x] M1 Export the mix as heard (mutes, volumes, speed, key, loop range) as WAV or FLAC, made in the wasm (v0.51.0).
+- [ ] M2 Keep split songs on this device (IndexedDB), so reopening a song needs no new split; a list of them.
+- [ ] M3 Record yourself over the mix (mic), play your take back against it, download it.
+- [ ] M4 De-echo / de-reverb of the voices (UVR MDX-Net reverb model, ONNX), as an option like guitar / piano.
+- [ ] M5 Previews: the first 30 s split first, so the mixer opens sooner on long songs.
+- [ ] M6 The page itself in Rust (Dioxus), last: no change users can hear.
+

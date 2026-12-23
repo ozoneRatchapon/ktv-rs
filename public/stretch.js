@@ -1,8 +1,12 @@
 // Slow down without changing pitch, and change the key without changing speed (plan 005 S2b, S4b): the stem mixer's
 // Web Worker. The WSOLA time stretch and the resampling are Rust (`stretch/src/`), built to WebAssembly as
 // `/stretch.wasm`; this file only moves samples in and out of it. The splice points are found once on the mix of all
-// stems and applied to every stem, so the stems stay sample-locked.
+// stems and applied to every stem, so the stems stay sample-locked. It also makes the file of the mix as heard (plan
+// 005 M1): the stems added at their gains and coded as 16-bit WAV or FLAC, in Rust too (`stretch/src/export.rs`).
 'use strict';
+
+/** File formats, as `stretch/src/export.rs` numbers them. */
+const FORMATS = { wav: 0, flac: 1 };
 
 /** `stretch(stems, rate, semitones)` over an instantiated `stretch.wasm`. `stems`: [[left, right], ...] Float32Arrays.
  *  A key change stretches to `rate / factor`, then reads `factor` samples per sample (`stretch/src/wsola.rs` `shift`). */
@@ -40,10 +44,43 @@ function wasm_stretch(wasm) {
     };
 }
 
+/** `save(stems, gains, sample_rate, format)` over an instantiated `stretch.wasm`: the bytes of a file of the stems
+ *  (`[[left, right] or [mono], ...]`) added at `gains`, as `format` ('wav' or 'flac'). */
+function wasm_save(wasm) {
+    const f32 = (ptr, len) => new Float32Array(wasm.memory.buffer, ptr, len);
+    return function save(stems, gains, sample_rate, format) {
+        if (!(format in FORMATS)) throw new Error(`unknown format ${format}`);
+        const length = stems[0][0].length;
+        const [left, right, channel] = [0, 1, 2].map(() => wasm.buffer(length));
+        const size = wasm.plan_buffer(1);
+        let bytes = 0;
+        let count = 0;
+        try {
+            stems.forEach((channels, i) => {
+                if (!gains[i]) return;
+                // A mono stem is heard on both sides
+                [left, right].forEach((side, c) => {
+                    f32(channel, length).set(channels[Math.min(c, channels.length - 1)]);
+                    wasm.add_scaled(side, channel, length, gains[i]);
+                });
+            });
+            bytes = wasm.encode(left, right, length, sample_rate, FORMATS[format], size);
+            count = new Uint32Array(wasm.memory.buffer, size, 1)[0];
+            return new Uint8Array(wasm.memory.buffer, bytes, count).slice();
+        } finally {
+            [left, right, channel].forEach((ptr) => wasm.release(ptr, length));
+            wasm.release_plan(size, 1);
+            if (bytes) wasm.release_bytes(bytes, count);
+        }
+    };
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { wasm_stretch };
+    module.exports = { FORMATS, wasm_save, wasm_stretch };
 } else if (typeof WorkerGlobalScope !== 'undefined') {
-    const ready = WebAssembly.instantiateStreaming(fetch('/stretch.wasm')).then(({ instance }) => wasm_stretch(instance.exports));
+    const wasm = WebAssembly.instantiateStreaming(fetch('/stretch.wasm')).then(({ instance }) => instance.exports);
+    const ready = wasm.then(wasm_stretch);
+    const saver = wasm.then(wasm_save);
     // `load` keeps the stems here (one copy), `set` replaces one; `stretch` sends back the stems at a speed and key,
     // moved, not copied
     let stems = null;
@@ -62,6 +99,17 @@ if (typeof module !== 'undefined') {
                 // Always new arrays: transferring the kept stems would empty them
                 const out = stretch ? stretch(stems, rate, semitones) : stems.map((channels) => channels.map((ch) => ch.slice()));
                 self.postMessage({ type: 'stretched', rate, semitones, stems: out }, out.flat().map((ch) => ch.buffer));
+                break;
+            }
+            case 'save': {
+                // `stems` here are the ones playing (at the speed and key heard), cut to the part saved
+                const { id, gains, sample_rate, format } = e.data;
+                try {
+                    const bytes = (await saver)(e.data.stems, gains, sample_rate, format);
+                    self.postMessage({ type: 'saved', id, bytes }, [bytes.buffer]);
+                } catch (error) {
+                    self.postMessage({ type: 'saved', id, error: String(error.message ?? error) });
+                }
                 break;
             }
         }

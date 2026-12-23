@@ -1,6 +1,6 @@
 [package]
 name = "ktv_stretch"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 description = "WSOLA time stretch for the stem mixer page, built to WebAssembly (public/stretch.js loads it)"
@@ -16,3 +16,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+# Decodes the FLAC files in the tests (independent of the encoder here)
+claxon = "0.4"

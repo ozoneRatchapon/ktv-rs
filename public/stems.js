@@ -1,4 +1,4 @@
-// Stem mixer (plan 005 S2, S3a, S3b): sends a song file to the `stems serve` helper on this computer, then plays its
+// Stem mixer (plan 005 S2, S3a, S3b, S4b, M1): sends a song file to the `stems serve` helper on this computer, then plays its
 // lead, backing, drums, bass, (guitar, piano) and other stems together with mute / solo / volume per stem and an A-B loop. Plain script, like the phone
 // pages. The helper only answers this site's origin (stems/src/serve/http.rs).
 'use strict';
@@ -279,13 +279,40 @@ function step_key(semitones, by) {
     return Math.max(-KEYS, Math.min(KEYS, semitones + by));
 }
 
-/** Stretches and moves the key of the stems in a worker (public/stretch.js, Rust in WebAssembly). */
+/** The samples saved, `{ from, to }`: the A-B part while the loop is on, else all. `loop` is in song seconds, the
+ *  buffers `length` samples long at `rate` of the speed (so a buffer second is `rate` song seconds). */
+function save_range(loop, rate, sample_rate, length) {
+    if (!loop) return { from: 0, to: length };
+    const at = (secs) => Math.max(0, Math.min(length, Math.round((secs / rate) * sample_rate)));
+    const from = at(loop.start);
+    return { from, to: Math.max(from, at(loop.end)) };
+}
+
+/** File name of a saved mix: the song's, then what is not as in the song ("Song - mix (70%, key +2, 1.05-1.30).flac"). */
+function mix_name(base, sound, loop, format) {
+    const notes = [];
+    if (sound.rate !== 1) notes.push(`${Math.round(sound.rate * 100)}%`);
+    if (sound.semitones !== 0) notes.push(`key ${key_label(sound.semitones)}`);
+    // No colons: some systems do not allow them in file names
+    if (loop) notes.push([loop.start, loop.end].map((t) => format_time(t).replace(':', '.')).join('-'));
+    return `${base} - mix${notes.length ? ` (${notes.join(', ')})` : ''}.${format}`;
+}
+
+/** Stretches and moves the key of the stems in a worker (public/stretch.js, Rust in WebAssembly), and makes the file
+ *  of a mix. */
 class Stretcher {
     constructor(buffers) {
         this.worker = new Worker('/stretch.js');
         this.sample_rate = buffers[0].sampleRate;
         this.pending = new Map();
+        this.saves = new Map();
+        this.next_save = 0;
         this.worker.onmessage = (e) => {
+            if (e.data.type === 'saved') {
+                this.saves.get(e.data.id)?.(e.data);
+                this.saves.delete(e.data.id);
+                return;
+            }
             const key = `${e.data.rate}|${e.data.semitones}`;
             this.pending.get(key)?.(e.data.stems);
             this.pending.delete(key);
@@ -308,6 +335,15 @@ class Stretcher {
                 return buffer;
             })));
             this.worker.postMessage({ type: 'stretch', rate, semitones });
+        });
+    }
+
+    /** The bytes of a `format` ('wav' or 'flac') file of `stems` (`[[left, right], ...]`, given away) at `gains`. */
+    save(stems, gains, sample_rate, format) {
+        const id = ++this.next_save;
+        return new Promise((done, fail) => {
+            this.saves.set(id, (reply) => (reply.error ? fail(new Error(reply.error)) : done(reply.bytes)));
+            this.worker.postMessage({ type: 'save', id, stems, gains, sample_rate, format }, stems.flat().map((ch) => ch.buffer));
         });
     }
 
@@ -349,6 +385,8 @@ function main() {
     let sound = { rate: 1, semitones: 0 };
     let wanted = null;
     let source = null; // { ctx, originals() }
+    let heard = null; // { tracks, base } of the song in the mixer: what a saved mix is made of
+    let saving = false;
 
     const show_error = (text) => {
         error.textContent = text;
@@ -460,6 +498,8 @@ function main() {
             [...rows.children].forEach((row, i) => row.classList.toggle('silent', values[i] === 0));
         };
         const base = name.replace(/\.[^.]+$/, '');
+        heard = { tracks, base };
+        $('save_text').textContent = '';
         originals.forEach((buffer, i) => {
             const row = document.createElement('div');
             row.className = 'stem';
@@ -537,6 +577,37 @@ function main() {
         update_gains();
         set_loop_marks(null, null);
         requestAnimationFrame(draw);
+    }
+
+    /** Downloads the mix as heard (`format` 'flac' or 'wav'): the stems playing now, at their gains, the loop only
+     *  while it is on. */
+    async function save(format) {
+        if (!mixer || !stretcher || !heard || saving) return;
+        saving = true;
+        const buttons = [$('save_flac'), $('save_wav')];
+        buttons.forEach((b) => (b.disabled = true));
+        $('save_text').textContent = 'Making the file…';
+        try {
+            const [buffers, loop, playing] = [mixer.buffers, mixer.loop, sound];
+            const sample_rate = buffers[0].sampleRate;
+            const { from, to } = save_range(loop, mixer.rate, sample_rate, buffers[0].length);
+            const stems = buffers.map((b) => Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c).slice(from, to)));
+            const bytes = await stretcher.save(stems, gains(heard.tracks), sample_rate, format);
+            const name = mix_name(heard.base, playing, loop, format);
+            const url = URL.createObjectURL(new Blob([bytes], { type: format === 'flac' ? 'audio/flac' : 'audio/wav' }));
+            const link = Object.assign(document.createElement('a'), { href: url, download: name });
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            $('save_text').textContent = `Saved ${name} (${(bytes.length / 1e6).toFixed(1)} MB)`;
+            $('save_text').dataset.bytes = String(bytes.length);
+        } catch (e) {
+            $('save_text').textContent = `Could not save the mix: ${e.message}`;
+        } finally {
+            saving = false;
+            buttons.forEach((b) => (b.disabled = false));
+        }
     }
 
     /** `singer` starts here: where the song is now, less the reaction time while it plays. */
@@ -668,6 +739,8 @@ function main() {
     $('key_down').addEventListener('click', () => move_key(-1));
     $('key_up').addEventListener('click', () => move_key(1));
     $('key_reset').addEventListener('click', () => set_sound({ ...target(), semitones: 0 }));
+    $('save_flac').addEventListener('click', () => save('flac'));
+    $('save_wav').addEventListener('click', () => save('wav'));
     $('singer_1').addEventListener('click', () => mark_singer(1));
     $('singer_2').addEventListener('click', () => mark_singer(2));
     $('clear_turns').addEventListener('click', () => duet?.apply(tidy_turns([])));
@@ -700,7 +773,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { HELPER, KEYS, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, key_label, step_key, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
+    module.exports = { HELPER, KEYS, MIN_LOOP, Mixer, REACTION, SAME_TAP, SPEEDS, STEMS, STEPS, key_label, step_key, mix_name, save_range, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks };
 } else {
     main();
 }

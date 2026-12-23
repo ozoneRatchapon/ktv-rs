@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { HELPER, KEYS, key_label, step_key, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
+const { HELPER, KEYS, key_label, step_key, mix_name, save_range, MIN_LOOP, Mixer, SAME_TAP, STEMS, STEPS, add_turn, steps_for, stems_of, encode_wav, flip_turn, singer_two_gain, split_lead, tidy_turns, turn_at, format_time, gains, job_progress, loop_range, peaks } = require('../public/stems.js');
 
 test('the helper address and stem files match the Rust helper and the CSP', () => {
     const rust = fs.readFileSync(path.join(__dirname, '../stems/src/serve/http.rs'), 'utf8');
@@ -169,4 +169,17 @@ test('key: labelled from the original key, one half step at a time, at most KEYS
     assert.equal(step_key(-2, -1), -3);
     assert.equal(step_key(KEYS, 1), KEYS);
     assert.equal(step_key(-KEYS, -1), -KEYS);
+});
+
+test('a saved mix covers the loop only while it is on, in samples of the buffers playing', () => {
+    assert.deepEqual(save_range(null, 0.5, 44100, 1000), { from: 0, to: 1000 });
+    // At half speed a song second is two buffer seconds
+    assert.deepEqual(save_range({ start: 1, end: 2 }, 0.5, 100, 1000), { from: 200, to: 400 });
+    assert.deepEqual(save_range({ start: 1, end: 20 }, 1, 100, 1000), { from: 100, to: 1000 });
+});
+
+test('a saved mix is named after the song and what differs from it', () => {
+    assert.equal(mix_name('Song', { rate: 1, semitones: 0 }, null, 'flac'), 'Song - mix.flac');
+    assert.equal(mix_name('Song', { rate: 0.7, semitones: 2 }, null, 'wav'), 'Song - mix (70%, key +2).wav');
+    assert.equal(mix_name('Song', { rate: 1, semitones: -3 }, { start: 65, end: 90.5 }, 'flac'), 'Song - mix (key \u22123, 1.05-1.30).flac');
 });

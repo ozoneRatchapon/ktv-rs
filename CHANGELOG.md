@@ -3,7 +3,12 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.50.0] - 2026-12-23
+## [0.51.0] - 2026-12-23
+### Added
+- Stem mixer **Save what you hear**: **FLAC** or **WAV** downloads the mix exactly as it plays: your mutes, solos and volumes, the speed and key, the duet parts, and only the A-B part while the loop is on. Practise with it anywhere, without the helper. It is made in the browser by Rust (WebAssembly), with a FLAC encoder written for it: lossless, about three quarters of the WAV size, and a 3-minute mix takes under half a second. A mix louder than full scale is turned down as a whole rather than clipped.
+- The page now says, above the drop box, what the mixer can do once a song is split (the speed, key, loop and duet controls only appear then).
+
+## [0.50.0] - 2026-12-23 (`ffd0751c`)
 ### Added
 - Stem mixer key change: **♭ Lower** / **♯ Higher** (or the `[` and `]` keys) move the whole song half a step at a time, up to 6 each way, without changing its speed, so you can sing it in your own range or practise a part in another key. Works together with the slower speeds, and all parts stay in time with each other. Runs in Rust (WebAssembly) in the browser; a 3-minute song is ready in about a second.
 

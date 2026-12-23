@@ -53,7 +53,8 @@
 <main>
     <h1>Stem mixer</h1>
     <p class="muted">Split a song file into lead vocals, backing vocals, drums, bass and the rest, then practise with each
-        one: mute the lead to sing it yourself, solo the backing to learn a harmony, or mute the bass to play it. <a href="/">Back to KTV</a></p>
+        one: mute the lead to sing it yourself, solo the backing to learn a harmony, or mute the bass to play it. Once a song is split, the mixer below the drop box also slows it down, changes its key,
+        loops a part, splits a duet and saves the mix as you hear it. <a href="/">Back to KTV</a></p>
 
     <section class="panel" id="helper" data-state="missing" aria-live="polite">
         <h2><span class="dot"></span><span class="when-ready">Splitter running on this computer</span><span class="when-missing">Start the splitter on this computer</span></h2>
@@ -107,6 +108,12 @@
             <button id="key_up" type="button" title="Half a step higher (])">♯ Higher</button>
             <button id="key_reset" type="button" disabled>Original key</button>
         </div>
+        <div class="transport" role="group" aria-label="Save the mix">
+            <span class="muted">Save what you hear</span>
+            <button id="save_flac" type="button" title="Lossless, about three quarters of the WAV size">FLAC</button>
+            <button id="save_wav" type="button">WAV</button>
+            <span class="muted" id="save_text" aria-live="polite"></span>
+        </div>
         <div class="duet">
             <div class="transport">
                 <span class="muted">Duet</span>
@@ -118,7 +125,8 @@
             <p class="muted" id="duet_text"></p>
         </div>
         <div id="stems"></div>
-        <p class="muted">Space plays or pauses. Click a waveform to jump there. [ and ] move the key half a step. In a duet, press 1 or 2 as each singer
+        <p class="muted">Space plays or pauses. Click a waveform to jump there. [ and ] move the key half a step. The saved mix has the mutes, volumes,
+            speed and key, and only the A-B part while the loop is on. In a duet, press 1 or 2 as each singer
             starts, then mute your singer's row and sing that part.</p>
     </section>
 </main>

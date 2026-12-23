@@ -1103,6 +1103,16 @@ test('stem mixer: Settings links the page; it waits for the helper, sends a drop
     assert.equal(await page.eval(`document.getElementById('time').textContent`), '0:00 / 0:02', 'same song length');
     await page.eval(`document.getElementById('key_reset').click()`);
     await page.wait_for(`document.getElementById('key_text').dataset.semitones === '0'`);
+    // Save the mix as heard (Rust in the worker): the whole song at half speed, 16-bit stereo, so 4 s of samples
+    await page.eval(`document.getElementById('save_wav').click()`);
+    await page.wait_for(`document.getElementById('save_text').textContent.startsWith('Saved')`);
+    assert.match(await page.eval(`document.getElementById('save_text').textContent`), /^Saved My Song - mix \(50%\)\.wav \(0\.\d MB\)$/);
+    const wav_bytes = Number(await page.eval(`document.getElementById('save_text').dataset.bytes`));
+    assert.ok(wav_bytes > 44 + 4 * 4 * 44100 * 0.99 && wav_bytes < 44 + 4 * 4 * 48000 * 1.01, `wav ${wav_bytes}`);
+    await page.eval(`document.getElementById('save_flac').click()`);
+    await page.wait_for(`document.getElementById('save_text').textContent.includes('.flac')`);
+    const flac_bytes = Number(await page.eval(`document.getElementById('save_text').dataset.bytes`));
+    assert.ok(flac_bytes > 1000 && flac_bytes < wav_bytes, `flac ${flac_bytes}, wav ${wav_bytes}`);
     // Duet: singer 2 takes over from 1 s (key 2 while paused there), the lead row splits in two, and a click on the
     // lane gives the turn back; the turns are kept for this song on this device
     await page.eval(`document.getElementById('seek').value = '0.5'; document.getElementById('seek').dispatchEvent(new Event('input'))`);

@@ -60,7 +60,7 @@ cargo run --release -- serve --guitar-piano   # and offer guitar and piano on th
 - Five rows: lead vocal, backing vocals, drums, bass, other (seven with guitar and piano). Per stem: **Mute**, **Solo** (solo wins over mute), volume 0-150 %, a waveform (click to jump), **Download**.
 - **Play / Pause** (Space), a position slider, and **Set A / Set B / Loop A-B**: all stems loop sample-exactly together.
 - **Speed** 100 / 90 / 80 / 70 / 60 / 50 % at the same pitch: WSOLA in Rust (`stretch/src/wsola.rs`: 46 ms frames at
-  half overlap, each moved up to 5.8 ms to continue the one before), built to WebAssembly as `/stretch.wasm` (27 KB,
+  half overlap, each moved up to 5.8 ms to continue the one before), built to WebAssembly as `/stretch.wasm` (52 KB with the file encoders,
   plain C ABI, no bindings generator) and run in a Web Worker (`public/stretch.js` only copies samples in and out).
   The splice points are found once on the mix of all stems and used for every stem, so the stems stay locked
   together. A 3-minute song's three stereo stems take 0.46 s at 50 % (the earlier JavaScript took 0.77 s); a 20 s
@@ -77,6 +77,13 @@ cargo run --release -- serve --guitar-piano   # and offer guitar and piano on th
   lead), so muting one leaves the other's part to sing along to. Click a turn on the lane to give it to the other
   singer; *Clear* undoes it. Turns are saved per song on this device (`ktv.stems.duet.v1`); a singer's part downloads
   as a WAV made in the page. Lines sung by both at once stay with whoever has that turn.
+- **Save what you hear**: **FLAC** or **WAV** downloads the mix as it plays now: mutes, solo, volumes, speed, key and
+  duet parts, and only the A-B part while the loop is on. Made in the worker by Rust (`stretch/src/export.rs`): the
+  stems added at their gains, turned down as a whole if the sum would clip (never clipped), triangular dither to 16
+  bits, then a 16-bit WAV or a FLAC file from a small encoder written here (`stretch/src/flac.rs`: fixed predictors,
+  partitioned Rice coding, the best stereo mode per 4096-sample block; about 77 % of the WAV size on a MUSDB18 clip,
+  where ffmpeg gets 73 %). A 3-minute mix of six stems to FLAC takes 0.4 s (wasm in node). The name says what is not
+  as in the song: `Song - mix (70%, key +2, 1.05-1.30).flac`.
 - Chrome asks once whether the site may reach apps on this device (Local Network Access): allow it. If it was
   refused, the page says where to allow it. Tested in Chrome; Safari and Firefox may block a secure page from calling
   `http://127.0.0.1`.
@@ -149,9 +156,13 @@ and gains come from UVR's model data (`src/models.rs`).
 - `tests/stems_page.test.cjs`: mute / solo / volume, progress, peaks, loop marks, and the mixer's lockstep playback
   with a fake AudioContext; the port, stem names and CSP entry match the helper.
 - `cargo test --release` in `stretch/` (CI job "Stem mixer stretch"): a stretched tone keeps its pitch and level at
-  90 / 75 / 50 %, stretched stems add up to the stretched song, the splice plan stays within reach, timing.
+  90 / 75 / 50 %, stretched stems add up to the stretched song, the splice plan stays within reach, timing; FLAC files
+  decode (with `claxon`, an independent decoder) to exactly the 16-bit samples at any length and for silence, a
+  constant, loud noise and one-sided sound, mid/side for mono, WAV header and samples, the mix at its gains and turned
+  down rather than clipped.
 - `tests/stretch.test.cjs` (same CI job, after the wasm build): the same through the worker glue and the real
-  `stretch.wasm`, and that the wasm memory is given back after each stretch.
+  `stretch.wasm`, and that the wasm memory is given back after each stretch; a saved WAV is the stems at their gains
+  (mono on both sides, muted left out), a saved FLAC is FLAC and smaller, and a 3-minute six-stem mix saves in time.
 - e2e "stem mixer": the Settings link, a refused then granted Local Network Access, a stand-in helper on port 7878, a
-  dropped file, solo, play, A-B loop, half speed (song time runs at half the listening time), downloads, duet turns,
+  dropped file, solo, play, A-B loop, half speed (song time runs at half the listening time), downloads, the key, saving the mix as WAV and FLAC, duet turns,
   and a second song with guitar and piano (seven rows) in headless Chrome.
