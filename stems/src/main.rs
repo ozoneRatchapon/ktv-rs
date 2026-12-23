@@ -16,9 +16,11 @@ use std::time::Instant;
 use ort::environment::Environment;
 use stems::audio::{decode, write_wav};
 use stems::eval;
+use stems::mask::Masked;
+use stems::mdx::SpecModel;
 use stems::models::{
     cache_dir, environment, fetch, fetch_demucs, Device, OnnxModel, BASS, DEMUCS, DRUMS, KARAOKE,
-    ROFORMER, VOCALS,
+    KARAOKE_ROFORMER, ROFORMER, VOCALS,
 };
 use stems::serve::{serve, work, Jobs, ORIGINS, PORT};
 use stems::split::{Pipeline, Stage, WaveStage};
@@ -199,45 +201,62 @@ struct EvalArgs {
 fn evaluate(args: EvalArgs) -> Result<(), Error> {
     let env = environment()?;
     let cache = cache_dir();
-    let model = |spec: MdxSpec, device: Device| -> Result<OnnxModel, Error> {
-        OnnxModel::load(&env, &fetch(&spec, &cache)?, device)
+    // MDX-Net and mask models side by side
+    let model = |spec: MdxSpec, device: Device| -> Result<Box<dyn SpecModel>, Error> {
+        Ok(Box::new(OnnxModel::load(
+            &env,
+            &fetch(&spec, &cache)?,
+            device,
+        )?))
+    };
+    let masked = |spec: MdxSpec| -> Result<Box<dyn SpecModel>, Error> {
+        Ok(Box::new(Masked(OnnxModel::load(
+            &env,
+            &fetch(&spec, &cache)?,
+            Device::Cpu,
+        )?)))
     };
     let way =
-        |name: &str, spec: MdxSpec, device: Device, qualities: Vec<(&'static str, Quality)>| {
-            Ok::<_, Error>(eval::Way {
-                name: name.to_string(),
-                model: model(spec, device)?,
-                spec,
-                qualities,
-            })
+        |name: &str, model: Box<dyn SpecModel>, spec: MdxSpec, feeds: Vec<eval::Feed>| eval::Way {
+            name: name.to_string(),
+            model,
+            spec,
+            qualities: vec![("", Quality::FAST)],
+            feeds,
         };
     let overlap = Quality {
         overlap: 2,
         denoise: false,
     };
-    // The split's own voices first (Voc FT at overlap 2, its default), then RoFormer if asked for
-    let mut vocals = vec![way(
-        "Voc FT",
-        VOCALS,
-        args.device,
-        vec![("fast", Quality::FAST), ("overlap 2", overlap)],
-    )?];
+    // The split's own voices first (Voc FT at overlap 2, its default), then the RoFormers if asked for
+    let mut vocals = vec![eval::Way {
+        qualities: vec![("fast", Quality::FAST), ("overlap 2", overlap)],
+        ..way("Voc FT", model(VOCALS, args.device)?, VOCALS, vec![])
+    }];
+    let mut karaoke = vec![way(
+        "KARA 2",
+        model(KARAOKE, args.device)?,
+        KARAOKE,
+        vec![eval::Feed::Voices],
+    )];
     if args.voices == Voices::RoFormer {
+        // On the CPU, as in the split
         vocals.push(way(
             "RoFormer",
+            model(ROFORMER, Device::Cpu)?,
             ROFORMER,
-            Device::Cpu,
-            vec![("", Quality::FAST)],
-        )?);
+            vec![],
+        ));
+        karaoke.push(way(
+            "RoFormer karaoke",
+            masked(KARAOKE_ROFORMER)?,
+            KARAOKE_ROFORMER,
+            vec![eval::Feed::Voices, eval::Feed::Song],
+        ));
     }
     let mut models = eval::Models {
         vocals,
-        karaoke: vec![way(
-            "KARA 2",
-            KARAOKE,
-            args.device,
-            vec![("", Quality::FAST)],
-        )?],
+        karaoke,
         drums: (model(DRUMS, args.device)?, DRUMS),
         bass: (model(BASS, args.device)?, BASS),
         demucs: match args.instruments {

@@ -12,6 +12,13 @@ pub trait SpecModel {
     fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error>;
 }
 
+/// Models of different kinds side by side (the scoring tool runs MDX-Net and mask models in one list).
+impl<S: SpecModel + ?Sized> SpecModel for Box<S> {
+    fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error> {
+        (**self).infer(spec)
+    }
+}
+
 /// The model's primary stem of `mix`, scaled by its `compensate`. `progress` is told each model run done, and how many.
 ///
 /// The song goes through in chunks; each keeps its middle (the ends see padding). With `quality.overlap` above 1 the

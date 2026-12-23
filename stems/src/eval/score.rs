@@ -9,12 +9,22 @@ use crate::demucs::{separate_wave, DemucsSpec, WaveModel};
 use crate::mdx::{minus, separate, SpecModel};
 use crate::types::{Error, MdxSpec, Primary, Quality, Stem, Stereo};
 
-/// A model scored, and the qualities it is run at (a label for each).
+/// A model scored, the qualities it is run at (a label for each), and for a lead / backing model what it is fed.
 pub struct Way<M: SpecModel> {
     pub name: String,
     pub model: M,
     pub spec: MdxSpec,
     pub qualities: Vec<(&'static str, Quality)>,
+    pub feeds: Vec<Feed>,
+}
+
+/// What a lead / backing model is fed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feed {
+    /// The voices (as the split does with KARA 2): lead out, backing the rest.
+    Voices,
+    /// The whole song (as the RoFormer karaoke model was trained): lead out; the backing is the voices without it.
+    Song,
 }
 
 /// The models scored.
@@ -134,13 +144,37 @@ pub fn score<M: SpecModel, W: WaveModel>(
         .any(|s| track.get(*s).is_some());
     for way in models.karaoke.iter_mut().filter(|_| scored) {
         let quality = way.qualities.last().map_or(Quality::FAST, |q| q.1);
-        for (from, sound) in voices.iter().chain(real.iter()) {
-            let label = format!("{} on {from}", way.name);
-            let (lead, backing) = scores.time(&format!("lead / backing: {}", way.name), || {
-                lead_backing(way, quality, sound)
-            })?;
-            scores.add(&format!("lead: {label}"), track, Stem::Lead, &lead);
-            scores.add(&format!("backing: {label}"), track, Stem::Backing, &backing);
+        for feed in way.feeds.clone() {
+            match feed {
+                Feed::Voices => {
+                    for (from, sound) in voices.iter().chain(real.iter()) {
+                        let label = format!("{} on {from}", way.name);
+                        let (lead, backing) = scores
+                            .time(&format!("lead / backing: {}", way.name), || {
+                                lead_backing(way, quality, sound)
+                            })?;
+                        scores.add(&format!("lead: {label}"), track, Stem::Lead, &lead);
+                        scores.add(&format!("backing: {label}"), track, Stem::Backing, &backing);
+                    }
+                }
+                // The lead straight from the song; the backing is then the voices without it
+                Feed::Song => {
+                    let (lead, _) = scores
+                        .time(&format!("lead / backing: {} on the song", way.name), || {
+                            lead_backing(way, quality, &track.mix)
+                        })?;
+                    scores.add(
+                        &format!("lead: {} on the song", way.name),
+                        track,
+                        Stem::Lead,
+                        &lead,
+                    );
+                    for (from, sound) in voices.iter().chain(real.iter()) {
+                        let label = format!("backing: {from} minus {} on the song", way.name);
+                        scores.add(&label, track, Stem::Backing, &minus(sound, &lead));
+                    }
+                }
+            }
         }
     }
     let Some((_, split_voices)) = voices.first() else {

@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use common::{Gain, SMALL};
-use stems::eval::{score, sdr, silent, songs, Models, Scores, Track, Way};
+use stems::eval::{score, sdr, silent, songs, Feed, Models, Scores, Track, Way};
 use stems::types::{MdxSpec, Primary, Quality, Stem, Stereo};
 
 const RATE: u32 = 44_100;
@@ -222,6 +222,7 @@ fn test_scoring_covers_lead_and_backing_when_the_song_has_them() {
         model: Gain(gain),
         spec: MdxSpec { primary, ..SMALL },
         qualities: vec![("", Quality::FAST)],
+        feeds: vec![Feed::Voices, Feed::Song],
     };
     let mut models: Models<Gain, common::Shares> = Models {
         vocals: vec![way("keep", Primary::Vocals, 1.0)],
@@ -237,6 +238,9 @@ fn test_scoring_covers_lead_and_backing_when_the_song_has_them() {
         "lead: half on keep",
         "lead: half on the real voices",
         "backing: half on the real voices",
+        "lead: half on the song",
+        "backing: keep minus half on the song",
+        "backing: the real voices minus half on the song",
         "vocals: keep",
         "drums: MDX-Net",
     ] {

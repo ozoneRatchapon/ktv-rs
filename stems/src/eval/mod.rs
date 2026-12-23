@@ -13,5 +13,5 @@ mod track;
 
 pub use metrics::{add, mean, median, sdr, silent};
 pub use moisesdb::{Moises, MoisesSong};
-pub use score::{score, Models, Scores, Way};
+pub use score::{score, Feed, Models, Scores, Way};
 pub use track::{songs, Song, Track};
