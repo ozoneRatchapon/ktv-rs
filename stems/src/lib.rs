@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod demucs;
+pub mod eval;
 pub mod mdx;
 pub mod models;
 pub mod serve;

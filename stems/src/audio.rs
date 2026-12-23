@@ -7,9 +7,17 @@ use crate::types::{Error, Stereo, SAMPLE_RATE};
 
 /// The file's audio as 44.1 kHz stereo (mono is doubled).
 pub fn decode(path: &Path) -> Result<Stereo, Error> {
+    decode_stream(path, None)
+}
+
+/// The file's audio stream `stream` (by its index in the file; `None`: the one ffmpeg picks) as 44.1 kHz stereo. A
+/// MUSDB18 `.stem.mp4` holds the mix in stream 0, then drums, bass, other and vocals.
+pub fn decode_stream(path: &Path, stream: Option<usize>) -> Result<Stereo, Error> {
+    let map = stream.map(|n| format!("0:{n}"));
     let output = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(path)
+        .args(map.iter().flat_map(|m| ["-map", m.as_str()]))
         .args([
             "-vn",
             "-f",

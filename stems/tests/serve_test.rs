@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use stems::audio::write_wav;
 use stems::serve::{admit, route, serve, work, Jobs, Route, KEEP, ORIGINS};
-use stems::types::{Instruments, Stem, SAMPLE_RATE};
+use stems::types::{Instruments, Stem, Voices, SAMPLE_RATE};
 use tiny_http::Method;
 
 const SITE: &str = ORIGINS[0];
@@ -140,7 +140,15 @@ fn test_upload_split_and_fetch_stems_over_http() {
     let root: PathBuf =
         std::env::temp_dir().join(format!("stems-serve-jobs-{}", std::process::id()));
     let (queue, jobs_in) = std::sync::mpsc::channel();
-    let jobs = Arc::new(Jobs::new(root.clone(), queue, Instruments::GuitarPiano).unwrap());
+    let jobs = Arc::new(
+        Jobs::new(
+            root.clone(),
+            queue,
+            Instruments::GuitarPiano,
+            Voices::MdxNet,
+        )
+        .unwrap(),
+    );
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let splitter = pipeline();
@@ -155,6 +163,8 @@ fn test_upload_split_and_fetch_stems_over_http() {
         (200, Some(env!("CARGO_PKG_VERSION")))
     );
     assert_eq!(json(&body)["guitar_piano"], true);
+    assert_eq!(json(&body)["demucs"], true);
+    assert_eq!(json(&body)["best_vocals"], false);
     assert!(
         headers.contains(&format!("Access-Control-Allow-Origin: {SITE}")),
         "{headers}"
@@ -284,7 +294,8 @@ fn test_a_helper_without_demucs_turns_guitar_and_piano_away_at_upload() {
     let root: PathBuf =
         std::env::temp_dir().join(format!("stems-serve-small-{}", std::process::id()));
     let (queue, _jobs_in) = std::sync::mpsc::channel();
-    let jobs = Arc::new(Jobs::new(root.clone(), queue, Instruments::DrumsBass).unwrap());
+    let jobs =
+        Arc::new(Jobs::new(root.clone(), queue, Instruments::DrumsBass, Voices::MdxNet).unwrap());
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     std::thread::spawn(move || serve(server, jobs, ORIGINS.map(String::from).to_vec()));
