@@ -6,7 +6,7 @@ over each whole clip (the Music Demixing challenge measure, `stems/src/eval.rs`)
 higher is better. Apple M5 Pro.
 
 ```sh
-cd stems && cargo run --release -- eval ~/.cache/ktv-eval/data/test --guitar-piano   # STEMS_EVAL_ROFORMER=1 for RoFormer
+cd stems && cargo run --release -- eval ~/.cache/ktv-eval/data/test --guitar-piano --best-vocals   # (v0.52: STEMS_EVAL_ROFORMER=1 for RoFormer)
 ```
 
 Caveats: the clips are AAC, the training data of the UVR MDX-Net models and of the RoFormer is not published (they may

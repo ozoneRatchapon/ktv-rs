@@ -43,10 +43,15 @@ either flag downloads its model (Demucs 258 MB, RoFormer 464 MB).
 
 ## Separation quality
 
-`stems eval <folder>` splits every MUSDB18 `.stem.mp4` in the folder and compares the vocals, music, drums, bass and
-other with the songs' real stems (SDR in dB, the Music Demixing challenge measure; `--tracks <n>` for fewer,
-`--guitar-piano` to score Demucs, `STEMS_EVAL_ROFORMER=1` for RoFormer). On the 50 test songs (7 s clips, Zenodo
-record 3270814, research use only, not in the repo):
+`stems eval <path>` splits every song at `path` and compares each stem with the song's real one (SDR in dB, the Music
+Demixing challenge measure; `src/eval/`). `path` is a folder of MUSDB18 `.stem.mp4` files (vocals, music, drums, bass,
+other), or MoisesDB: its zip, read in place (83 GB, no need to unpack), or the folder it unpacks to. MoisesDB songs
+also score the lead and backing vocals (lead male / female singer tracks against the background vocals and choir),
+guitar and piano; stems a song does not have (or has below -50 dB) are not scored. `--tracks <n>` for fewer songs,
+`--seconds <n>` for that long a part of each (where its backing vocals are loudest), `--guitar-piano` to score
+Demucs, `--best-vocals` for RoFormer. The lead / backing model is scored on each vocal model's voices and on the real
+voices (how good it is alone). On the 50 MUSDB18 test songs (7 s clips, Zenodo record 3270814, research use only, not
+in the repo):
 
 | stem | v0.51 | now | with `--best-vocals` / `--guitar-piano` |
 |---|---:|---:|---:|

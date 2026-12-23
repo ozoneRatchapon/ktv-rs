@@ -3,8 +3,10 @@
 //! `--best-vocals` takes the voices out with the RoFormer model: cleaner, slower.
 //! `stems serve [--port <n>] [--cpu] [--guitar-piano] [--best-vocals] [--allow-origin <url>]`: the helper for the web
 //! app's stem mixer, with the same models.
-//! `stems eval <MUSDB18 folder> [--tracks <n>] [--cpu] [--guitar-piano]`: scores the ways of splitting against songs
-//! whose real stems are known (a Markdown table); with `--guitar-piano` Demucs too.
+//! `stems eval <MUSDB18 folder | MoisesDB zip or folder> [--tracks <n>] [--seconds <n>] [--cpu] [--guitar-piano]
+//! [--best-vocals]`: scores the ways of splitting against songs whose real stems are known (a Markdown table); with
+//! `--guitar-piano` Demucs too, with `--best-vocals` RoFormer too. `--seconds` scores only that long a part of each
+//! song (where its backing vocals are loudest).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -22,7 +24,7 @@ use stems::serve::{serve, work, Jobs, ORIGINS, PORT};
 use stems::split::{Pipeline, Stage, WaveStage};
 use stems::types::{Error, Instruments, MdxSpec, Quality, Stem, Voices, SAMPLE_RATE};
 
-const USAGE: &str = "usage: stems <song file> [--out <dir>] [--cpu] [--guitar-piano] [--best-vocals]\n       stems serve [--port <n>] [--cpu] [--guitar-piano] [--best-vocals] [--allow-origin <url>]\n       stems eval <MUSDB18 folder> [--tracks <n>] [--cpu] [--guitar-piano]";
+const USAGE: &str = "usage: stems <song file> [--out <dir>] [--cpu] [--guitar-piano] [--best-vocals]\n       stems serve [--port <n>] [--cpu] [--guitar-piano] [--best-vocals] [--allow-origin <url>]\n       stems eval <MUSDB18 folder | MoisesDB zip or folder> [--tracks <n>] [--seconds <n>] [--cpu] [--guitar-piano] [--best-vocals]";
 
 enum Command {
     Split {
@@ -39,12 +41,7 @@ enum Command {
         voices: Voices,
         origins: Vec<String>,
     },
-    Eval {
-        dir: PathBuf,
-        tracks: usize,
-        device: Device,
-        instruments: Instruments,
-    },
+    Eval(EvalArgs),
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
@@ -52,7 +49,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
     let (mut port, mut origins) = (PORT, ORIGINS.map(String::from).to_vec());
     let mut instruments = Instruments::DrumsBass;
     let mut voices = Voices::MdxNet;
-    let (mut evaluating, mut tracks) = (false, usize::MAX);
+    let (mut evaluating, mut tracks, mut seconds) = (false, usize::MAX, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--out" => out = Some(PathBuf::from(args.next()?)),
@@ -62,6 +59,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
             "--port" => port = args.next()?.parse().ok()?,
             "--allow-origin" => origins.push(args.next()?.trim_end_matches('/').to_string()),
             "--tracks" => tracks = args.next()?.parse().ok()?,
+            "--seconds" => seconds = Some(args.next()?.parse().ok()?),
             "serve" if song.is_none() => serving = true,
             "eval" if song.is_none() => evaluating = true,
             flag if flag.starts_with('-') => return None,
@@ -78,12 +76,14 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Command> {
         });
     }
     if evaluating {
-        return Some(Command::Eval {
-            dir: song?,
+        return Some(Command::Eval(EvalArgs {
+            path: song?,
             tracks,
+            seconds,
             device,
             instruments,
-        });
+            voices,
+        }));
     }
     let song = song?;
     let out = out.unwrap_or_else(|| {
@@ -186,29 +186,61 @@ fn split(
     Ok(())
 }
 
-fn evaluate(
-    dir: PathBuf,
-    limit: usize,
+/// What `stems eval` scores.
+struct EvalArgs {
+    path: PathBuf,
+    tracks: usize,
+    seconds: Option<f32>,
     device: Device,
     instruments: Instruments,
-) -> Result<(), Error> {
+    voices: Voices,
+}
+
+fn evaluate(args: EvalArgs) -> Result<(), Error> {
     let env = environment()?;
     let cache = cache_dir();
-    let model = |spec: MdxSpec| -> Result<(OnnxModel, MdxSpec), Error> {
-        Ok((OnnxModel::load(&env, &fetch(&spec, &cache)?, device)?, spec))
+    let model = |spec: MdxSpec, device: Device| -> Result<OnnxModel, Error> {
+        OnnxModel::load(&env, &fetch(&spec, &cache)?, device)
     };
+    let way =
+        |name: &str, spec: MdxSpec, device: Device, qualities: Vec<(&'static str, Quality)>| {
+            Ok::<_, Error>(eval::Way {
+                name: name.to_string(),
+                model: model(spec, device)?,
+                spec,
+                qualities,
+            })
+        };
+    let overlap = Quality {
+        overlap: 2,
+        denoise: false,
+    };
+    // The split's own voices first (Voc FT at overlap 2, its default), then RoFormer if asked for
+    let mut vocals = vec![way(
+        "Voc FT",
+        VOCALS,
+        args.device,
+        vec![("fast", Quality::FAST), ("overlap 2", overlap)],
+    )?];
+    if args.voices == Voices::RoFormer {
+        vocals.push(way(
+            "RoFormer",
+            ROFORMER,
+            Device::Cpu,
+            vec![("", Quality::FAST)],
+        )?);
+    }
     let mut models = eval::Models {
-        vocals: model(VOCALS)?,
-        roformer: match std::env::var_os("STEMS_EVAL_ROFORMER") {
-            Some(_) => Some((
-                OnnxModel::load(&env, &fetch(&ROFORMER, &cache)?, Device::Cpu)?,
-                ROFORMER,
-            )),
-            None => None,
-        },
-        drums: model(DRUMS)?,
-        bass: model(BASS)?,
-        demucs: match instruments {
+        vocals,
+        karaoke: vec![way(
+            "KARA 2",
+            KARAOKE,
+            args.device,
+            vec![("", Quality::FAST)],
+        )?],
+        drums: (model(DRUMS, args.device)?, DRUMS),
+        bass: (model(BASS, args.device)?, BASS),
+        demucs: match args.instruments {
             Instruments::GuitarPiano => Some((
                 OnnxModel::load(&env, &fetch_demucs(&DEMUCS, &cache)?, Device::Cpu)?,
                 DEMUCS,
@@ -216,11 +248,14 @@ fn evaluate(
             Instruments::DrumsBass => None,
         },
     };
-    let paths = eval::tracks(&dir, limit)?;
+    let (songs, db) = eval::songs(&args.path, args.tracks)?;
     let mut scores = eval::Scores::default();
-    for (n, path) in paths.iter().enumerate() {
-        let track = eval::Track::load(path)?;
-        eprintln!("{}/{} {}", n + 1, paths.len(), track.name);
+    for (n, song) in songs.iter().enumerate() {
+        let mut track = song.load(db.as_ref())?;
+        if let Some(seconds) = args.seconds {
+            track.crop(seconds);
+        }
+        eprintln!("{}/{} {}", n + 1, songs.len(), track.name);
         eval::score(&mut models, &track, &mut scores)?;
     }
     println!("{}", scores.table());
@@ -272,12 +307,7 @@ fn main() -> ExitCode {
             voices,
             origins,
         }) => serve_forever(port, device, instruments, voices, origins),
-        Some(Command::Eval {
-            dir,
-            tracks,
-            device,
-            instruments,
-        }) => evaluate(dir, tracks, device, instruments),
+        Some(Command::Eval(args)) => evaluate(args),
         None => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
