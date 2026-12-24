@@ -22,12 +22,14 @@ use app::types;
 
 use catalog::builtin_catalog;
 use components::{
+    booth_toast::BoothToast,
     catalog_view::CatalogView,
     custom_add::CustomAdd,
     header::Header,
     medley::MedleyPanel,
     phone_remote::{use_room_link, PhoneRemotePanel},
     player::Player,
+    promptpay_qr::PromptPayQr,
     queue_view::QueueView,
     quick_search::QuickSearch,
     remote::Remote,
@@ -531,17 +533,9 @@ fn App() -> Element {
                 },
             }
 
-            // Auto-DJ Toast Notification
+            // Booth notice (Auto-DJ pick, phone request, queued code): closes itself
             if let Some(notice) = booth_notice() {
-                div { class: "auto-dj-toast",
-                    span { class: "toast-icon", "✨" }
-                    span { "{notice}" }
-                    button {
-                        class: "toast-close-btn",
-                        onclick: move |_| booth_notice.set(None),
-                        "✕"
-                    }
-                }
+                BoothToast { key: "{notice}", text: notice, on_close: move |_| booth_notice.set(None) }
             }
 
             if let Some((signature, text)) = tip_notice() {
@@ -559,6 +553,7 @@ fn App() -> Element {
                         current_item: current_song(),
                         take_started_at: song_started_at(),
                         auto_skip_intro: settings().auto_skip_intro,
+                        is_fullscreen: is_fullscreen(),
                         is_skipped: intro_skipped,
                         playback_speed: playback_speed(),
                         on_next_song: handle_next_song,
@@ -602,6 +597,7 @@ fn App() -> Element {
                             on_tip: handle_tip,
                         }
                     }
+                    PromptPayQr { number: settings().tip.promptpay }
                     if settings().tv_mode {
                         UpNext { queue: queue() }
                     }

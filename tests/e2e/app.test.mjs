@@ -540,6 +540,11 @@ test('fullscreen: typing lists songs beside the video, and one plays from there'
   await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
   await page.tap('.player-main-controls-row button[title="Toggle Fullscreen Cinema Mode"]');
   await page.wait_for(`document.fullscreenElement?.classList.contains('stage-player-side')`);
+  // One fullscreen: YouTube's own button is off (a nested one looked like it could not be left)
+  const frame = `document.getElementById('ktv-youtube-player')`;
+  assert.equal(await page.eval(`${frame}.allowFullscreen`), false);
+  assert.match(await page.eval(`${frame}.src`), /[?&]fs=0(&|$)/);
+  await page.wait_for(`document.querySelector('.player-main-controls-row button[title="Leave fullscreen (Esc)"]')?.textContent === 'Exit Fullscreen'`);
   assert.equal(await page.eval(`!!document.querySelector('.quick-search')`), false, 'no panel before typing');
   for (const key of 'kamkasakalasin') await page.key(key);
   const panel = `document.querySelector('.stage-player-side:fullscreen > .quick-search')`;
@@ -555,6 +560,8 @@ test('fullscreen: typing lists songs beside the video, and one plays from there'
   await page.eval(`document.querySelector('.quick-search .clear-search-btn').click()`);
   await page.wait_for(`!document.querySelector('.quick-search')`);
   assert.ok(await page.eval(`!!document.fullscreenElement`), 'still fullscreen');
+  await page.tap('.player-main-controls-row button[title="Leave fullscreen (Esc)"]');
+  await page.wait_for(`!document.fullscreenElement && document.querySelector('.player-main-controls-row button[title="Toggle Fullscreen Cinema Mode"]')?.textContent === 'Fullscreen'`);
 }));
 
 test('library MV: timing tools offer the found official video; the timed guide sticks to the song', () => with_page({}, async (page) => {
@@ -998,6 +1005,8 @@ test('booth input: a typed code + Enter queues it, an unknown code says so; a ga
   await page.key('Enter');
   await page.wait_for(`document.querySelector('.auto-dj-toast')?.textContent.includes('No song with code 89999')`);
   assert.equal(await page.eval(search_value), '89999', 'kept so it can be corrected');
+  // Notices close themselves (6 s) instead of sitting over the search box until someone clicks ✕
+  await page.wait_for(`!document.querySelector('.auto-dj-toast')`, 9000);
   await page.key('Escape');
 
   // A standard-mapping controller (the Gamepad API cannot be driven from CDP, so the page's pad list is stubbed)
@@ -1539,4 +1548,32 @@ test('band tip thank-you: an SCB money-received email posted with the screen key
   await page.wait_for(`document.getElementById('thanks').hidden`, 15000);
   await sleep(1500);
   assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true);
+}));
+
+test('booth PromptPay tip: a number in Settings shows a Thai QR under the player that scans to the PromptPay payload; a bad number shows none', () => with_page({ width: 1566, height: 900 }, async (page) => {
+  await page.eval(`[...document.querySelectorAll('.shortcut-help button')].find((b) => b.textContent === 'Close')?.click()`);
+  assert.equal(await page.eval(`document.querySelectorAll('.promptpay-strip').length`), 0, 'off until a number is set');
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
+  await page.wait_for(`!!document.getElementById('tip_promptpay')`);
+  const type = (value) => page.eval(`(() => { const i = document.getElementById('tip_promptpay'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await type('12345');
+  await sleep(200);
+  assert.equal(await page.eval(`document.querySelectorAll('.promptpay-strip').length`), 0, 'a short number shows no QR');
+  await type('080-123-4567');
+  await page.wait_for(`!!document.querySelector('.promptpay-strip .promptpay-qr')`);
+  // Under the video, never over it (YouTube embed policy)
+  const layout = JSON.parse(await page.eval(`JSON.stringify({ video: document.querySelector('.video-stage').getBoundingClientRect(), strip: document.querySelector('.promptpay-strip').getBoundingClientRect() })`));
+  assert.ok(layout.strip.top >= layout.video.bottom - 1, `strip ${layout.strip.top} over video ${layout.video.bottom}`);
+  const decoded = await page.eval(`(async () => {
+    if (!('BarcodeDetector' in window)) return null;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(document.querySelector('.promptpay-qr')));
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 600;
+    canvas.getContext('2d').drawImage(img, 0, 0, 600, 600);
+    const [code] = await new BarcodeDetector({ formats: ['qr_code'] }).detect(canvas);
+    return code?.rawValue ?? 'not found';
+  })()`);
+  if (decoded !== null) assert.equal(decoded, '00020101021129370016A000000677010111011300668012345675802TH530376463046197');
 }));

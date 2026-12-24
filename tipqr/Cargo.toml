@@ -8,6 +8,11 @@ description = "PromptPay tip QR for the band backdrop page, built to WebAssembly
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The C ABI for public/tip.js (/tipqr.wasm); the app uses the crate as a library without it
+default = ["ffi"]
+ffi = []
+
 [dependencies]
 qrcode = { version = "0.14.1", default-features = false }
 

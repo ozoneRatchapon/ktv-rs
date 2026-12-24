@@ -61,6 +61,9 @@ pub struct TipConfig {
     /// Optional RPC for tip checks (a keyed Helius URL); empty uses the cluster's public RPC.
     #[serde(default)]
     pub rpc_url: String,
+    /// Thai PromptPay number (mobile, national ID or e-wallet) for a baht tip QR under the player; empty: off.
+    #[serde(default)]
+    pub promptpay: String,
 }
 
 impl TipConfig {

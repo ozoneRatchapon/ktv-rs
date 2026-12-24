@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.55.0"
+version = "0.56.0"
 authors = ["ozoneRatchapon <ratchapon.poc@gmail.com>"]
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -15,6 +15,8 @@ js-sys = "0.3"
 futures-channel = "0.3"
 futures-util = { version = "0.3", default-features = false }
 qrcode = { version = "0.14.1", default-features = false }
+# PromptPay payload for the booth's Thai QR tip (the same code as the /tip backdrop)
+ktv_tipqr = { path = "tipqr", default-features = false }
 bs58 = { version = "0.5.1", default-features = false, features = ["alloc"] }
 sha2 = { version = "0.11.0", default-features = false }
 

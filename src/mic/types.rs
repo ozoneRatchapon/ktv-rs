@@ -64,3 +64,17 @@ impl std::fmt::Display for MicError {
 }
 
 impl std::error::Error for MicError {}
+
+impl MicError {
+    /// The mic button's text: what went wrong in a word, and ↻ because a click tries again (the full reason is
+    /// its tooltip). "Mic: Error" alone left guests guessing.
+    pub fn button_label(&self) -> &'static str {
+        match self {
+            Self::Unsupported => "Mic: n/a",
+            Self::PermissionDenied => "Mic: Blocked ↻",
+            Self::NoDevice => "Mic: None ↻",
+            Self::DeviceBusy => "Mic: Busy ↻",
+            Self::Failed(_) => "Mic: Error ↻",
+        }
+    }
+}
