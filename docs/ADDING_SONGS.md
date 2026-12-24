@@ -15,7 +15,7 @@ Two files:
 The rest of this page is about the curated catalog. Requests come in through the **Song request** issue form; guide timings through the **Guide timing** form (the app's **Share on GitHub** button fills it in).
 
 ## Rules
-- **Official uploads only**: the label's own karaoke channel (today: GMM Karaoke, Whattheduck, Muzik Move Karaoke, RS Music, Smallroom Karaoke, LIT Entertainment's PiXXiE playlist, and pinned single videos from one31, Scrubb's channel and TERO MUSIC). No fan re-uploads.
+- **Official uploads only**: the label's own karaoke channel (today: GMM Karaoke, Whattheduck, Muzik Move Karaoke, RS Music, Smallroom Karaoke, LIT Entertainment's PiXXiE playlist, Tata Young's VEVO channel (its "(Official Karaoke)" uploads only), and pinned single videos from one31, Scrubb's channel, TERO MUSIC and Party Tyme Karaoke). No fan re-uploads.
 - **Nothing downloaded**: durations, intros and guide timings are read or judged from the embedded players (YouTube's terms forbid downloading or separating audio).
 
 ## Entry
@@ -41,8 +41,8 @@ The rest of this page is about the curated catalog. Requests come in through the
 
 ## Then
 ```bash
-python3 tools/title_aliases.py --write   # romanised search aliases from the official titles
-python3 tools/link_check.py              # every video still public + embeddable
+cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin title_aliases -- --write   # romanised search aliases from the official titles
+cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin link_check                 # every video still public + embeddable
 cargo test --test catalog_test           # unique ids/codes, known category, valid ids, intro < duration
 ```
 

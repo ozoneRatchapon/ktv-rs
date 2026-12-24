@@ -21,7 +21,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 ## Key Features
 
 ### 1. Direct Official Karaoke Streams
-* Full official karaoke libraries of **GMM Grammy** (GMM Karaoke), **What The Duck**, **Muzik Move**, **RS**, **Smallroom**, **PiXXiE** (LIT Entertainment), **Scrubb** and **one31** drama songs: ~8,500 songs, loaded after the first paint, plus a curated set with genres. Original-vocal guides (the **Vocal** switch) are timed for the curated songs and ~2,800 library songs.
+* Full official karaoke libraries of **GMM Grammy** (GMM Karaoke), **What The Duck**, **Muzik Move**, **RS**, **Smallroom**, **PiXXiE** (LIT Entertainment), **Scrubb**, **one31** drama songs and **Tata Young** (her VEVO channel): ~8,500 songs, loaded after the first paint, plus a curated set with genres. Original-vocal guides (the **Vocal** switch) are timed for the curated songs and ~2,800 library songs.
 * Includes full verified collections for top artists like **COCKTAIL** (*คุกเข่า*, *เธอ*, *คู่ชีวิต*, *ดึงดัน*, *เธอทำให้ฉันเสียใจ*), **BOWKYLION** (*ที่คั่นหนังสือ*, *วาดไว้*), **Silly Fools** (*วัดใจ*), **Big Ass** (*เล่นของสูง*), etc.
 
 ### 2. Unobstructed YouTube Players
@@ -47,7 +47,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 * Type any song title, artist, or 5-digit code anywhere on your keyboard to instantly filter the catalog.
 * Native support for `Backspace`, `Delete`, and `Escape` for both English and Thai scripts.
 * ☆ a song to keep it under **★ Favourites**; songs you sing for 30 seconds or more appear under **Recently sung** (both stay on this device).
-* Thai-friendly matching: tone marks and spaces are optional (`รักไมไหว` finds `รักไม่ไหว`), romanised titles work (`rak mai wai`), and a query typed with the keyboard on the wrong layout (`l;ylfu` for `สวัสดี`) is retried on the other one. Aliases come from the official karaoke video titles: `python3 tools/title_aliases.py --write`.
+* Thai-friendly matching: tone marks and spaces are optional (`รักไมไหว` finds `รักไม่ไหว`), romanised titles work (`rak mai wai`), and a query typed with the keyboard on the wrong layout (`l;ylfu` for `สวัสดี`) is retried on the other one. Aliases come from the official karaoke video titles: `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin title_aliases -- --write`.
 
 ### 6. 10-Key KTV Keypad Remote & On-Screen Play/Pause
 * 5-digit quick code dialer (e.g. `#10026` for *คุกเข่า*).

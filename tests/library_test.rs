@@ -162,6 +162,8 @@ fn test_every_label_keeps_its_code_range() {
         ("one31", 71001..=71999),
         ("SCRUBB MUSIC TUBE", 72001..=72999),
         ("TERO MUSIC", 73001..=73999),
+        ("Tata Young VEVO", 74001..=74999),
+        ("Party Tyme Karaoke", 75001..=75999),
     ];
     for (channel, range) in ranges {
         let songs: Vec<&Song> = SONGS.iter().filter(|s| s.channel == channel).collect();

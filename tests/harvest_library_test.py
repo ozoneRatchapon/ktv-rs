@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from harvest_library import (  # noqa: E402
     assign_codes, one_per_song, parse_artist_first, parse_gmm, parse_lit, parse_one31, parse_smallroom, parse_tero, parse_title_colon,
-    parse_title_first, retire_codes)
+    parse_party_tyme, parse_title_first, parse_vevo, retire_codes)
 
 
 class ParseGmm(unittest.TestCase):
@@ -51,6 +51,21 @@ class ParseGmm(unittest.TestCase):
 
 
 class ParseOtherLabels(unittest.TestCase):
+    def test_party_tyme(self):
+        self.assertEqual(parse_party_tyme("LeAnn Rimes - Can't Fight The Moonlight (Karaoke Version)"),
+                         ("Can't Fight The Moonlight", "LeAnn Rimes", ""))
+        self.assertIsNone(parse_party_tyme("Can't Fight The Moonlight"))
+
+    def test_vevo_official_karaoke_only(self):
+        self.assertEqual(parse_vevo("Tata Young - อยากเก็บเธอไว้ทั้งสองคน (Official Karaoke)"),
+                         ("อยากเก็บเธอไว้ทั้งสองคน", "Tata Young", ""))
+        self.assertEqual(parse_vevo("Tata Young - ไม่มีทาง (Give It Back To Me) (Official Karaoke)"),
+                         ("ไม่มีทาง", "Tata Young", "Give It Back To Me"))
+        self.assertEqual(parse_vevo("Tata Young - Dangerous (Official Karaoke) ft. Thaitanium"),
+                         ("Dangerous", "Tata Young ft. Thaitanium", ""))
+        self.assertIsNone(parse_vevo("Tata Young - ตัวแสบ (Official Lyric Video)"))
+        self.assertIsNone(parse_vevo("Tata Young - ยอม (Completely) (Official Music Video)"))
+
     def test_title_first(self):
         self.assertEqual(parse_title_first("ชื่อเพลง - ศิลปิน [คาราโอเกะ]"), ("ชื่อเพลง", "ศิลปิน", ""))
 
