@@ -22,9 +22,10 @@ pub fn parse_recipient(input: &str) -> Result<Recipient, RecipientError> {
     if !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(RecipientError::NotDigits);
     }
-    match (digits.len(), &digits[..1], &digits[..2]) {
-        (10, "0", _) => Ok(Recipient::Phone(format!("0066{}", &digits[1..]))),
-        (11, _, "66") => Ok(Recipient::Phone(format!("0066{}", &digits[2..]))),
+    // `get`, never `[..2]`: Settings parses every keystroke, and slicing a 1-digit "0" panicked the whole app
+    match (digits.len(), digits.get(..1), digits.get(..2)) {
+        (10, Some("0"), _) => Ok(Recipient::Phone(format!("0066{}", &digits[1..]))),
+        (11, _, Some("66")) => Ok(Recipient::Phone(format!("0066{}", &digits[2..]))),
         (13, _, _) => Ok(Recipient::NationalId(digits)),
         (15, _, _) => Ok(Recipient::EWallet(digits)),
         _ => Err(RecipientError::Length),
