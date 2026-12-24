@@ -3176,3 +3176,90 @@ details.tuning-score {
   margin-top: 0.5rem;
   font-size: 0.8rem;
 }
+
+/* A search with nothing close: where to get the song */
+.missing-song {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px dashed var(--border-glass);
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.missing-song .ctrl-btn {
+    border: 1px solid var(--border-glass);
+    border-radius: 8px;
+    text-decoration: none;
+}
+
+.missing-song .shelf-hint {
+    margin-left: 0;
+}
+
+/* Fullscreen, still for a few seconds: everything but the video folds away (a layout change: YouTube forbids drawing
+   over its player). A thin strip stays under the video: the pointer cannot be seen over YouTube's frame, so moving
+   it here brings the controls back. Controls under a resting pointer stay. */
+.stage-player-side:fullscreen.fs-idle > :not(.player-container):not(.quick-search):not(:hover),
+.stage-player-side:fullscreen.fs-idle .player-bottom-bar:not(:hover) {
+    display: none;
+}
+
+.stage-player-side:fullscreen.fs-idle {
+    cursor: none;
+}
+
+.stage-player-side:fullscreen.fs-idle .player-container::after {
+    content: '▲ Controls';
+    display: block;
+    flex: 0 0 22px;
+    line-height: 22px;
+    font-size: 11px;
+    text-align: center;
+    color: var(--text-muted);
+    cursor: default;
+}
+
+/* Phones: less frame around everything, so songs and controls get the width; the sideways-scrolling nav and chips
+   fade at the edge to show there is more */
+@media (max-width: 600px) {
+    .ktv-split-stage {
+        padding: 10px 8px;
+    }
+
+    .stage-player-side,
+    .stage-control-side {
+        border-radius: 12px;
+    }
+
+    .catalog-container {
+        padding: 10px 8px;
+    }
+
+    .song-card {
+        padding: 10px;
+        gap: 8px;
+    }
+
+    .card-left {
+        gap: 8px;
+    }
+
+    .card-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .intro-badge {
+        display: none;
+    }
+
+    .header-nav,
+    .category-chips {
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+}

@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 
 use app::catalog::{
-    builtin_catalog, get_initial_catalog, keypad_code, upsert_custom, CustomCodesExhausted, CATEGORIES, CODE_LEN, CUSTOM_CODES,
+    builtin_catalog, get_initial_catalog, keypad_code, upsert_custom, youtube_search_url, CustomCodesExhausted, CATEGORIES, CODE_LEN,
+    CUSTOM_CODES,
 };
 
 #[test]
@@ -122,4 +123,16 @@ fn test_keypad_code_is_the_whole_search_and_five_digits() {
         assert_eq!(keypad_code(query), None, "{query:?}");
     }
     assert!(builtin_catalog().iter().all(|s| s.code.len() == CODE_LEN), "every built-in code can be typed");
+}
+
+#[test]
+fn missing_song_search_is_an_encoded_youtube_link() {
+    assert_eq!(
+        youtube_search_url(" ลาก่อน "),
+        "https://www.youtube.com/results?search_query=%E0%B8%A5%E0%B8%B2%E0%B8%81%E0%B9%88%E0%B8%AD%E0%B8%99+karaoke"
+    );
+    assert_eq!(
+        youtube_search_url("a&b=c"),
+        "https://www.youtube.com/results?search_query=a%26b%3Dc+karaoke"
+    );
 }

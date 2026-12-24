@@ -82,6 +82,26 @@ test('shortcut help: open on first visit, ? toggles without typing, Close is rem
   await page.wait_for(help_open);
 }));
 
+test('shortcut help: never opens by itself on a touch screen with no mouse; the button still opens it', () => with_page({ width: 390, height: 844 }, async (page) => {
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+  await page.reload();
+  assert.equal(await page.eval(`matchMedia('(hover: none) and (pointer: coarse)').matches`), true, 'emulated phone');
+  assert.equal(await page.eval(help_open), false, 'closed on a phone');
+  await page.click('button[aria-label="Keyboard shortcuts"]');
+  await page.wait_for(help_open);
+}));
+
+test('search with nothing close: offers a YouTube search for the words and the Add URL tab', () => with_page({}, async (page) => {
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  assert.equal(await page.eval(`!!document.querySelector('.missing-song')`), false, 'not without a search');
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'qxzvqxzv'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`!!document.querySelector('.missing-song a')`);
+  assert.equal(await page.eval(`document.querySelector('.missing-song a').href`), 'https://www.youtube.com/results?search_query=qxzvqxzv+karaoke');
+  await page.eval(`[...document.querySelectorAll('.missing-song button')].find((b) => b.textContent === 'Add URL').click()`);
+  await page.wait_for(`!!document.getElementById('custom_url')`);
+}));
+
 /** Seed a device-saved guide timing for the current song (optionally turning it into an Add URL song). */
 const seed_saved_timing = (custom) => `(() => {
   const settings = JSON.parse(localStorage.getItem('ktv.settings.v1'));
@@ -560,6 +580,14 @@ test('fullscreen: typing lists songs beside the video, and one plays from there'
   await page.eval(`document.querySelector('.quick-search .clear-search-btn').click()`);
   await page.wait_for(`!document.querySelector('.quick-search')`);
   assert.ok(await page.eval(`!!document.fullscreenElement`), 'still fullscreen');
+  // Still for a few seconds (the pointer over the video, which the page cannot see): the controls fold away and the
+  // video takes the screen but a thin strip; a move over that strip brings them back
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 300 });
+  await page.wait_for(`document.querySelector('.stage-player-side.fs-idle') && getComputedStyle(document.querySelector('.player-bottom-bar')).display === 'none'`, 8000);
+  const video_h = await page.eval(`document.querySelector('.video-frame-wrapper').getBoundingClientRect().height`);
+  assert.ok(video_h >= 800 - 30, `video ${video_h} of 800`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 795 });
+  await page.wait_for(`!document.querySelector('.stage-player-side.fs-idle') && getComputedStyle(document.querySelector('.player-bottom-bar')).display !== 'none'`, 3000);
   await page.tap('.player-main-controls-row button[title="Leave fullscreen (Esc)"]');
   await page.wait_for(`!document.fullscreenElement && document.querySelector('.player-main-controls-row button[title="Toggle Fullscreen Cinema Mode"]')?.textContent === 'Fullscreen'`);
 }));
