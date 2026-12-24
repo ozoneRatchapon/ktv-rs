@@ -247,7 +247,14 @@ pub fn PitchMeter(
         MicState::Off => ("Mic: Off".to_string(), "ctrl-btn action-btn", "Show the pitch you are singing (mic stays on this device)".to_string()),
         MicState::Starting => ("Mic: …".to_string(), "ctrl-btn action-btn", "Waiting for microphone permission".to_string()),
         MicState::Listening => ("Mic: On".to_string(), "ctrl-btn action-btn guide-active", "Stop listening".to_string()),
-        MicState::Failed(err) => ("Mic: Error".to_string(), "ctrl-btn action-btn", format!("{err} (click to retry)")),
+        MicState::Failed(err) => {
+            let hint = match err {
+                MicError::PermissionDenied => " — allow the microphone in the address bar's site settings, then click",
+                MicError::Unsupported => "",
+                _ => " (click to retry)",
+            };
+            (err.button_label().to_string(), "ctrl-btn action-btn", format!("{err}{hint}"))
+        }
     };
     let duet_on = active() == MicChannels::Stereo;
 

@@ -3,7 +3,16 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.55.0] - 2026-12-24
+## [0.56.0] - 2026-12-24
+### Added
+- **Tip PromptPay (Thai QR)** in Settings: type a PromptPay number and a QR for tips in baht shows in a corner under the player (never over the video); guests scan it with any Thai bank app and type the amount. Same QR code as the `/tip` band backdrop.
+### Fixed
+- Notices under the header (Auto-DJ's pick, phone requests, a queued code) now close by themselves after 6 seconds instead of staying until someone clicks ✕.
+- Fullscreen could not be left after pressing both the booth's **Fullscreen** and YouTube's own full-screen button: YouTube's button is now off, so there is one fullscreen, and its button reads **Exit Fullscreen** while it is on (Esc works too).
+- The **Count-in** button no longer runs under **Chords** on mid-size screens; the row wraps instead.
+- The mic button says what went wrong (**Mic: Blocked ↻**, **Mic: None ↻**, **Mic: Busy ↻**) instead of "Mic: Error"; its tooltip says how to allow the microphone.
+
+## [0.55.0] - 2026-12-24 (`68202061`)
 ### Added
 - Tip backdrop **thank-you on screen**: about a minute after someone tips, the screen shows "ขอบคุณสำหรับทิป 🎉 ฿100" and the payer's bank, beside the QR (never over it), one tip at a time. It works from SCB Easy's "you received money" email: the setup form gives a Google Apps Script to paste at script.google.com in the Gmail that gets those emails, with steps. The script holds this screen's private key, so only it can post to the screen (**New key** cuts an old script off). The email goes to this site only to read the amount; nothing is stored. SCB's email has no payer name, so none is shown. **● Tips live** in the corner says the screen is listening.
 

@@ -123,6 +123,30 @@ pub fn Settings(
                     }
                 }
 
+                // Thai QR tip in baht: PromptPay QR under the player (same payload code as the /tip backdrop)
+                div { class: "setting-row",
+                    div { class: "setting-desc",
+                        div { class: "setting-title", "Tip PromptPay (Thai QR)" }
+                        div { class: "setting-sub", "{tip::promptpay_status(&current_settings.tip.promptpay)}" }
+                    }
+                    input {
+                        id: "tip_promptpay",
+                        name: "tip_promptpay",
+                        aria_label: "PromptPay number for tips in baht",
+                        class: "text-input",
+                        r#type: "text",
+                        inputmode: "numeric",
+                        autocomplete: "off",
+                        placeholder: "081-234-5678",
+                        value: "{current_settings.tip.promptpay}",
+                        oninput: move |evt| {
+                            let mut s = settings();
+                            s.tip.promptpay = evt.value().trim().to_string();
+                            settings.set(s);
+                        }
+                    }
+                }
+
                 // Tip wallet (plan 003): Solana Pay QR under the player
                 div { class: "setting-row",
                     div { class: "setting-desc",

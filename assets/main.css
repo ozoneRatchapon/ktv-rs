@@ -579,6 +579,43 @@ body {
     color: var(--text-secondary);
 }
 
+/* PromptPay tip (Settings → Tip PromptPay): a corner under the player, beside nothing on the video */
+.promptpay-strip {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+    padding: 6px 16px;
+    border-top: 1px solid var(--border-glass);
+    flex-shrink: 0;
+}
+
+.promptpay-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+    gap: 2px;
+}
+
+.promptpay-brand {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7fb2ff;
+}
+
+.promptpay-qr {
+    width: 116px;
+    height: 116px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.tv-mode .promptpay-qr {
+    width: 200px;
+    height: 200px;
+}
+
 .tip-test-badge {
     align-self: flex-start;
     font-size: 11px;
@@ -944,6 +981,13 @@ body {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 8px;
+}
+
+/* Buttons keep their text width; a full row wraps instead (a squeezed Count-in ran under Chords) */
+.practice-row .ctrl-btn,
+.practice-row .tempo-tools {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .ctrl-btn.practice-btn {

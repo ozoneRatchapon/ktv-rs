@@ -17,5 +17,7 @@ pub mod shortcuts;
 pub mod tempo;
 pub mod tip_qr;
 pub mod tip_toast;
+pub mod booth_toast;
+pub mod promptpay_qr;
 pub mod up_next;
 pub mod volume;

@@ -40,6 +40,9 @@ pub fn Player(
     /// The current song's guide was timed automatically (official audio), not by ear: say so next to the nudges.
     #[props(default)]
     auto_timed: bool,
+    /// The player side is fullscreen: the button then says how to leave.
+    #[props(default)]
+    is_fullscreen: bool,
 ) -> Element {
     let mut is_guide_vocal = use_signal(|| false);
     let mut is_guide_failed = use_signal(|| false);
@@ -130,7 +133,7 @@ pub fn Player(
             let start_sec = start_sec.unwrap_or_default();
 
             let iframe_src = format!(
-                "https://www.youtube-nocookie.com/embed/{active_video_id}?autoplay=1&start={start_sec}&enablejsapi=1&rel=0&iv_load_policy=3"
+                "https://www.youtube-nocookie.com/embed/{active_video_id}?autoplay=1&start={start_sec}&enablejsapi=1&rel=0&iv_load_policy=3&fs=0"
             );
 
             // Guide player stays loaded (muted, paused) so the vocal switch is instant
@@ -153,8 +156,10 @@ pub fn Player(
                                     id: KARAOKE_FRAME_ID,
                                     src: "{iframe_src}",
                                     title: "{song.title}",
+                                    // One fullscreen only: YouTube's own (fs=0, no allowfullscreen) nested inside the
+                                    // booth's made its collapse button land back in the booth's fullscreen, which
+                                    // looked the same, so guests thought they could not leave
                                     allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
-                                    allowfullscreen: true,
                                 }
                             }
                         }
@@ -362,9 +367,9 @@ pub fn Player(
                                 // Fullscreen Cinema Mode
                                 button {
                                     class: "ctrl-btn action-btn",
-                                    title: "Toggle Fullscreen Cinema Mode",
+                                    title: if is_fullscreen { "Leave fullscreen (Esc)" } else { "Toggle Fullscreen Cinema Mode" },
                                     onclick: move |_| crate::browser::toggle_fullscreen(".stage-player-side"),
-                                    span { "Fullscreen" }
+                                    span { if is_fullscreen { "Exit Fullscreen" } else { "Fullscreen" } }
                                 }
 
                                 // Replay
