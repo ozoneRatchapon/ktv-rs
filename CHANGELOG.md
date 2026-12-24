@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.54.0] - 2026-12-24
+## [0.55.0] - 2026-12-24
+### Added
+- Tip backdrop **thank-you on screen**: about a minute after someone tips, the screen shows "ขอบคุณสำหรับทิป 🎉 ฿100" and the payer's bank, beside the QR (never over it), one tip at a time. It works from SCB Easy's "you received money" email: the setup form gives a Google Apps Script to paste at script.google.com in the Gmail that gets those emails, with steps. The script holds this screen's private key, so only it can post to the screen (**New key** cuts an old script off). The email goes to this site only to read the amount; nothing is stored. SCB's email has no payer name, so none is shown. **● Tips live** in the corner says the screen is listening.
+
+## [0.54.0] - 2026-12-24 (`ded3b8e4`)
 ### Added
 - The tip backdrop works without internet once opened: the page keeps its own copy on the device (it says so under the form), so a reload on stage with the venue's Wi-Fi down, or slower than 4 seconds, still shows the QR. With internet it loads the latest version as before. Only `/tip` is affected; the rest of the app is unchanged.
 

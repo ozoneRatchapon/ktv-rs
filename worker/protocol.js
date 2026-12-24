@@ -10,6 +10,8 @@ export const MAX_MEDLEY_TITLE = 60;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
 
 export const MAX_PHONES = 32;
+/** Band backdrop screens (/tip) listening for tips in one room. */
+export const MAX_BOARDS = 4;
 /** Booth sockets that have not sent a valid `hello` yet (the real booth sends it as soon as it connects). */
 export const MAX_PENDING_BOOTHS = 4;
 export const MAX_PHONE_MESSAGE = 256;

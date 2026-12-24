@@ -3,7 +3,7 @@
 // lives in attachments (they survive hibernation); the only stored value is the last booth state, deleted by an
 // alarm a day after the booth was last heard from. No names, no history.
 import { DurableObject } from 'cloudflare:workers';
-import { CLOSE, IDLE_MS, MAX_PENDING_BOOTHS, MAX_PHONES, parse_booth, parse_phone, room_of, take_token } from './protocol.js';
+import { CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, parse_booth, parse_phone, room_of, take_token } from './protocol.js';
 
 const STATE_KEY = 'state';
 const OPEN = 1;
@@ -17,13 +17,18 @@ function send(ws, text) {
 }
 
 export class Room extends DurableObject {
-    /** Upgrade to a WebSocket. The Worker has checked the path, `role` and Origin. */
+    /** Upgrade to a WebSocket (the Worker has checked the path, `role` and Origin), or a tip from the Worker's
+     *  `POST /api/tip` (key checked there) for the band backdrop's screens. */
     async fetch(request) {
+        if (request.method === 'POST') return this.tip(await request.text());
         const url = new URL(request.url);
         const role = url.searchParams.get('role');
         const room = url.pathname.split('/').pop();
         if (role === 'phone' && this.ctx.getWebSockets('phone').length >= MAX_PHONES) {
             return new Response('Room full', { status: 429 });
+        }
+        if (role === 'board' && this.ctx.getWebSockets('board').length >= MAX_BOARDS) {
+            return new Response('Too many screens', { status: 429 });
         }
         if (role === 'booth') {
             // A guest knows the room id (it is in the QR) but not the key: unproven booth sockets never pile up
@@ -47,7 +52,15 @@ export class Room extends DurableObject {
     webSocketMessage(ws, message) {
         const meta = ws.deserializeAttachment();
         if (meta.role === 'booth') return this.from_booth(ws, meta, message);
-        return this.from_phone(ws, meta, message);
+        if (meta.role === 'phone') return this.from_phone(ws, meta, message);
+        // A backdrop screen only listens
+    }
+
+    /** Show a tip on every backdrop screen in this room; answers how many got it. Not stored. */
+    tip(text) {
+        const screens = this.ctx.getWebSockets('board').filter((b) => b.readyState === OPEN);
+        for (const screen of screens) send(screen, text);
+        return new Response(JSON.stringify({ shown: screens.length }), { headers: { 'content-type': 'application/json' } });
     }
 
     async from_booth(ws, meta, text) {

@@ -4,7 +4,7 @@
 Metadata only, like tools/harvest_library.py: `yt-dlp --flat-playlist` lists the karaoke channel (with view counts)
 and the labels' official channels; nothing is downloaded. A candidate must name both the song title and the artist,
 be an official MV / music video / lyric video (not a teaser, live, cover, remix, playlist...), run about as long as
-the karaoke version, and embed (oEmbed, same rule as tools/link_check.py).
+the karaoke version, and embed (oEmbed, same rule as tools/oembed.py).
 
 The MV's timing (offset / rate) isn't measured (that needs the audio, which YouTube's terms rule out), so MV
 candidates start unchecked: a curator lines each one up by ear in the app's Guide Timing Tools.
@@ -27,7 +27,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from link_check import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
+from oembed import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
 import official_audio  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")

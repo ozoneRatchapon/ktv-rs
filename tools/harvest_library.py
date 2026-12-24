@@ -6,7 +6,7 @@ Each title is parsed into song title / artist (and GMM's romanised title as a se
 medleys and titles that do not parse are skipped, as are videos already in the curated
 assets/catalog.json and duplicate uploads of the same song (the upload that already has a code is kept, so a
 re-upload never takes a song's code). Every video is checked for embedding with
-YouTube oEmbed (same rule as tools/link_check.py), so the app never lists a song it cannot play.
+YouTube oEmbed (same rule as tools/oembed.py), so the app never lists a song it cannot play.
 
 Keypad codes are stable: a video keeps the code it got in the previous assets/library.json, and new
 videos take the next free code in their channel's range. A code whose video leaves the library is recorded
@@ -22,7 +22,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from link_check import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
+from oembed import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CATALOG = os.path.join(ROOT, "assets", "catalog.json")
@@ -161,6 +161,33 @@ def parse_one31(title):
     return song.strip("“”\"' "), artist, alias
 
 
+VEVO_KARAOKE = re.compile(r"(.+?)\s+-\s+(.+?)\s*\(Official Karaoke\)(?:\s+ft\.?\s+(.+?))?\s*", re.I)
+
+
+def parse_vevo(title):
+    """An artist's own VEVO channel: `Artist - ชื่อเพลง (English) (Official Karaoke) ft. Guest`. Its lyric videos and
+    music videos have no "(Official Karaoke)" tag and are skipped. The English title in brackets becomes the alias;
+    a guest stays in the artist."""
+    match = VEVO_KARAOKE.fullmatch(title.strip())
+    if not match:
+        return None
+    artist, song, guest = (part.strip() if part else "" for part in match.groups())
+    alias = ""
+    paren = ENGLISH_PAREN.search(song)
+    if paren and song[: paren.start()].strip():
+        alias, song = paren.group(1).strip(), song[: paren.start()].strip()
+    return song, f"{artist} ft. {guest}" if guest else artist, alias
+
+
+PARTY_TYME = re.compile(r"(.+?)\s+-\s+(.+?)\s*\(Karaoke Version\)", re.I)
+
+
+def parse_party_tyme(title):
+    """Party Tyme Karaoke: `Artist - Title (Karaoke Version)`."""
+    match = PARTY_TYME.fullmatch(title.strip())
+    return (match.group(2).strip(), match.group(1).strip(), "") if match else None
+
+
 def split_dash(text):
     left, right = text.split(" - ", 1)
     return left.strip(), right.strip()
@@ -191,6 +218,12 @@ CHANNELS = [
      "codes": (72001, 72999), "intro_skip_secs": 0, "parse": parse_lit, "genre": "Indie"},
     {"name": "TERO MUSIC", "videos": ["f1Oo6r7396Q"], "codes": (73001, 73999), "intro_skip_secs": 0, "parse": parse_tero,
      "genre": "Indie"},
+    # Picked by the owner (2026-12-24): the artist's own VEVO channel; only its "(Official Karaoke)" uploads count
+    {"name": "Tata Young VEVO", "url": "https://www.youtube.com/@tatayoungVEVO/videos",
+     "codes": (74001, 74999), "intro_skip_secs": 0, "parse": parse_vevo, "genre": "Pop"},
+    # Single video picked by the owner (2026-12-24): pinned id, like one31 and TERO
+    {"name": "Party Tyme Karaoke", "videos": ["sDJLTal3zbU"], "codes": (75001, 75999), "intro_skip_secs": 0,
+     "parse": parse_party_tyme},
 ]
 
 
