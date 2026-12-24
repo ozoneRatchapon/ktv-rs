@@ -5,7 +5,7 @@
 // its payers' names for 15 minutes to pair them with tips (worker/tip_pairs.js), deleted by the same alarm.
 import { DurableObject } from 'cloudflare:workers';
 import {
-    CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_BURST, NOTE_GAP_MS, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
+    CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
     cents_of, room_of, take_token,
 } from './protocol.js';
 import { claim_status, new_tip_state, on_claim, on_tip } from './tip_pairs.js';
@@ -118,18 +118,19 @@ export class Room extends DurableObject {
      *  and per address, in memory only (a woken object starts fresh, which is fine). */
     async note(msg, from) {
         const now = Date.now();
-        this.note_gaps ??= new Map();
-        for (const [address, at] of this.note_gaps) if (now - at > NOTE_GAP_MS) this.note_gaps.delete(address);
+        this.note_addresses ??= new Map();
+        for (const [address, b] of this.note_addresses) if (now - b.at > NOTE_ADDRESS_BURST * NOTE_ADDRESS_REFILL_MS) this.note_addresses.delete(address);
+        const [mine, my_bucket] = take_token(this.note_addresses.get(from), now, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS);
         const [allowed, bucket] = take_token(this.note_bucket, now, NOTE_BURST, NOTE_REFILL_MS);
-        if (this.note_gaps.has(from) || !allowed) {
+        if (!mine || !allowed) {
             return new Response(JSON.stringify({ reason: 'busy' }), { status: 429, headers: JSON_HEADERS });
         }
         this.note_bucket = bucket;
-        this.note_gaps.set(from, now);
+        this.note_addresses.set(from, my_bucket);
         // 96 random bits: the payer's page polls with it, nobody else can guess it
         const id = [...crypto.getRandomValues(new Uint32Array(3))].map((n) => n.toString(36)).join('');
         const state = await this.tips();
-        const { claim, show } = on_claim(state, { id, name: msg.name, message: msg.message, want: msg.cents }, now);
+        const { claim, show } = on_claim(state, { id, name: msg.name, message: msg.message, want: msg.cents, replaces: msg.replaces }, now);
         if (!claim) return new Response(JSON.stringify({ reason: 'busy' }), { status: 429, headers: JSON_HEADERS });
         await this.save_tips(state);
         if (show) this.show(`n${id}`, show);

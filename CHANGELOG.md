@@ -3,6 +3,14 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.59.1] - 2026-12-25
+### Changed
+- Tip name page, clearer: one form ("ส่งชื่อ", before or after paying), then a status at the top ("⏳ รอยอด ฿100 เข้า…" → "✓ ชื่อคุณขึ้นจอแล้ว") and two plain lines: not paid yet, scan the big stage QR and pay this amount; paid already, nothing to do. The QR with the amount filled in is folded under "หรือใช้ QR ในมือถือนี้". Its **Save the picture** button opens the phone's share sheet (on an iPhone, "Save Image" puts it straight in Photos), or says to press and hold the picture where sharing files is not possible. No more file download into the browser.
+- **← Change name or amount** goes back to the form; sending again replaces the earlier name, so it no longer holds that amount.
+- The backdrop's small QR now reads "อยากให้ชื่อขึ้นจอ? 📷 สแกนด้วยกล้อง" (scan with the camera, not the bank app).
+### Fixed
+- Guests on the same venue Wi-Fi share one internet address, so the old limit of one name per address every 15 seconds would have refused friends sending names together. Now one address may send 4 names at once, then one every 10 seconds, and a room 20 at once, then one every 3 seconds.
+
 ## [0.59.0] - 2026-12-25 (`522cc958`)
 ### Added
 - Tip backdrop, **name first, then pay**: the small QR's page asks for a name and a tip (with ฿20 / ฿50 / ฿100 / ฿200 buttons). It answers with the exact amount to pay and a PromptPay QR with that amount filled in, to save and open from the photos in any bank app, or the payer scans the stage QR and types the amount. The amount is what they typed. Only when someone else is paying the same amount at that moment are a few satang added (for example ฿100.37), with a line saying why, so the two payments cannot be mixed up. The page then shows **"✓ ชื่อคุณขึ้นจอแล้ว"** when the screen has thanked them. Paying first and typing the name within 15 minutes still works.

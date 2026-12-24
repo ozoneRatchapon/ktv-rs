@@ -23,7 +23,9 @@ test('amounts: typed or as the bank writes them, in satang', () => {
 });
 
 test('a note needs a room, a name and an amount; text is cleaned for a big screen', () => {
-    assert.deepEqual(parse_note(note({ message: '  เพลงเพราะ  มาก ' })), { room: ROOM, name: 'คุณสมมติ', message: 'เพลงเพราะ มาก', cents: 10000 });
+    assert.deepEqual(parse_note(note({ message: '  เพลงเพราะ  มาก ' })), { room: ROOM, name: 'คุณสมมติ', message: 'เพลงเพราะ มาก', cents: 10000, replaces: '' });
+    assert.equal(parse_note(note({ replaces: 'abc123def' })).replaces, 'abc123def');
+    assert.equal(parse_note(note({ replaces: '../x' })).replaces, '');
     assert.equal(parse_note(note({ room: 'x' })), null);
     assert.equal(parse_note(note({ name: '   ' })), null);
     assert.equal(parse_note(note({ name: '\u202e\u200b' })), null, 'invisible only');
@@ -101,6 +103,14 @@ test('name first: the payer pays the amount handed back, and the tip of exactly 
     assert.deepEqual(state.wall, ['เอ', 'บี']);
     // Someone who never named themselves: thanked without a name
     assert.equal(on_tip(state, { amount: '100.00', from: '', cents: 10000 }, 90_000).name, '');
+});
+
+test('going back to fix the amount frees the earlier one: no satang for the same payer', () => {
+    const state = new_tip_state();
+    on_claim(state, { id: 'first', name: 'เอ', message: '', want: 5000 }, 0);
+    const fixed = on_claim(state, { id: 'second', name: 'เอ', message: '', want: 5000, replaces: 'first' }, 1000);
+    assert.equal(fixed.claim.cents, 5000);
+    assert.equal(claim_status(state, 'first', 2000).state, 'expired');
 });
 
 test('paid first: a name for that amount within 15 minutes names the tip; a name alone never shows', () => {

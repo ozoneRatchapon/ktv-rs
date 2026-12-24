@@ -127,18 +127,24 @@ export function cents_of(amount) {
     return cents > 0 && cents <= MAX_NOTE_CENTS ? cents : null;
 }
 
-/** `POST /api/tip_note` `{room, name, message, amount}` → `{room, name, message, cents}`, or null. A name is needed. */
+const CLAIM_ID = /^[a-z0-9]{6,24}$/;
+
+/** `POST /api/tip_note` `{room, name, message, amount, replaces?}` → `{room, name, message, cents, replaces}`, or
+ *  null. A name is needed. `replaces`: the payer went back to fix their name or amount; that earlier one is dropped. */
 export function parse_note(text) {
     const msg = parse(text, MAX_NOTE_REQUEST);
     if (!msg || typeof msg.room !== 'string' || !ROOM_ID.test(msg.room)) return null;
     const name = clean_text(msg.name, MAX_NOTE_NAME);
     const cents = cents_of(msg.amount);
     if (!name || cents === null) return null;
-    return { room: msg.room, name, message: clean_text(msg.message, MAX_NOTE_MESSAGE), cents };
+    const replaces = typeof msg.replaces === 'string' && CLAIM_ID.test(msg.replaces) ? msg.replaces : '';
+    return { room: msg.room, name, message: clean_text(msg.message, MAX_NOTE_MESSAGE), cents, replaces };
 }
 
-/** Notes one room takes: a burst of `NOTE_BURST`, then one per `NOTE_REFILL_MS` (a crowd tipping after a song, not a
- *  flood); and one per `NOTE_GAP_MS` from one address. */
-export const NOTE_BURST = 10;
-export const NOTE_REFILL_MS = 6000;
-export const NOTE_GAP_MS = 15_000;
+/** Names one room takes: a burst of `NOTE_BURST`, then one per `NOTE_REFILL_MS` (a crowd tipping after a song, not a
+ *  flood). One address gets `NOTE_ADDRESS_BURST`, then one per `NOTE_ADDRESS_REFILL_MS`: a venue's Wi-Fi puts many
+ *  guests behind one address, so this only stops one client flooding, not a table of friends. */
+export const NOTE_BURST = 20;
+export const NOTE_REFILL_MS = 3000;
+export const NOTE_ADDRESS_BURST = 4;
+export const NOTE_ADDRESS_REFILL_MS = 10_000;
