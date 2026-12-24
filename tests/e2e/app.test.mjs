@@ -1461,3 +1461,45 @@ test('MC voice: off by default; when on, each new song is announced once in the 
   await page.wait_for('window.__spoken.length === 2');
   assert.equal(await page.eval('window.__spoken[1].lang'), 'en-US');
 }));
+
+test('band tip backdrop: a PromptPay number shows a full-screen QR with the band name, remembered after a reload; bad numbers are refused', () => with_page({ width: 1920, height: 1080 }, async (page) => {
+  await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
+  await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false`);
+  assert.equal(await page.eval(`document.getElementById('board').hidden`), true, 'setup first');
+  const fill = (number) => page.eval(`(() => {
+    document.getElementById('number').value = ${JSON.stringify(number)};
+    document.getElementById('band').value = 'วงทดสอบ';
+    document.getElementById('message').value = 'Thank you!';
+    document.getElementById('show').click();
+  })()`);
+  await fill('12345');
+  await page.wait_for(`document.getElementById('setup_error').textContent !== ''`);
+  assert.equal(await page.eval(`document.getElementById('board').hidden`), true, 'a short number shows no QR');
+  await fill('081-234-5678');
+  await page.wait_for(`!document.getElementById('board').hidden`);
+  assert.equal(await page.eval(`document.getElementById('board_band').textContent`), 'วงทดสอบ');
+  assert.equal(await page.eval(`document.getElementById('board_number').textContent`), '···5678');
+  const qr = `document.querySelector('#qr svg')`;
+  const box = await page.eval(`(() => { const r = ${qr}.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, r.width]; })()`);
+  assert.ok(box[0] >= 0 && box[1] >= 0 && box[2] <= 1920 && box[3] <= 1080, `QR on screen: ${box}`);
+  assert.ok(box[4] >= 500, `QR big enough to scan from the room: ${box[4]}px`);
+  // The code decodes to a PromptPay payload for that number (BarcodeDetector exists on macOS Chrome, not Linux)
+  const decoded = await page.eval(`(async () => {
+    if (!('BarcodeDetector' in window)) return null;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(${qr}));
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 600;
+    canvas.getContext('2d').drawImage(img, 0, 0, 600, 600);
+    const [code] = await new BarcodeDetector({ formats: ['qr_code'] }).detect(canvas);
+    return code?.rawValue ?? 'not found';
+  })()`);
+  if (decoded !== null) assert.match(decoded, /^00020101021129370016A0000006770101110113006681234567858/);
+  // The main app's page.reload() waits for its own wrapper; this page has none
+  await page.send('Page.reload');
+  await sleep(300);
+  await page.wait_for(`!document.getElementById('board')?.hidden && !!document.querySelector('#qr svg')`);
+  assert.deepEqual(await page.eval(`window.__csp`), [], 'no CSP violations');
+  assert.deepEqual(page.errors, []);
+}));

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tip the band · KTV-RS</title>
+    <meta name="description" content="A full-screen PromptPay QR for tipping a live band, to show behind the stage." />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="preload" href="/tipqr.wasm" as="fetch" type="application/wasm" crossorigin />
+    <style>
+        @font-face { font-family: 'Kanit'; font-weight: 400; font-display: swap; src: url('/fonts/kanit-400-thai.woff2') format('woff2'); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+        @font-face { font-family: 'Kanit'; font-weight: 400; font-display: swap; src: url('/fonts/kanit-400-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+        @font-face { font-family: 'Kanit'; font-weight: 700; font-display: swap; src: url('/fonts/kanit-700-thai.woff2') format('woff2'); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+        @font-face { font-family: 'Kanit'; font-weight: 700; font-display: swap; src: url('/fonts/kanit-700-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { margin: 0; background: #07080d; color: #f8fafc; font: 400 17px/1.5 'Kanit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; overflow: hidden; }
+        [hidden] { display: none !important; }
+
+        /* Slow moving colour behind everything: three soft blobs drifting on long loops */
+        .glow { position: fixed; inset: -20vmax; z-index: 0; pointer-events: none; filter: blur(60px); opacity: 0.85; }
+        .glow i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; }
+        .glow i:nth-child(1) { background: radial-gradient(circle, #7c3aed 0%, transparent 65%); top: 10%; left: 5%; animation: drift_a 34s ease-in-out infinite alternate; }
+        .glow i:nth-child(2) { background: radial-gradient(circle, #00b4a6 0%, transparent 65%); top: 35%; left: 45%; animation: drift_b 41s ease-in-out infinite alternate; }
+        .glow i:nth-child(3) { background: radial-gradient(circle, #e11d74 0%, transparent 65%); top: 55%; left: 10%; animation: drift_c 47s ease-in-out infinite alternate; }
+        @keyframes drift_a { to { transform: translate(40vmax, 25vmax) scale(1.2); } }
+        @keyframes drift_b { to { transform: translate(-35vmax, -20vmax) scale(0.85); } }
+        @keyframes drift_c { to { transform: translate(30vmax, -30vmax) scale(1.15); } }
+        @media (prefers-reduced-motion: reduce) { .glow i { animation: none; } }
+
+        /* Setup */
+        #setup { position: relative; z-index: 1; height: 100%; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 24px; }
+        #setup_form { width: min(460px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 18px; background: rgba(12, 14, 22, 0.82); border: 1px solid #2a3142; }
+        h1 { font-size: 26px; margin: 0; }
+        label { font-weight: 700; display: flex; flex-direction: column; gap: 6px; }
+        input { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
+        .muted { color: #a3aec2; font-size: 14px; margin: 0; font-weight: 400; }
+        #setup_error { color: #fca5a5; margin: 0; min-height: 1.5em; }
+        button { font: inherit; font-weight: 700; padding: 10px 16px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #f8fafc; cursor: pointer; }
+        button.primary { background: #00b4a6; border-color: #00b4a6; color: #04110f; }
+        button:disabled { opacity: 0.5; cursor: default; }
+
+        /* Backdrop: name and message on one side, the QR card on the other; stacked on a tall screen */
+        #board { position: relative; z-index: 1; height: 100%; display: flex; align-items: center; justify-content: center; gap: 6vmin; padding: 6vmin; }
+        .words { flex: 1 1 0; max-width: 60vw; display: flex; flex-direction: column; gap: 3vmin; }
+        #board_band { font-size: clamp(40px, 11vmin, 180px); font-weight: 700; line-height: 1.05; margin: 0; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.45); overflow-wrap: anywhere; }
+        #board_message { font-size: clamp(20px, 4.2vmin, 64px); margin: 0; color: #e2e8f0; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.5); }
+        .card { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1.6vmin; padding: 3vmin; border-radius: 3vmin; background: #fff; color: #0b1b3a; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); }
+        .card .brand { font-size: clamp(18px, 3.6vmin, 52px); font-weight: 700; letter-spacing: 0.02em; color: #0b3a75; }
+        #qr { width: min(62vmin, 70vh); aspect-ratio: 1; }
+        #qr svg { width: 100%; height: 100%; display: block; }
+        .card .scan { font-size: clamp(16px, 3vmin, 44px); font-weight: 700; margin: 0; text-align: center; }
+        .card .scan small { display: block; font-size: 0.6em; font-weight: 400; color: #475569; }
+        #board_number { font-size: clamp(12px, 2vmin, 26px); color: #64748b; margin: 0; }
+        @media (orientation: portrait) {
+            #board { flex-direction: column; text-align: center; }
+            .words { flex: 0 0 auto; max-width: none; }
+            #qr { width: min(72vw, 52vh); }
+        }
+
+        .controls { position: fixed; top: 16px; right: 16px; z-index: 2; display: flex; gap: 8px; transition: opacity 0.4s; }
+        body.idle { cursor: none; }
+        body.idle .controls { opacity: 0; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div class="glow" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <main id="setup">
+        <form id="setup_form" autocomplete="off">
+            <h1>Tip the band</h1>
+            <p class="muted">A full-screen PromptPay QR to show behind the stage. Everything you type stays in this browser; nothing is sent anywhere.</p>
+            <label>PromptPay number
+                <input id="number" inputmode="numeric" placeholder="081-234-5678 or a 13-digit ID" required />
+                <span class="muted">Mobile number, national ID or e-wallet ID linked to PromptPay. Scan it once with your own bank app before the show: the app shows whose account it pays.</span>
+            </label>
+            <label>Band name
+                <input id="band" maxlength="60" placeholder="The band" />
+            </label>
+            <label>Message
+                <input id="message" maxlength="120" />
+            </label>
+            <p id="setup_error" role="alert"></p>
+            <button id="show" class="primary" type="submit" disabled>Show the backdrop</button>
+        </form>
+    </main>
+
+    <section id="board" hidden>
+        <div class="words">
+            <h1 id="board_band"></h1>
+            <p id="board_message"></p>
+        </div>
+        <div class="card">
+            <div class="brand">PromptPay · พร้อมเพย์</div>
+            <div id="qr"></div>
+            <p class="scan">สแกนเพื่อให้ทิป<small>Scan with any Thai bank app to tip</small></p>
+            <p id="board_number"></p>
+        </div>
+        <div class="controls">
+            <button id="fullscreen" type="button">Full screen</button>
+            <button id="edit" type="button">Edit</button>
+        </div>
+    </section>
+
+    <script src="/tip.js"></script>
+</body>
+</html>

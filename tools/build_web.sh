@@ -31,6 +31,10 @@ cp deploy/_headers dist/_headers
 cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path stretch/Cargo.toml
 stretch_target=$(cargo metadata --format-version 1 --no-deps --manifest-path stretch/Cargo.toml | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
 cp "$stretch_target/wasm32-unknown-unknown/release/ktv_stretch.wasm" dist/stretch.wasm
+# The band tip backdrop's PromptPay QR (public/tip.js loads /tipqr.wasm): Rust, its own crate
+cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path tipqr/Cargo.toml
+tipqr_target=$(cargo metadata --format-version 1 --no-deps --manifest-path tipqr/Cargo.toml | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+cp "$tipqr_target/wasm32-unknown-unknown/release/ktv_tipqr.wasm" dist/tipqr.wasm
 # Song index for the phone request page (/request): the booth's own codes, built from the same library
 cargo run --quiet --locked --example songs_index > dist/songs.txt
 echo "staged $(du -sh dist | cut -f1) in dist/"

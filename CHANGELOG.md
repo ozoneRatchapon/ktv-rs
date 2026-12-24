@@ -3,6 +3,12 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.53.0] - 2026-12-24
+### Added
+- **Tip the band** backdrop (`/tip.html`): a full-screen PromptPay QR for a live band, to show on a TV or projector behind the stage. Type the PromptPay number (mobile, national ID or e-wallet), the band name and a message once; the page shows them big over a slow moving background with a QR anyone can scan with a Thai bank app, and the payer types the amount. **Full screen** and **Edit** fade away with the mouse, the screen is kept awake, and the page opens straight to the backdrop next time. Everything typed stays in that browser. The QR is made in the browser by Rust (WebAssembly, `tipqr/`).
+### Changed
+- `stems eval` can score lead and backing vocals, guitar and piano on MoisesDB (read from its zip in place), and compares the Mel-Band RoFormer karaoke model with the current one. That model now runs from its fp32 file, about twice as fast on a Mac's CPU.
+
 ## [0.52.0] - 2026-12-23 (`434f31f9`)
 ### Changed
 - Cleaner stems, measured: the separation is now scored on the 50 MUSDB18 test songs, whose real stems are known (`stems eval`). With these scores:

@@ -1,0 +1,64 @@
+// Tests for the band tip backdrop (public/tip.js) over the Rust WebAssembly build of `tipqr/`.
+// Build it first: cargo build --release --target wasm32-unknown-unknown --manifest-path tipqr/Cargo.toml
+// Run: node --test tests/tip_page.test.cjs (TIPQR_WASM=<path> to use another build)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { DEFAULT_MESSAGE, ERRORS, masked, parse_settings, wasm_promptpay } = require('../public/tip.js');
+
+function wasm_path() {
+    if (process.env.TIPQR_WASM) return process.env.TIPQR_WASM;
+    const manifest = path.join(__dirname, '../tipqr/Cargo.toml');
+    const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--manifest-path', manifest]));
+    return path.join(meta.target_directory, 'wasm32-unknown-unknown/release/ktv_tipqr.wasm');
+}
+
+const wasm = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(wasm_path()))).exports;
+const promptpay = wasm_promptpay(wasm);
+
+test('a mobile number gives a square QR svg', () => {
+    const { svg, error } = promptpay('081-234-5678');
+    assert.equal(error, undefined);
+    const [, size] = svg.match(/viewBox="0 0 (\d+) \1"/);
+    assert.ok([37, 41].includes(Number(size)), size);
+    assert.match(svg, /<path d="M4 4h1v1h-1z/);
+    assert.ok(svg.endsWith('</svg>'));
+});
+
+test('the same number typed differently gives the same QR', () => {
+    assert.equal(promptpay('0812345678').svg, promptpay('+66 81 234 5678').svg);
+    assert.notEqual(promptpay('0812345678').svg, promptpay('0812345679').svg);
+});
+
+test('bad numbers come back as an error code the page can explain', () => {
+    assert.equal(promptpay('').error, 1);
+    assert.equal(promptpay('08x2345678').error, 2);
+    assert.equal(promptpay('12345').error, 3);
+    for (const code of [1, 2, 3]) assert.ok(ERRORS[code]);
+    // Thai text is not digits
+    assert.equal(promptpay('เบอร์').error, 2);
+});
+
+test('many QRs in a row do not leak or break memory', () => {
+    const first = promptpay('0812345678').svg;
+    for (let i = 0; i < 2000; i += 1) promptpay(`08123456${String(i % 100).padStart(2, '0')}`);
+    assert.equal(promptpay('0812345678').svg, first);
+    assert.ok(wasm.memory.buffer.byteLength < 4 * 1024 * 1024, `${wasm.memory.buffer.byteLength}`);
+});
+
+test('only the last 4 digits are shown', () => {
+    assert.equal(masked('081-234-5678'), '···5678');
+    assert.equal(masked('12'), '');
+});
+
+test('settings survive bad or missing storage', () => {
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE };
+    assert.deepEqual(parse_settings(null), empty);
+    assert.deepEqual(parse_settings('{oops'), empty);
+    assert.deepEqual(parse_settings('[1]'), { ...empty });
+    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '' });
+    assert.deepEqual(parse_settings('{"number":5}'), empty);
+});
