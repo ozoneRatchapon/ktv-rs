@@ -62,11 +62,11 @@ test('only the last 4 digits are shown', () => {
 });
 
 test('settings survive bad or missing storage', () => {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true };
     assert.deepEqual(parse_settings(null), empty);
     assert.deepEqual(parse_settings('{oops'), empty);
     assert.deepEqual(parse_settings('[1]'), { ...empty });
-    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true });
+    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true, messages: true });
     assert.equal(parse_settings('{"number":"1","names":false}').names, false);
     assert.deepEqual(parse_settings('{"number":5}'), empty);
 });

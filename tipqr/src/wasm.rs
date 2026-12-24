@@ -1,7 +1,7 @@
 //! C ABI for public/tip.js: the page writes the typed number into a [`text_buffer`], asks [`promptpay_check`], then
 //! takes the `<svg>` bytes from [`promptpay_svg`] and gives them back with [`release_text`].
 
-use crate::{parse_recipient, payload, qr_path, svg};
+use crate::{parse_recipient, payload_with_amount, qr_path, svg};
 
 #[no_mangle]
 pub extern "C" fn text_buffer(len: usize) -> *mut u8 {
@@ -40,9 +40,23 @@ pub unsafe extern "C" fn promptpay_check(ptr: *const u8, len: usize) -> u32 {
 /// `ptr` holds `len` bytes; `out_len` has 4 writable bytes.
 #[no_mangle]
 pub unsafe extern "C" fn promptpay_svg(ptr: *const u8, len: usize, out_len: *mut u32) -> *mut u8 {
+    unsafe { promptpay_amount_svg(ptr, len, 0, out_len) }
+}
+
+/// [`promptpay_svg`] for a set amount in satang (0: none), so the payer's bank app fills it in.
+///
+/// # Safety
+/// `ptr` holds `len` bytes; `out_len` has 4 writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn promptpay_amount_svg(
+    ptr: *const u8,
+    len: usize,
+    satang: u32,
+    out_len: *mut u32,
+) -> *mut u8 {
     let Some(qr) = parse_recipient(unsafe { text(ptr, len) })
         .ok()
-        .and_then(|recipient| qr_path(&payload(&recipient)))
+        .and_then(|recipient| qr_path(&payload_with_amount(&recipient, Some(satang))))
     else {
         return std::ptr::null_mut();
     };

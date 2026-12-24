@@ -92,6 +92,31 @@ test('shortcut help: never opens by itself on a touch screen with no mouse; the 
   await page.wait_for(help_open);
 }));
 
+test('labels and duets: pick one label, list duets, hide a label in Settings (gone from songbook and search)', () => with_page({}, async (page) => {
+  const count = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10)`;
+  await page.wait_for(`${count} > 5000`);
+  const all = await page.eval(count);
+  const pick = (value) => page.eval(`(() => { const s = document.getElementById('label_filter'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await pick('Smallroom Karaoke');
+  await page.wait_for(`${count} > 100 && ${count} < 400`);
+  await pick('');
+  await page.wait_for(`${count} === ${all}`);
+  await page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === 'Duets').click()`);
+  await page.wait_for(`${count} > 100 && ${count} < 1000`);
+  await page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === 'All').click()`);
+  // Search by label name
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'smallroom'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`${count} >= 200`);
+  // Hide it in Settings
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
+  await page.wait_for(`!!document.querySelector('.label-toggle')`);
+  await page.eval(`[...document.querySelectorAll('.label-toggle')].find((b) => b.textContent.includes('Smallroom Karaoke')).click()`);
+  await page.wait_for(`JSON.parse(localStorage.getItem('ktv.settings.v1')).hidden_channels.includes('Smallroom Karaoke')`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Songbook').click()`);
+  await page.wait_for(`${count} < 200`);
+  assert.equal(await page.eval(`[...document.querySelectorAll('#label_filter option')].some((o) => o.value === 'Smallroom Karaoke')`), false, 'not offered either');
+}));
+
 test('search with nothing close: offers a YouTube search for the words and the Add URL tab', () => with_page({}, async (page) => {
   await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
   assert.equal(await page.eval(`!!document.querySelector('.missing-song')`), false, 'not without a search');
@@ -1601,21 +1626,35 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
     body: JSON.stringify(${JSON.stringify({ room, message: '', ...fields })}) }).then((r) => r.status)`);
   assert.equal(await note({ name: '', amount: '100' }), 400);
   assert.equal(await note({ name: 'คุณเอ', amount: '100', message: 'สุขสันต์วันคริสต์มาส' }), 200);
+  const noted_at = Date.now();
   assert.equal(await note({ name: 'again', amount: '20' }), 429, 'one note per address per few seconds');
   await sleep(1500);
   assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true, 'a note alone shows nothing');
   const subject = 'SCB Easy App: คุณได้รับเงินผ่านรายการพร้อมเพย์';
   const body = 'จาก: KBANK / xxxxxx1234\nจำนวน (บาท): 100.00\n';
-  const answer = await fetch(new URL('/api/tip', app_url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, id: `e2e-name-${Date.now()}`, subject, body }) });
-  assert.deepEqual(await answer.json(), { shown: 1 });
+  const bank_tip = () => fetch(new URL('/api/tip', app_url), { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key, id: `e2e-name-${Date.now()}`, subject, body }) });
+  assert.deepEqual(await (await bank_tip()).json(), { shown: 1 });
   await page.wait_for(`!document.getElementById('thanks').hidden`, 5000);
   assert.equal(await page.eval(`document.getElementById('thanks_title').textContent`), 'ขอบคุณ คุณเอ 🎉');
   assert.equal(await page.eval(`document.getElementById('thanks_message').textContent`), '“สุขสันต์วันคริสต์มาส”');
   assert.equal(await page.eval(`document.getElementById('thanks_amount').textContent`), '฿100');
-  // The payer's page
-  await page.send('Page.navigate', { url: new URL(`/tipnote.html#r=${room}`, app_url).href });
-  await page.wait_for(`document.title.startsWith('ใส่ชื่อ') && !!document.getElementById('name')`);
-  assert.equal(await page.eval(`document.getElementById('send').disabled`), false);
+  assert.match(await page.eval(`document.getElementById('wall').hidden ? '' : document.getElementById('wall_names').textContent`), /คุณเอ/, 'the thank-you strip');
+  // The payer's page, from the small QR: name and amount, then the amount to pay with a QR that has it filled in,
+  // and a status that turns to "on the screen" when the tip arrives
+  const note_link = await page.eval(`note_link(location.origin, ${JSON.stringify(room)}, { number: '0812345678', band: 'วงทดสอบ' })`);
+  assert.ok(note_link.includes('/tipnote#r=') && note_link.includes('n=0812345678'), note_link);
+  await page.send('Page.navigate', { url: note_link });
+  // The scripts run after the form is parsed: wait for them (the band name goes into the intro)
+  await page.wait_for(`document.getElementById('intro')?.textContent.startsWith('ทิปให้ วงทดสอบ')`);
+  await sleep(Math.max(0, noted_at + 15_500 - Date.now())); // one name per address per 15 s
+  await page.eval(`(() => { document.getElementById('name').value = 'บี'; document.querySelector('[data-amount="100"]').click(); document.getElementById('send').click(); })()`);
+  await page.wait_for(`!document.getElementById('pay').hidden && document.getElementById('pay_qr').src.startsWith('data:image/png')`, 10000);
+  assert.equal(await page.eval(`document.getElementById('pay_amount').textContent`), '฿100');
+  assert.equal(await page.eval(`document.getElementById('pay_extra').hidden`), true, 'nobody else on ฿100: no satang');
+  assert.match(await page.eval(`document.getElementById('status').textContent`), /รอยอดเข้า/);
+  assert.equal((await bank_tip()).status, 200);
+  await page.wait_for(`document.getElementById('status').classList.contains('shown')`, 12000);
   // Share link: a fresh screen opens it and gets the same backdrop and key, and the link leaves the address bar
   await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
   await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false && !document.getElementById('board').hidden`, 15000);

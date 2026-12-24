@@ -1,5 +1,6 @@
 use ktv_tipqr::{
-    crc16, parse_recipient, payload, qr_path, svg, Recipient, RecipientError, QUIET_ZONE,
+    crc16, parse_recipient, payload, payload_with_amount, qr_path, svg, Recipient, RecipientError,
+    QUIET_ZONE,
 };
 
 #[test]
@@ -114,4 +115,27 @@ fn every_keystroke_is_safe() {
     }
     assert_eq!(parse_recipient("0"), Err(RecipientError::Length));
     assert_eq!(parse_recipient("+"), Err(RecipientError::Empty));
+}
+
+#[test]
+fn a_set_amount_makes_a_one_payment_code_with_field_54() {
+    let recipient = parse_recipient("0801234567").unwrap();
+    let text = payload_with_amount(&recipient, Some(10037));
+    assert!(text.starts_with("000201010212"), "{text}");
+    assert!(text.contains("53037645406100.376304"), "{text}");
+    // The checksum covers everything before it, "6304" included
+    let (body, crc) = text.split_at(text.len() - 4);
+    assert_eq!(format!("{:04X}", crc16(body.as_bytes())), crc);
+    assert_eq!(
+        payload_with_amount(&recipient, Some(2000))
+            .matches("540520.00")
+            .count(),
+        1
+    );
+    // No amount (or 0) is the static code everyone can scan
+    assert_eq!(payload_with_amount(&recipient, None), payload(&recipient));
+    assert_eq!(
+        payload_with_amount(&recipient, Some(0)),
+        payload(&recipient)
+    );
 }

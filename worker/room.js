@@ -1,14 +1,18 @@
 // One karaoke room: relays phone commands to the booth and the booth's state (now playing, up next) to phones.
 // WebSocket Hibernation API: the object sleeps between messages, so an idle room costs nothing. Per-socket data
 // lives in attachments (they survive hibernation); the only stored value is the last booth state, deleted by an
-// alarm a day after the booth was last heard from. No names, no history.
+// alarm a day after the booth was last heard from. No names, no history. A band backdrop room (/tip) also keeps
+// its payers' names for 15 minutes to pair them with tips (worker/tip_pairs.js), deleted by the same alarm.
 import { DurableObject } from 'cloudflare:workers';
 import {
     CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_BURST, NOTE_GAP_MS, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
-    room_of, take_token,
+    cents_of, room_of, take_token,
 } from './protocol.js';
+import { claim_status, new_tip_state, on_claim, on_tip } from './tip_pairs.js';
 
 const STATE_KEY = 'state';
+const TIPS_KEY = 'tips';
+const JSON_HEADERS = { 'content-type': 'application/json' };
 const OPEN = 1;
 
 /** Send if the socket is still open: `getWebSockets()` also lists sockets that are closing, and sending to one throws. */
@@ -23,11 +27,12 @@ export class Room extends DurableObject {
     /** Upgrade to a WebSocket (the Worker has checked the path, `role` and Origin), or, for the band backdrop's
      *  screens, a tip from `POST /api/tip` (key checked there) or a payer's note from `POST /api/tip_note`. */
     async fetch(request) {
+        const url = new URL(request.url);
         if (request.method === 'POST') {
             const msg = await request.json();
-            return msg.t === 'note' ? this.note(msg, request.headers.get('x-ktv-from') ?? '') : this.tip(JSON.stringify(msg));
+            return msg.t === 'note' ? this.note(msg, request.headers.get('x-ktv-from') ?? '') : this.tip(msg);
         }
-        const url = new URL(request.url);
+        if (url.searchParams.has('claim')) return this.claim_status(url.searchParams.get('claim'));
         const role = url.searchParams.get('role');
         const room = url.pathname.split('/').pop();
         if (role === 'phone' && this.ctx.getWebSockets('phone').length >= MAX_PHONES) {
@@ -69,6 +74,25 @@ export class Room extends DurableObject {
         if (!msg || (await room_of(msg.key)) !== meta.room) return ws.close(CLOSE.bad_key, 'wrong tip key');
         if (this.boards().length >= MAX_BOARDS) return ws.close(CLOSE.full, 'too many screens');
         ws.serializeAttachment({ ...meta, authed: true });
+        const { wall } = await this.tips();
+        send(ws, JSON.stringify({ t: 'wall', names: wall }));
+    }
+
+    async tips() {
+        return (await this.ctx.storage.get(TIPS_KEY)) ?? new_tip_state();
+    }
+
+    async save_tips(state) {
+        await this.ctx.storage.put(TIPS_KEY, state);
+        await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+    }
+
+    /** Show a thank-you on every backdrop screen; answers how many got it. */
+    show(id, thanks) {
+        const screens = this.boards();
+        const text = JSON.stringify({ t: 'tip', id, ...thanks });
+        for (const screen of screens) send(screen, text);
+        return screens.length;
     }
 
     /** Open backdrop screens that proved the key. */
@@ -76,27 +100,40 @@ export class Room extends DurableObject {
         return this.ctx.getWebSockets('board').filter((b) => b.readyState === OPEN && b.deserializeAttachment().authed);
     }
 
-    /** Show a tip on every backdrop screen in this room; answers how many got it. Not stored. */
-    tip(text) {
-        const screens = this.boards();
-        for (const screen of screens) send(screen, text);
-        return new Response(JSON.stringify({ shown: screens.length }), { headers: { 'content-type': 'application/json' } });
+    /** A bank tip from `POST /api/tip` (`{id, amount, from}`): thanked on the screens, with the name of the payer who
+     *  asked to pay exactly that amount. */
+    async tip(msg) {
+        const state = await this.tips();
+        const thanks = on_tip(state, { amount: msg.amount, from: msg.from, cents: cents_of(msg.amount) }, Date.now());
+        await this.save_tips(state);
+        return new Response(JSON.stringify({ shown: this.show(msg.id, thanks) }), { headers: JSON_HEADERS });
     }
 
-    /** A payer's name for the screens to pair with their tip (by amount). Rate-limited per room and per address, in
-     *  memory only (a woken object starts fresh, which is fine); nothing stored. */
-    note(msg, from) {
+    /** The payer's page asks whether their name is on the screen yet. */
+    async claim_status(id) {
+        return new Response(JSON.stringify(claim_status(await this.tips(), id, Date.now())), { headers: JSON_HEADERS });
+    }
+
+    /** A payer's name (`POST /api/tip_note`): answers `{id, cents, state}`, the amount to pay. Rate-limited per room
+     *  and per address, in memory only (a woken object starts fresh, which is fine). */
+    async note(msg, from) {
         const now = Date.now();
         this.note_gaps ??= new Map();
         for (const [address, at] of this.note_gaps) if (now - at > NOTE_GAP_MS) this.note_gaps.delete(address);
         const [allowed, bucket] = take_token(this.note_bucket, now, NOTE_BURST, NOTE_REFILL_MS);
         if (this.note_gaps.has(from) || !allowed) {
-            return new Response(JSON.stringify({ shown: 0, reason: 'busy' }), { status: 429, headers: { 'content-type': 'application/json' } });
+            return new Response(JSON.stringify({ reason: 'busy' }), { status: 429, headers: JSON_HEADERS });
         }
         this.note_bucket = bucket;
         this.note_gaps.set(from, now);
-        const id = `n${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}${now.toString(36)}`;
-        return this.tip(JSON.stringify({ t: 'note', id, name: msg.name, message: msg.message, cents: msg.cents }));
+        // 96 random bits: the payer's page polls with it, nobody else can guess it
+        const id = [...crypto.getRandomValues(new Uint32Array(3))].map((n) => n.toString(36)).join('');
+        const state = await this.tips();
+        const { claim, show } = on_claim(state, { id, name: msg.name, message: msg.message, want: msg.cents }, now);
+        if (!claim) return new Response(JSON.stringify({ reason: 'busy' }), { status: 429, headers: JSON_HEADERS });
+        await this.save_tips(state);
+        if (show) this.show(`n${id}`, show);
+        return new Response(JSON.stringify({ id, cents: claim.cents, state: claim.state }), { headers: JSON_HEADERS });
     }
 
     async from_booth(ws, meta, text) {

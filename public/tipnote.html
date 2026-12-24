@@ -11,8 +11,8 @@
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; display: flex; padding: 20px; background: radial-gradient(circle at 20% 10%, #3b1a6e, #07080d 70%); color: #f8fafc; font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Thai', sans-serif; }
         [hidden] { display: none !important; }
-        #note_form { display: flex; flex-direction: column; gap: 14px; }
         main { margin: auto; width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 18px; background: rgba(12, 14, 22, 0.85); border: 1px solid #2a3142; }
+        form, section { display: flex; flex-direction: column; gap: 14px; }
         h1 { font-size: 24px; margin: 0; }
         label { font-weight: 700; display: flex; flex-direction: column; gap: 6px; }
         input { font: inherit; font-weight: 400; padding: 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
@@ -20,6 +20,16 @@
         #error { color: #fca5a5; margin: 0; min-height: 1.5em; }
         button { font: inherit; font-weight: 700; padding: 12px 16px; border-radius: 10px; border: 0; background: #00b4a6; color: #04110f; cursor: pointer; }
         button:disabled { opacity: 0.5; }
+        .amounts { display: flex; gap: 8px; flex-wrap: wrap; }
+        .amounts button { background: #141926; color: #f8fafc; border: 1px solid #2a3142; padding: 8px 14px; }
+        #pay_amount { font-size: 48px; font-weight: 800; text-align: center; margin: 0; line-height: 1.1; }
+        #pay_extra { color: #fde68a; font-size: 14px; margin: 0; text-align: center; }
+        .way { border-top: 1px solid #2a3142; padding-top: 12px; }
+        .way b { display: block; }
+        #pay_qr { width: min(260px, 80%); align-self: center; border-radius: 12px; background: #fff; display: block; margin: 8px auto; }
+        #save_qr { display: block; text-align: center; color: #00f5d4; font-weight: 700; }
+        #status { text-align: center; font-weight: 700; padding: 12px; border-radius: 12px; background: #141926; margin: 0; }
+        #status.shown { background: #065f46; color: #ecfdf5; }
         .done { font-size: 20px; text-align: center; }
     </style>
 </head>
@@ -27,21 +37,46 @@
     <main>
         <form id="note_form" autocomplete="off">
             <h1>ใส่ชื่อขึ้นจอ 🎤</h1>
-            <p class="muted">โอนทิปแล้ว? ใส่ชื่อกับยอดที่โอน ชื่อจะขึ้นจอเมื่อยอดนั้นเข้าบัญชีวง (ราว 1 นาที)<br />Tipped already? Your name shows on the screen when that amount arrives.</p>
+            <p id="intro" class="muted">ใส่ชื่อกับยอดทิป แล้วโอน ชื่อของคุณจะขึ้นจอเมื่อยอดเข้า (ราว 1 นาที) · Type your name and the tip, then pay: your name shows on the screen when it arrives.</p>
             <label>ชื่อ · Name
                 <input id="name" maxlength="40" required placeholder="ชื่อเล่นก็ได้" />
             </label>
-            <label>ยอดที่โอน (บาท) · Amount (baht)
+            <label>ยอดทิป (บาท) · Tip (baht)
                 <input id="amount" inputmode="decimal" required placeholder="100" />
             </label>
+            <div class="amounts" aria-label="Quick amounts">
+                <button type="button" data-amount="20">฿20</button>
+                <button type="button" data-amount="50">฿50</button>
+                <button type="button" data-amount="100">฿100</button>
+                <button type="button" data-amount="200">฿200</button>
+            </div>
             <label>ข้อความ (ไม่ใส่ก็ได้) · Message (optional)
                 <input id="message" maxlength="100" placeholder="ขอเพลง… / เพลงเพราะมาก!" />
             </label>
             <p id="error" role="alert"></p>
-            <button id="send" type="submit">ส่ง · Send</button>
+            <button id="send" type="submit">ต่อไป · Next</button>
         </form>
-        <p id="done" class="done" role="status" hidden>ขอบคุณครับ! 🙏<br /><span class="muted">ชื่อของคุณจะขึ้นจอเมื่อยอดเงินเข้า · Your name shows when the tip arrives.</span></p>
+
+        <section id="pay" hidden>
+            <div id="pay_steps">
+            <p class="muted">โอนยอดนี้ · Pay exactly</p>
+            <p id="pay_amount"></p>
+            <p id="pay_extra" hidden></p>
+            <div class="way" id="way_qr" hidden>
+                <b>วิธีที่ 1: บันทึก QR นี้ แล้วเปิดในแอปธนาคาร (สแกนจากรูป)</b>
+                <span class="muted">ยอดใส่ไว้ให้แล้ว แค่กดยืนยัน · The amount is filled in: save the picture and scan it from your photos in the bank app.</span>
+                <img id="pay_qr" alt="PromptPay QR with the amount filled in" />
+                <a id="save_qr" download="tip-qr.png">บันทึกรูป QR · Save the QR</a>
+            </div>
+            <div class="way">
+                <b id="way_stage_title">วิธีที่ 2: สแกน QR บนจอเวที แล้วใส่ยอดนี้</b>
+                <span class="muted">Or scan the big QR on the stage screen and type this amount.</span>
+            </div>
+            </div>
+            <p id="status" role="status">⏳ รอยอดเข้า… ราว 1–2 นาทีหลังโอน · Waiting for your tip</p>
+        </section>
     </main>
+    <script src="/tip.js"></script>
     <script src="/tipnote.js"></script>
 </body>
 </html>

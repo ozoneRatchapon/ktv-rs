@@ -40,7 +40,8 @@ fn close<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, query:
 }
 
 /// How well a song matched, best first: its code, then the title (whole, start, inside), the artist (start,
-/// inside), an alias, and last a query whose words match separately ("artist title" typed in one box).
+/// inside), an alias, a query whose words match separately ("artist title" typed in one box), and last the label
+/// ("gmm", "smallroom": every song of that channel, after anything that matched the song itself).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Rank {
     Code,
@@ -51,6 +52,7 @@ enum Rank {
     ArtistInside,
     Alias,
     Words,
+    Label,
 }
 
 /// `key` is [`search_key`]: title, artist, then aliases, one per line.
@@ -78,11 +80,21 @@ fn matching<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, que
     }
     let words: Vec<String> = query.split_whitespace().map(normalize).filter(|w| !w.is_empty()).collect();
     let mut scratch = String::new();
+    // A dozen labels for thousands of songs: each label's name is normalised once per query. Two letters would
+    // match half the labels, so a label needs three.
+    let by_label = needle.chars().count() >= 3;
+    let mut labels: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
     let mut ranked: Vec<(Rank, &Song)> = songs
         .into_iter()
         .filter_map(|s| match s.code.contains(code) {
             true => Some((Rank::Code, s)),
-            false => rank(key_of(library, s, &mut scratch), &needle, &words).map(|r| (r, s)),
+            false => rank(key_of(library, s, &mut scratch), &needle, &words).map(|r| (r, s)).or_else(|| {
+                if !by_label {
+                    return None;
+                }
+                let hit = *labels.entry(s.channel.as_str()).or_insert_with(|| normalize(&s.channel).contains(needle.as_str()));
+                hit.then_some((Rank::Label, s))
+            }),
         })
         .collect();
     // Stable: equal ranks keep the given order (curated catalog first, then the library)

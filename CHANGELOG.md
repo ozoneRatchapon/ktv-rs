@@ -3,7 +3,17 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.58.0] - 2026-12-25
+## [0.59.0] - 2026-12-25
+### Added
+- Tip backdrop, **name first, then pay**: the small QR's page asks for a name and a tip (with ฿20 / ฿50 / ฿100 / ฿200 buttons). It answers with the exact amount to pay and a PromptPay QR with that amount filled in, to save and open from the photos in any bank app, or the payer scans the stage QR and types the amount. The amount is what they typed. Only when someone else is paying the same amount at that moment are a few satang added (for example ฿100.37), with a line saying why, so the two payments cannot be mixed up. The page then shows **"✓ ชื่อคุณขึ้นจอแล้ว"** when the screen has thanked them. Paying first and typing the name within 15 minutes still works.
+- Tip backdrop **thank-you strip**: the last names thanked ("ขอบคุณ · Thank you: เอ · บี"), kept by the room so a reloaded screen gets them back.
+- Tip backdrop **names only** option: hides payers' messages (nobody checks them before they show).
+- Songbook **label picker** ("All labels" beside the chips), a **Duets** chip (songs whose artist names a guest or a pair: "x", "ft.", "feat.", "&"), and **search by label** ("smallroom" lists that label's songs after anything that matches a song itself; three letters or more).
+- Settings **Labels in the songbook**: hide a label's songs from the songbook and search on this device (a typed code still plays them).
+### Changed
+- Names and tips are now paired in the room on the server, not on each screen, so every screen shows the same names.
+
+## [0.58.0] - 2026-12-25 (`d92248e1`)
 ### Added
 - Library refresh, 9,057 → 9,163 songs. New uploads from the official channels already in the library: GMM Karaoke +95, Muzik Move +4, Whattheduck +2 (its playlist had stopped being updated, so newer "[Official Karaoke]" uploads on the channel are now added one by one). New official channels: **MEAN** (4 songs, including a female-key version of ตัวแถม) and **Believe Records** (สิงโต นำโชค - อยู่ต่อเลยได้ไหม).
 ### Removed

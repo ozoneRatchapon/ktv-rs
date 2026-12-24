@@ -45,12 +45,25 @@ async function post_note(request, env) {
     return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
 }
 
+const CLAIM_ID = /^[a-z0-9]{6,24}$/;
+
+/** `GET /api/tip_note?room=<room>&claim=<id>`: the payer's page asks whether their name is on the screen yet. */
+function get_note_status(url, env) {
+    const room = url.searchParams.get('room') ?? '';
+    const claim = url.searchParams.get('claim') ?? '';
+    if (!ROOM_ID.test(room) || !CLAIM_ID.test(claim)) return text('Bad request', 400);
+    return env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/api/room/${room}?claim=${claim}`));
+}
+
 export default {
     /** `GET /api/room/<room>?role=booth|phone|board` with `Upgrade: websocket`, from a page on this site; `POST /api/tip`. */
     fetch(request, env) {
         const url = new URL(request.url);
         if (url.pathname === '/api/tip') return request.method === 'POST' ? post_tip(request, env) : text('Use POST', 405);
-        if (url.pathname === '/api/tip_note') return request.method === 'POST' ? post_note(request, env) : text('Use POST', 405);
+        if (url.pathname === '/api/tip_note') {
+            if (request.method === 'POST') return post_note(request, env);
+            return request.method === 'GET' ? get_note_status(url, env) : text('Use POST or GET', 405);
+        }
         const room = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1];
         if (!room || !ROOM_ID.test(room)) return text('Not found', 404);
         if (request.headers.get('Upgrade') !== 'websocket') return text('Expected a WebSocket', 426);

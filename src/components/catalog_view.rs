@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::catalog::{youtube_search_url, CATEGORIES};
+use crate::catalog::{channels, youtube_search_url, CATEGORIES};
 use crate::library::Library;
 use crate::picks::{Picks, Shelf};
 use crate::search;
@@ -21,9 +21,13 @@ pub fn CatalogView(
     on_toggle_favourite: EventHandler<String>,
     /// Opens the Add URL tab (offered when a search finds nothing close).
     on_add_url: EventHandler<()>,
+    /// Labels left out on this device (Settings).
+    hidden_channels: Vec<String>,
 ) -> Element {
     let mut shelf = use_signal(|| Shelf::All);
-    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Favourites, Shelf::Recent]
+    // One label only (None: every label not hidden)
+    let mut label = use_signal(|| None::<String>);
+    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
         .into_iter()
         .chain(CATEGORIES.into_iter().map(Shelf::Category))
         .collect();
@@ -31,11 +35,14 @@ pub fn CatalogView(
     // Cards rendered: the library has thousands of songs, so the list grows on demand
     let mut limit = use_signal(|| PAGE_SIZE);
     use_effect(move || {
-        let _ = (search_query.read(), shelf.read());
+        let _ = (search_query.read(), shelf.read(), label.read());
         limit.set(PAGE_SIZE);
     });
 
-    let on_shelf = picks.shelf(&catalog, library, &shelf());
+    let labels: Vec<String> =
+        channels(catalog.iter().chain(library.songs())).into_iter().filter(|c| !hidden_channels.contains(c)).collect();
+    let mut on_shelf = picks.shelf(&catalog, library, &shelf());
+    on_shelf.retain(|s| !hidden_channels.contains(&s.channel) && label.read().as_ref().is_none_or(|l| &s.channel == l));
     let hits = search::search(on_shelf.iter().copied(), library, &search_query());
     let total = hits.songs.len();
     let shown = total.min(limit());
@@ -64,8 +71,22 @@ pub fn CatalogView(
                     }
                 }
 
-                // Category chips
+                // Category chips, then one label
                 div { class: "category-chips",
+                    select {
+                        id: "label_filter",
+                        name: "label_filter",
+                        class: if label().is_some() { "chip label-select active" } else { "chip label-select" },
+                        aria_label: "Label",
+                        onchange: move |evt| {
+                            let value = evt.value();
+                            label.set((!value.is_empty()).then_some(value));
+                        },
+                        option { value: "", selected: label().is_none(), "All labels" }
+                        for name in labels {
+                            option { key: "{name}", value: "{name}", selected: label().as_deref() == Some(name.as_str()), "{name}" }
+                        }
+                    }
                     for choice in shelves {
                         button {
                             key: "{choice.label()}",
