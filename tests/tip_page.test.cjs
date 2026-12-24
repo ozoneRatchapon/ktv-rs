@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { DEFAULT_MESSAGE, ERRORS, masked, parse_settings, wasm_promptpay } = require('../public/tip.js');
+const { DEFAULT_MESSAGE, ERRORS, masked, parse_settings, wasm_promptpay, wasm_text_qr } = require('../public/tip.js');
 
 function wasm_path() {
     if (process.env.TIPQR_WASM) return process.env.TIPQR_WASM;
@@ -49,17 +49,25 @@ test('many QRs in a row do not leak or break memory', () => {
     assert.ok(wasm.memory.buffer.byteLength < 4 * 1024 * 1024, `${wasm.memory.buffer.byteLength}`);
 });
 
+test('a link becomes a QR too (the name page and the share link); too long a text makes none', () => {
+    const qr = wasm_text_qr(wasm);
+    const { svg } = qr('https://ktv.example/tipnote#r=DwBzhbb51LfusnSGBa_hqY');
+    assert.match(svg, /^<svg [^>]*viewBox="0 0 (\d+) \1"/);
+    assert.equal(qr('x'.repeat(5000)).error, 3);
+});
+
 test('only the last 4 digits are shown', () => {
     assert.equal(masked('081-234-5678'), '···5678');
     assert.equal(masked('12'), '');
 });
 
 test('settings survive bad or missing storage', () => {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true };
     assert.deepEqual(parse_settings(null), empty);
     assert.deepEqual(parse_settings('{oops'), empty);
     assert.deepEqual(parse_settings('[1]'), { ...empty });
-    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '' });
+    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true });
+    assert.equal(parse_settings('{"number":"1","names":false}').names, false);
     assert.deepEqual(parse_settings('{"number":5}'), empty);
 });
 

@@ -89,8 +89,56 @@ export async function room_of(key) {
 }
 
 /** Token bucket: `[allowed, next_bucket]`. A new phone starts full. */
-export function take_token(bucket, now) {
-    const { tokens, at } = bucket ?? { tokens: BUCKET_SIZE, at: now };
-    const refilled = Math.min(BUCKET_SIZE, tokens + Math.max(0, now - at) / REFILL_MS);
+export function take_token(bucket, now, size = BUCKET_SIZE, refill_ms = REFILL_MS) {
+    const { tokens, at } = bucket ?? { tokens: size, at: now };
+    const refilled = Math.min(size, tokens + Math.max(0, now - at) / refill_ms);
     return refilled >= 1 ? [true, { tokens: refilled - 1, at: now }] : [false, { tokens: refilled, at: now }];
 }
+
+/** A backdrop screen's only message: `hello` with the tip key, so only its holder hears the tips (the room id is
+ *  public: it is in the "leave your name" QR on the screen). */
+export function parse_board(text) {
+    const msg = parse(text, MAX_PHONE_MESSAGE);
+    return msg?.t === 'hello' && typeof msg.key === 'string' && ROOM_KEY.test(msg.key) ? { t: 'hello', key: msg.key } : null;
+}
+
+/** Payer's note for the band backdrop (public/tipnote.js): a name, a short message and the amount they paid. */
+export const MAX_NOTE_REQUEST = 1024;
+export const MAX_NOTE_NAME = 40;
+export const MAX_NOTE_MESSAGE = 100;
+/** Largest amount a note may claim, in satang (1,000,000 baht). */
+const MAX_NOTE_CENTS = 100_000_000;
+const AMOUNT = /^[0-9]{1,7}(?:\.[0-9]{1,2})?$/;
+
+/** Text for a big screen: no control or invisible format characters (bidi overrides, zero-width), spaces collapsed,
+ *  at most `max` characters. */
+export function clean_text(value, max) {
+    if (typeof value !== 'string') return '';
+    const plain = value.replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, ' ').replace(/\s+/g, ' ').trim();
+    return [...plain].slice(0, max).join('').trim();
+}
+
+/** "1,000.50" or "100" → satang (100050, 10000); null when it is not an amount. */
+export function cents_of(amount) {
+    const text = String(amount ?? '').replace(/,/g, '').trim();
+    if (!AMOUNT.test(text)) return null;
+    const [whole, part = ''] = text.split('.');
+    const cents = Number(whole) * 100 + Number(part.padEnd(2, '0'));
+    return cents > 0 && cents <= MAX_NOTE_CENTS ? cents : null;
+}
+
+/** `POST /api/tip_note` `{room, name, message, amount}` → `{room, name, message, cents}`, or null. A name is needed. */
+export function parse_note(text) {
+    const msg = parse(text, MAX_NOTE_REQUEST);
+    if (!msg || typeof msg.room !== 'string' || !ROOM_ID.test(msg.room)) return null;
+    const name = clean_text(msg.name, MAX_NOTE_NAME);
+    const cents = cents_of(msg.amount);
+    if (!name || cents === null) return null;
+    return { room: msg.room, name, message: clean_text(msg.message, MAX_NOTE_MESSAGE), cents };
+}
+
+/** Notes one room takes: a burst of `NOTE_BURST`, then one per `NOTE_REFILL_MS` (a crowd tipping after a song, not a
+ *  flood); and one per `NOTE_GAP_MS` from one address. */
+export const NOTE_BURST = 10;
+export const NOTE_REFILL_MS = 6000;
+export const NOTE_GAP_MS = 15_000;

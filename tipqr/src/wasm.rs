@@ -51,3 +51,17 @@ pub unsafe extern "C" fn promptpay_svg(ptr: *const u8, len: usize, out_len: *mut
     unsafe { out_len.write_unaligned(bytes.len() as u32) };
     Box::leak(bytes).as_mut_ptr()
 }
+
+/// Any text (a link) as a QR `<svg>`, like [`promptpay_svg`]; null when the text is too long for a QR.
+///
+/// # Safety
+/// `ptr` holds `len` bytes; `out_len` has 4 writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn text_svg(ptr: *const u8, len: usize, out_len: *mut u32) -> *mut u8 {
+    let Some(qr) = qr_path(unsafe { text(ptr, len) }) else {
+        return std::ptr::null_mut();
+    };
+    let bytes = svg(&qr).into_bytes().into_boxed_slice();
+    unsafe { out_len.write_unaligned(bytes.len() as u32) };
+    Box::leak(bytes).as_mut_ptr()
+}

@@ -16,18 +16,20 @@ const DEFAULT_MESSAGE = 'ขอบคุณที่ร่วมสนับส�
 /** Controls and the cursor hide after this long without a mouse move or touch. */
 const IDLE_MS = 3000;
 
-/** `promptpay(number)` over an instantiated `tipqr.wasm`: `{svg}` (the QR's `<svg>` markup) or `{error}` (a code in ERRORS). */
-function wasm_promptpay(wasm) {
-    return (number) => {
-        const bytes = new TextEncoder().encode(number);
+/** Runs `make(input, len, out_len)` of `tipqr.wasm` (`promptpay_svg` or `text_svg`) on `text`: `{svg}`, or
+ *  `{error}` (a code in ERRORS, from `check` when given; 3 when the wasm made nothing). */
+function wasm_svg(wasm, make, check) {
+    return (text) => {
+        const bytes = new TextEncoder().encode(text);
         const len = Math.max(bytes.length, 1);
         const input = wasm.text_buffer(len);
         new Uint8Array(wasm.memory.buffer, input, bytes.length).set(bytes);
         const size = wasm.text_buffer(4);
         try {
-            const error = wasm.promptpay_check(input, bytes.length);
+            const error = check?.(input, bytes.length);
             if (error) return { error };
-            const out = wasm.promptpay_svg(input, bytes.length, size);
+            const out = make(input, bytes.length, size);
+            if (!out) return { error: 3 };
             const count = new DataView(wasm.memory.buffer).getUint32(size, true);
             const svg = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, out, count));
             wasm.release_text(out, count);
@@ -39,20 +41,26 @@ function wasm_promptpay(wasm) {
     };
 }
 
+/** `promptpay(number)` over an instantiated `tipqr.wasm`: `{svg}` (the QR's `<svg>` markup) or `{error}` (a code in ERRORS). */
+const wasm_promptpay = (wasm) => wasm_svg(wasm, wasm.promptpay_svg, wasm.promptpay_check);
+/** `qr(text)`: any link as a QR `{svg}`. */
+const wasm_text_qr = (wasm) => wasm_svg(wasm, wasm.text_svg);
+
 /** The last 4 digits, so the band can check the number on screen without showing all of it. */
 function masked(number) {
     const digits = String(number).replace(/\D/g, '');
     return digits.length < 4 ? '' : `···${digits.slice(-4)}`;
 }
 
-/** Saved settings, or the empty ones when there are none or they cannot be read. */
+/** Saved settings, or the empty ones when there are none or they cannot be read. `names`: show the "leave your
+ *  name" QR (on unless turned off). */
 function parse_settings(text) {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true };
     try {
         const saved = JSON.parse(text ?? 'null');
         if (!saved || typeof saved !== 'object') return empty;
         const pick = (key) => (typeof saved[key] === 'string' ? saved[key] : empty[key]);
-        return { number: pick('number'), band: pick('band'), message: pick('message') };
+        return { number: pick('number'), band: pick('band'), message: pick('message'), names: saved.names !== false };
     } catch {
         return empty;
     }
@@ -78,6 +86,81 @@ function new_key() {
 async function room_of(key) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
     return base64url(new Uint8Array(digest)).slice(0, 22);
+}
+
+/** Link that sets up another screen the same way, key included (so it gets the thank-yous too): `/tip#setup=…`.
+ *  A fragment never reaches the server. */
+function share_link(origin, settings, key) {
+    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, k: key };
+    return `${origin}/tip#setup=${base64url(new TextEncoder().encode(JSON.stringify(data)))}`;
+}
+
+/** `{settings, key}` from a `share_link` fragment, or null. */
+function parse_share(hash) {
+    const code = String(hash ?? '').match(/^#setup=([A-Za-z0-9_-]+)$/)?.[1];
+    if (!code) return null;
+    try {
+        const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+        const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        if (!data || typeof data.n !== 'string' || typeof data.k !== 'string' || !KEY.test(data.k)) return null;
+        const text = (value) => (typeof value === 'string' ? value : '');
+        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false }, key: data.k };
+    } catch {
+        return null;
+    }
+}
+
+/** Payer's notes (public/tipnote.html) and bank tips meet by amount within this long. */
+const PAIR_MS = 15 * 60 * 1000;
+/** Notes kept waiting for their tip, newest kept. */
+const MAX_NOTES = 50;
+
+/** "1,000.50" or "100" → satang; null when not an amount. Same rule as `cents_of` in worker/protocol.js. */
+function cents_of(amount) {
+    const text = String(amount ?? '').replace(/,/g, '').trim();
+    if (!/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(text)) return null;
+    const [whole, part = ''] = text.split('.');
+    const cents = Number(whole) * 100 + Number(part.padEnd(2, '0'));
+    return cents > 0 && cents <= 100_000_000 ? cents : null;
+}
+
+const new_pairs = () => ({ notes: [], unnamed: [] });
+const forget_old = (pairs, now) => {
+    pairs.notes = pairs.notes.filter((n) => now - n.at <= PAIR_MS);
+    pairs.unnamed = pairs.unnamed.filter((t) => now - t.at <= PAIR_MS);
+};
+
+/** A bank tip arrived: the thank-you to show, named by the oldest waiting note of that amount, if any. */
+function pair_tip(pairs, tip, now) {
+    forget_old(pairs, now);
+    const cents = cents_of(tip.amount);
+    const i = pairs.notes.findIndex((n) => n.cents === cents);
+    if (i >= 0) {
+        const [note] = pairs.notes.splice(i, 1);
+        return { amount: tip.amount, from: tip.from, name: note.name, message: note.message };
+    }
+    pairs.unnamed.push({ amount: tip.amount, from: tip.from, cents, at: now });
+    return { amount: tip.amount, from: tip.from, name: '', message: '' };
+}
+
+/** A payer's note arrived: a named thank-you for the oldest tip of its amount that was shown without a name, or null
+ *  (the note waits for its tip: a note alone never shows, so only a real payment puts text on the screen). */
+function pair_note(pairs, note, now) {
+    forget_old(pairs, now);
+    const i = pairs.unnamed.findIndex((t) => t.cents === note.cents);
+    if (i >= 0) {
+        const [tip] = pairs.unnamed.splice(i, 1);
+        return { amount: tip.amount, from: tip.from, name: note.name, message: note.message };
+    }
+    pairs.notes.push({ name: note.name, message: note.message, cents: note.cents, at: now });
+    pairs.notes = pairs.notes.slice(-MAX_NOTES);
+    return null;
+}
+
+/** "ขอบคุณ คุณเอ 🎉", or the plain thank-you without a name. */
+function thanks_title(name) {
+    if (!name) return 'ขอบคุณสำหรับทิป 🎉';
+    return `ขอบคุณ ${name.startsWith('คุณ') ? name : `คุณ${name}`} 🎉`;
 }
 
 /** "1,000.00" → "฿1,000"; "100.50" → "฿100.50". */
@@ -135,6 +218,7 @@ function main() {
     const $ = (id) => document.getElementById(id);
     const [setup, board, form, error] = [$('setup'), $('board'), $('setup_form'), $('setup_error')];
     let promptpay = null;
+    let text_qr = null;
     let wake = null;
     let idle_timer = 0;
 
@@ -156,6 +240,7 @@ function main() {
         $('number').value = settings.number;
         $('band').value = settings.band;
         $('message').value = settings.message;
+        $('names').checked = settings.names;
         board.hidden = true;
         setup.hidden = false;
         document.body.classList.remove('idle');
@@ -171,6 +256,11 @@ function main() {
         $('board_message').textContent = settings.message;
         $('board_message').hidden = !settings.message;
         $('board_number').textContent = masked(settings.number);
+        $('note_card').hidden = !settings.names;
+        document.body.classList.toggle('with-names', settings.names);
+        if (settings.names) room_of(key).then((room) => {
+            $('note_qr').innerHTML = text_qr(`${location.origin}/tipnote#r=${room}`).svg ?? '';
+        });
         setup.hidden = true;
         board.hidden = false;
         poke();
@@ -178,10 +268,13 @@ function main() {
         return '';
     };
 
+    const form_settings = () => ({
+        number: $('number').value.trim(), band: $('band').value.trim(), message: $('message').value.trim(), names: $('names').checked,
+    });
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         if (!promptpay) return;
-        const settings = { number: $('number').value.trim(), band: $('band').value.trim(), message: $('message').value.trim() };
+        const settings = form_settings();
         const problem = show_board(settings);
         error.textContent = problem;
         if (!problem) localStorage.setItem(STORE, JSON.stringify(settings));
@@ -194,6 +287,14 @@ function main() {
     for (const name of ['mousemove', 'pointerdown', 'keydown']) document.addEventListener(name, () => !board.hidden && poke());
     document.addEventListener('visibilitychange', keep_awake);
 
+    // A share link from another screen (`share_link`): take its settings and key, then drop it from the address bar
+    const shared = parse_share(location.hash);
+    if (shared) {
+        localStorage.setItem(STORE, JSON.stringify(shared.settings));
+        localStorage.setItem(KEY_STORE, shared.key);
+    }
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+
     // Tip thank-you: the Apps Script posts bank emails to /api/tip with this key; the Worker sends them here
     let key = localStorage.getItem(KEY_STORE) ?? '';
     if (!KEY.test(key)) {
@@ -202,12 +303,16 @@ function main() {
     }
     const thanks = [];
     const seen = new Set();
+    const pairs = new_pairs();
     let thanking = false;
     const next_thanks = () => {
         if (thanking || thanks.length === 0) return;
         const tip = thanks.shift();
         thanking = true;
+        $('thanks_title').textContent = thanks_title(tip.name);
         $('thanks_amount').textContent = baht(tip.amount);
+        $('thanks_message').textContent = tip.message ? `“${tip.message}”` : '';
+        $('thanks_message').hidden = !tip.message;
         $('thanks_from').textContent = tip.from ? `จาก ${tip.from}` : '';
         $('thanks').hidden = false;
         setTimeout(() => {
@@ -224,18 +329,29 @@ function main() {
         socket = ws;
         ws.addEventListener('open', () => {
             tries = 0;
+            // Prove the key (worker/room.js `from_board`): the room id is public in the name QR, the key is not
+            ws.send(JSON.stringify({ t: 'hello', key }));
             $('live').hidden = false;
         });
         ws.addEventListener('message', (event) => {
-            let tip;
+            let msg;
             try {
-                tip = JSON.parse(event.data);
+                msg = JSON.parse(event.data);
             } catch {
                 return;
             }
-            if (tip?.t !== 'tip' || typeof tip.amount !== 'string' || typeof tip.id !== 'string' || seen.has(tip.id)) return;
-            seen.add(tip.id);
-            thanks.push({ amount: tip.amount, from: typeof tip.from === 'string' ? tip.from : '' });
+            if (typeof msg?.id !== 'string' || seen.has(msg.id)) return;
+            const now = Date.now();
+            let show = null;
+            if (msg.t === 'tip' && typeof msg.amount === 'string') {
+                show = pair_tip(pairs, { amount: msg.amount, from: typeof msg.from === 'string' ? msg.from : '' }, now);
+            } else if (msg.t === 'note' && typeof msg.name === 'string' && Number.isInteger(msg.cents)) {
+                const message = typeof msg.message === 'string' ? msg.message : '';
+                show = parse_settings(localStorage.getItem(STORE)).names ? pair_note(pairs, { name: msg.name, message, cents: msg.cents }, now) : null;
+            } else return;
+            seen.add(msg.id);
+            if (!show) return;
+            thanks.push(show);
             next_thanks();
         });
         ws.addEventListener('close', () => {
@@ -256,6 +372,7 @@ function main() {
         key = new_key();
         localStorage.setItem(KEY_STORE, key);
         show_script();
+        if ($('share').open) show_share();
         $('copy_script').textContent = 'Copy the script';
         const old = socket;
         socket = null;
@@ -265,11 +382,26 @@ function main() {
     show_script();
     connect();
 
+    // "Use on another screen": the same settings and key as a link and a QR (only for the band: it holds the key)
+    const show_share = () => {
+        const link = share_link(location.origin, form_settings(), key);
+        $('share_link').value = link;
+        $('share_qr').innerHTML = text_qr?.(link).svg ?? '';
+    };
+    $('share').addEventListener('toggle', () => $('share').open && show_share());
+    form.addEventListener('input', () => $('share').open && show_share());
+    $('copy_share').addEventListener('click', async () => {
+        $('share_link').select();
+        const done = await navigator.clipboard?.writeText($('share_link').value).then(() => true, () => false);
+        $('copy_share').textContent = done ? 'Copied ✓' : 'Select all and copy';
+    });
+
     const settings = parse_settings(localStorage.getItem(STORE));
     show_setup(settings);
     WebAssembly.instantiateStreaming(fetch('/tipqr.wasm'))
         .then(({ instance }) => {
             promptpay = wasm_promptpay(instance.exports);
+            text_qr = wasm_text_qr(instance.exports);
             $('show').disabled = false;
             if (settings.number) show_board(settings);
         })
@@ -287,7 +419,10 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, masked, new_key, parse_settings, room_of, wasm_promptpay };
+    module.exports = {
+        DEFAULT_MESSAGE, ERRORS, KEY, PAIR_MS, STORE, apps_script, baht, cents_of, masked, new_key, new_pairs, pair_note, pair_tip,
+        parse_settings, parse_share, room_of, share_link, thanks_title, wasm_promptpay, wasm_text_qr,
+    };
 } else {
     main();
 }
