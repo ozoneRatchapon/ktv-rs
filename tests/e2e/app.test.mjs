@@ -1559,8 +1559,14 @@ test('booth PromptPay tip: a number in Settings shows a Thai QR under the player
   await type('12345');
   await sleep(200);
   assert.equal(await page.eval(`document.querySelectorAll('.promptpay-strip').length`), 0, 'a short number shows no QR');
-  await type('080-123-4567');
+  // One key at a time, as a person types: every partial number must leave the app working (v0.56.0 panicked on "0")
+  await type('');
+  const number = '080-123-4567';
+  for (let end = 1; end <= number.length; end += 1) await type(number.slice(0, end));
   await page.wait_for(`!!document.querySelector('.promptpay-strip .promptpay-qr')`);
+  // The app still answers: another tab opens
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Keypad').click()`);
+  await page.wait_for(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Keypad')?.classList.contains('active')`);
   // Under the video, never over it (YouTube embed policy)
   const layout = JSON.parse(await page.eval(`JSON.stringify({ video: document.querySelector('.video-stage').getBoundingClientRect(), strip: document.querySelector('.promptpay-strip').getBoundingClientRect() })`));
   assert.ok(layout.strip.top >= layout.video.bottom - 1, `strip ${layout.strip.top} over video ${layout.video.bottom}`);

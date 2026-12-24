@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.56.1] - 2026-12-24
+### Fixed
+- Typing a PromptPay number in Settings froze the whole app at the first digit (nothing could be clicked, and it froze again on every reload while that digit was saved). Every partial number is now fine. The `/tip` backdrop had the same fault for a one-digit number.
+
 ## [0.56.0] - 2026-12-24 (`03229f81`)
 ### Added
 - **Tip PromptPay (Thai QR)** in Settings: type a PromptPay number and a QR for tips in baht shows in a corner under the player (never over the video); guests scan it with any Thai bank app and type the amount. Same QR code as the `/tip` band backdrop.

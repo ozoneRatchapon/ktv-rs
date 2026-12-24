@@ -83,3 +83,35 @@ fn qr_svg_is_square_and_has_the_quiet_zone() {
     assert!(markup.starts_with("<svg") && markup.ends_with("</svg>"));
     assert!(markup.contains(&format!(r#"viewBox="0 0 {0} {0}""#, qr.size)));
 }
+
+/// Settings parses on every keystroke: every prefix of a number, and odd input, must answer without panicking.
+#[test]
+fn every_keystroke_is_safe() {
+    for number in [
+        "0801234567",
+        "+66801234567",
+        "1234567890123",
+        "123456789012345",
+        "081-234-5678",
+    ] {
+        for end in 0..=number.len() {
+            let _ = parse_recipient(&number[..end]);
+        }
+    }
+    for odd in [
+        "0",
+        "6",
+        "66",
+        "+",
+        "-",
+        " ",
+        "+6",
+        "๐๘๑",
+        "0๘",
+        "08\u{0e48}",
+    ] {
+        let _ = parse_recipient(odd);
+    }
+    assert_eq!(parse_recipient("0"), Err(RecipientError::Length));
+    assert_eq!(parse_recipient("+"), Err(RecipientError::Empty));
+}
