@@ -31,8 +31,8 @@
         @media (prefers-reduced-motion: reduce) { .glow i { animation: none; } }
 
         /* Setup */
-        #setup { position: relative; z-index: 1; height: 100%; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 24px; }
-        #setup_form { width: min(460px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 18px; background: rgba(12, 14, 22, 0.82); border: 1px solid #2a3142; }
+        #setup { position: relative; z-index: 1; height: 100%; overflow: auto; display: flex; padding: 24px; }
+        #setup_form { margin: auto; width: min(460px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 18px; background: rgba(12, 14, 22, 0.82); border: 1px solid #2a3142; }
         h1 { font-size: 26px; margin: 0; }
         label { font-weight: 700; display: flex; flex-direction: column; gap: 6px; }
         input { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
@@ -60,6 +60,26 @@
             #qr { width: min(72vw, 52vh); }
         }
 
+        details { border-top: 1px solid #2a3142; padding-top: 12px; }
+        summary { cursor: pointer; font-weight: 700; }
+        .steps { padding-left: 20px; margin: 10px 0; display: flex; flex-direction: column; gap: 4px; }
+        .steps a { color: #00f5d4; }
+        textarea { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 8px; border-radius: 10px; border: 1px solid #2a3142; background: #0b0e16; color: #cbd5e1; resize: vertical; }
+        .row { display: flex; gap: 8px; margin: 8px 0; }
+
+        /* Tip thank-you: pops over the backdrop, the QR stays visible beside it */
+        /* Over the band name, never over the QR: people may be scanning right then */
+        #thanks { position: fixed; inset: 0; z-index: 3; display: flex; align-items: flex-end; justify-content: flex-start; padding: 6vmin; pointer-events: none; }
+        .thanks-card { max-width: calc(100vw - 6vmin - min(62vmin, 70vh) - 6vmin - 12vmin); }
+        @media (orientation: portrait) { #thanks { align-items: flex-start; justify-content: center; } .thanks-card { max-width: none; } }
+        .thanks-card { padding: 3vmin 6vmin; border-radius: 4vmin; text-align: center; background: linear-gradient(135deg, #f59e0b, #e11d74); color: #fff; box-shadow: 0 20px 80px rgba(225, 29, 116, 0.55); animation: pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+        .thanks-title { font-size: clamp(24px, 6vmin, 90px); font-weight: 700; }
+        #thanks_amount { font-size: clamp(48px, 16vmin, 240px); font-weight: 700; line-height: 1; margin: 1vmin 0; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.3); }
+        .thanks-sub { font-size: clamp(16px, 3.4vmin, 50px); }
+        @keyframes pop { from { transform: scale(0.4) translateY(-20vmin); opacity: 0; } to { transform: none; opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .thanks-card { animation: none; } }
+        .live { align-self: center; color: #4ade80; font-weight: 700; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+
         .controls { position: fixed; top: 16px; right: 16px; z-index: 2; display: flex; gap: 8px; transition: opacity 0.4s; }
         body.idle { cursor: none; }
         body.idle .controls { opacity: 0; pointer-events: none; }
@@ -82,6 +102,21 @@
             <label>Message
                 <input id="message" maxlength="120" />
             </label>
+            <details id="alerts">
+                <summary>Thank-you on screen when a tip arrives (SCB email alerts)</summary>
+                <ol class="muted steps">
+                    <li>Turn on SCB Easy's email alert for money received, to a Gmail address.</li>
+                    <li>Signed in as that Gmail, open <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> → <b>New project</b>, delete what is there and paste the script below.</li>
+                    <li>Choose <b>setup</b> at the top and press <b>Run</b>. Allow access (Google warns it is unverified: <b>Advanced</b> → <b>Go to</b> the project).</li>
+                    <li>Keep this page open on the screen. About a minute after a tip, it shows the amount and the payer's bank (SCB's email has no name).</li>
+                </ol>
+                <textarea id="script" readonly rows="6" spellcheck="false" aria-label="Google Apps Script"></textarea>
+                <div class="row">
+                    <button id="copy_script" type="button">Copy the script</button>
+                    <button id="new_key" type="button" title="The old script stops working; paste the new one">New key</button>
+                </div>
+                <p class="muted">The script holds this screen's private key: only it can post to this screen. The email goes to this site only to read the amount; nothing is stored.</p>
+            </details>
             <p id="offline" class="muted" hidden>✓ Saved on this device: it opens even without internet.</p>
             <p id="setup_error" role="alert"></p>
             <button id="show" class="primary" type="submit" disabled>Show the backdrop</button>
@@ -99,7 +134,15 @@
             <p class="scan">สแกนเพื่อให้ทิป<small>Scan with any Thai bank app to tip</small></p>
             <p id="board_number"></p>
         </div>
+        <div id="thanks" role="status" aria-live="polite" hidden>
+            <div class="thanks-card">
+                <div class="thanks-title">ขอบคุณสำหรับทิป 🎉</div>
+                <div id="thanks_amount"></div>
+                <div class="thanks-sub">Thank you for the tip! <span id="thanks_from"></span></div>
+            </div>
+        </div>
         <div class="controls">
+            <span id="live" class="live" hidden title="Tip thank-yous will show here">● Tips live</span>
             <button id="fullscreen" type="button">Full screen</button>
             <button id="edit" type="button">Edit</button>
         </div>

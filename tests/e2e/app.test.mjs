@@ -1508,3 +1508,35 @@ test('band tip backdrop: a PromptPay number shows a full-screen QR with the band
   assert.deepEqual(await page.eval(`window.__csp`), [], 'no CSP violations');
   assert.deepEqual(page.errors, []);
 }));
+
+test('band tip thank-you: an SCB money-received email posted with the screen key shows the amount on the backdrop once; a wrong key or another email shows nothing', () => with_page({ width: 1920, height: 1080 }, async (page) => {
+  await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
+  await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false`);
+  await page.eval(`(() => { document.getElementById('number').value = '0812345678'; document.getElementById('show').click(); })()`);
+  await page.wait_for(`!document.getElementById('board').hidden && !document.getElementById('live').hidden`, 15000);
+  const key = await page.eval(`localStorage.getItem('ktv.tip_key')`);
+  assert.match(key, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok((await page.eval(`document.getElementById('script').value`)).includes(`const KTV_KEY = '${key}';`), 'the script carries the key');
+  const subject = 'SCB Easy App: คุณได้รับเงินผ่านรายการพร้อมเพย์';
+  const body = 'เรียน คุณสมมติ ทดสอบ\n\nจาก: KBANK / xxxxxx1234\nจำนวน (บาท): 100.00\nเข้าบัญชี: xxxxxx5678\n';
+  const post = (msg) => fetch(new URL('/api/tip', app_url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
+  const wrong = await post({ key: 'W'.repeat(43), id: 'e2e-wrong', subject, body });
+  assert.deepEqual(await wrong.json(), { shown: 0 }, 'another key reaches no screen');
+  assert.equal((await post({ key, id: 'e2e-other', subject: 'SCB Easy App: login', body })).status, 422);
+  assert.equal((await post({ key: 'short', id: 'x', subject, body })).status, 400);
+  const id = `e2e-${Date.now()}`;
+  const answer = await post({ key, id, subject, body });
+  assert.deepEqual(await answer.json(), { shown: 1 });
+  await page.wait_for(`!document.getElementById('thanks').hidden`, 5000);
+  assert.equal(await page.eval(`document.getElementById('thanks_amount').textContent`), '฿100');
+  assert.equal(await page.eval(`document.getElementById('thanks_from').textContent`), 'จาก KBANK');
+  await sleep(700); // the pop-in animation
+  const covers_qr = await page.eval(`(() => { const a = document.querySelector('.thanks-card').getBoundingClientRect(), q = document.getElementById('qr').getBoundingClientRect();
+    return !(a.right <= q.left || a.left >= q.right || a.bottom <= q.top || a.top >= q.bottom); })()`);
+  assert.equal(covers_qr, false, 'the thank-you never covers the QR: people may be scanning');
+  // The same email again (the script retried) is not thanked twice
+  await post({ key, id, subject, body });
+  await page.wait_for(`document.getElementById('thanks').hidden`, 15000);
+  await sleep(1500);
+  assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true);
+}));
