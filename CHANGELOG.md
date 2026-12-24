@@ -3,7 +3,15 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.59.1] - 2026-12-25
+## [0.60.0] - 2026-12-25
+### Added
+- **Unofficial uploads** (the owner's call): fan and MIDI karaoke channels fill in songs no label has an official karaoke of. SINGTHAI +162 and KIA Midi +215, plus single picks from Karaoke ดนตรีต้นฉบับ, จอฟ้าคาราโอเกะ, พัชรมัย แมนเมือง and Like Music Studio. A song that any official channel (or the curated catalog) already has is never taken from them (38 skipped this time); key-shifted copies are skipped too. They carry a yellow **Unofficial** tag. Settings → **Unofficial uploads** turns them all off on a device, and they also appear in the label list as "(unofficial)".
+- **Lipta** (official channel): 4 karaoke songs.
+- Original-vocal suggestion for ไอติม (Skibidi) - JUEPAK, its official MV. It still needs lining up by ear in the timing tools before singers can switch to it.
+### Changed
+- Library 9,163 → 9,548 songs.
+
+## [0.59.1] - 2026-12-25 (`524b3d19`)
 ### Changed
 - Tip name page, clearer: one form ("ส่งชื่อ", before or after paying), then a status at the top ("⏳ รอยอด ฿100 เข้า…" → "✓ ชื่อคุณขึ้นจอแล้ว") and two plain lines: not paid yet, scan the big stage QR and pay this amount; paid already, nothing to do. The QR with the amount filled in is folded under "หรือใช้ QR ในมือถือนี้". Its **Save the picture** button opens the phone's share sheet (on an iPhone, "Save Image" puts it straight in Photos), or says to press and hold the picture where sharing files is not possible. No more file download into the browser.
 - **← Change name or amount** goes back to the form; sending again replaces the earlier name, so it no longer holds that amount.

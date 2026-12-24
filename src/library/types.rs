@@ -20,6 +20,9 @@ pub struct LibraryChannel {
     /// Per-song genre by karaoke video id, from the label channel its official video is on (tools/match_mv.py).
     #[serde(default)]
     pub genres: std::collections::HashMap<String, String>,
+    /// A fan or MIDI karaoke channel, not the label's: shown as "Unofficial", only for songs no label has.
+    #[serde(default)]
+    pub unofficial: bool,
     pub songs: Vec<LibraryRow>,
 }
 

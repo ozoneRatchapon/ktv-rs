@@ -3292,3 +3292,14 @@ details.tuning-score {
     opacity: 0.55;
     text-decoration: line-through;
 }
+
+/* A fan or MIDI karaoke upload (no official karaoke of the song yet) */
+.unofficial-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: #fcd34d;
+    border: 1px solid rgba(252, 211, 77, 0.45);
+    background: rgba(252, 211, 77, 0.08);
+}

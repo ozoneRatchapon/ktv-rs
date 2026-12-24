@@ -60,6 +60,9 @@ pub fn QuickSearch(
                         span { class: "song-code-tag", "#{song.code}" }
                         span { class: "quick-search-title", lang: "th", "{song.title}" }
                         span { class: "quick-search-artist", lang: "th", "{song.artist}" }
+                        if crate::library::is_unofficial(&song.channel) {
+                            span { class: "unofficial-badge", "Unofficial" }
+                        }
                     }
                     div { class: "card-actions",
                         button {

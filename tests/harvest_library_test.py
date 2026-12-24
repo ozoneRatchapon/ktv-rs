@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from harvest_library import (  # noqa: E402
     assign_codes, one_per_song, parse_artist_first, parse_gmm, parse_lit, parse_one31, parse_smallroom, parse_tero, parse_title_colon,
-    parse_party_tyme, parse_title_first, parse_vevo, retire_codes, parse_mean, parse_karaoke_version)
+    parse_party_tyme, parse_title_first, parse_vevo, retire_codes, parse_mean, parse_karaoke_version,
+    parse_lipta, parse_kia, parse_singthai, parse_any_karaoke, parse_artist_first_karaoke, song_core, drop_covered)
 
 
 class ParseNewChannels(unittest.TestCase):
@@ -26,6 +27,38 @@ class ParseNewChannels(unittest.TestCase):
     def test_whattheduck_special_version(self):
         self.assertEqual(parse_artist_first("BOWKYLION x โจอี้ ภูวศิษฐ์ - นาฬิกาทราย (sign) | SPECIAL VERSION [Official Karaoke]"),
                          ("นาฬิกาทราย (sign) (Special Version)", "BOWKYLION x โจอี้ ภูวศิษฐ์", ""))
+
+
+class Unofficial(unittest.TestCase):
+    def test_lipta_layouts(self):
+        self.assertEqual(parse_lipta("ทักครับ - Lipta feat. GUYGEEGEE (KARAOKE)"), ("ทักครับ", "Lipta feat. GUYGEEGEE", ""))
+        self.assertEqual(parse_lipta("[Karaoke] Lipta - หมอกร้าย feat. Fongbeer & Kob the X factor"),
+                         ("หมอกร้าย", "Lipta feat. Fongbeer & Kob the X factor", ""))
+        self.assertEqual(parse_lipta("Lipta - ไม่คิด [Karaoke]"), ("ไม่คิด", "Lipta", ""))
+
+    def test_kia_skips_key_copies(self):
+        self.assertEqual(parse_kia("ไอติม (Skibidi) 【คาราโอเกะ】 JUEPAK"), ("ไอติม (Skibidi)", "JUEPAK", ""))
+        self.assertIsNone(parse_kia("ไอติม (Skibidi) 【คีย์ผู้หญิง + 4】【คาราโอเกะ】 JUEPAK"))
+
+    def test_singthai_and_picks(self):
+        self.assertEqual(parse_singthai("[KARAOKE] ออกมายัง? - ANATOMY RABBIT | Are you out yet?"),
+                         ("ออกมายัง?", "ANATOMY RABBIT", "Are you out yet?"))
+        self.assertEqual(parse_any_karaoke("ลบไม่ได้ช่วยให้ลืม(คาราโอเกะ)-INK WARUNTORN X BILLKIN"),
+                         ("ลบไม่ได้ช่วยให้ลืม", "INK WARUNTORN X BILLKIN", ""))
+        self.assertEqual(parse_any_karaoke("ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ"), ("ฉันต้องคู่กับเธอ", "Room 39", ""))
+        self.assertEqual(parse_artist_first_karaoke("BOWKYLION Ft. Jeff Satur - ลามปาม (circus) |【KARAOKE】"),
+                         ("ลามปาม (circus)", "BOWKYLION Ft. Jeff Satur", ""))
+
+    def test_an_official_upload_always_wins(self):
+        self.assertEqual(song_core("ลามปาม (circus)", "BOWKYLION Ft. Jeff Satur"), song_core("ลามปาม", "BOWKYLION"))
+        library = {"channels": [
+            {"name": "Label", "unofficial": False, "songs": [["a", 1, 200, "ลบไม่ได้ช่วยให้ลืม (Erase)", "INK WARUNTORN", ""]]},
+            {"name": "Fan", "unofficial": True, "songs": [["b", 2, 200, "ลบไม่ได้ช่วยให้ลืม", "INK WARUNTORN X BILLKIN", ""],
+                                                          ["c", 3, 200, "เพลงใหม่", "ใครสักคน", ""]]},
+            {"name": "Fan 2", "unofficial": True, "songs": [["d", 4, 200, "เพลงใหม่", "ใครสักคน", ""]]},
+        ]}
+        drop_covered(library, [])
+        self.assertEqual([row[0] for ch in library["channels"] for row in ch["songs"]], ["a", "c"])
 
 
 class ParseGmm(unittest.TestCase):

@@ -8,10 +8,29 @@ use crate::types::Song;
 pub const ID_PREFIX: &str = "yt_";
 
 static LIBRARY: OnceLock<Songbook> = OnceLock::new();
+/// Channels the library marks unofficial (filled by [`parse`]).
+static UNOFFICIAL: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The song's channel is a fan or MIDI karaoke channel, not a label's (`"unofficial": true` in the library).
+pub fn is_unofficial(channel: &str) -> bool {
+    UNOFFICIAL.lock().is_ok_and(|names| names.iter().any(|n| n == channel))
+}
+
+/// Every unofficial channel in the library.
+pub fn unofficial_channels() -> Vec<String> {
+    UNOFFICIAL.lock().map(|names| names.clone()).unwrap_or_default()
+}
 
 /// Songs from `assets/library.json`, in file order (channel, then code).
 pub fn parse(json: &str) -> Result<Vec<Song>, serde_json::Error> {
     let file: LibraryFile = serde_json::from_str(json)?;
+    if let Ok(mut names) = UNOFFICIAL.lock() {
+        for channel in file.channels.iter().filter(|c| c.unofficial) {
+            if !names.contains(&channel.name) {
+                names.push(channel.name.clone());
+            }
+        }
+    }
     let songs = file.channels.into_iter().flat_map(|channel| {
         let (name, intro_skip_secs, genre, genres) = (channel.name, channel.intro_skip_secs, channel.genre, channel.genres);
         channel.songs.into_iter().map(move |LibraryRow(youtube_id, code, duration_secs, title, artist, alias)| Song {

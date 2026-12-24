@@ -115,6 +115,16 @@ test('labels and duets: pick one label, list duets, hide a label in Settings (go
   await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Songbook').click()`);
   await page.wait_for(`${count} < 200`);
   assert.equal(await page.eval(`[...document.querySelectorAll('#label_filter option')].some((o) => o.value === 'Smallroom Karaoke')`), false, 'not offered either');
+  // Unofficial uploads: marked, and one switch leaves them all out
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'ไอติม'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`[...document.querySelectorAll('.song-card')].some((c) => c.textContent.includes('KIA Midi') && c.querySelector('.unofficial-badge'))`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
+  await page.wait_for(`!!document.getElementById('unofficial_toggle')`);
+  await page.eval(`document.getElementById('unofficial_toggle').click()`);
+  await page.wait_for(`JSON.parse(localStorage.getItem('ktv.settings.v1')).hide_unofficial === true`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Songbook').click()`);
+  await page.wait_for(`!!document.querySelector('.song-card') || !!document.querySelector('.missing-song')`);
+  assert.equal(await page.eval(`document.querySelectorAll('.unofficial-badge').length`), 0, 'unofficial uploads left out');
 }));
 
 test('search with nothing close: offers a YouTube search for the words and the Add URL tab', () => with_page({}, async (page) => {

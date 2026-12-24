@@ -262,3 +262,13 @@ fn duets_shelf_has_guest_and_pair_songs_only() {
     assert!(!is_duet(&pair("Bodyslam")));
     assert!(!is_duet(&pair("Xavier")));
 }
+
+#[test]
+fn unofficial_channels_are_marked_and_can_be_left_out() {
+    let _ = lib();
+    assert!(library::is_unofficial("SINGTHAI") && library::is_unofficial("KIA Midi"));
+    assert!(!library::is_unofficial("GMM Karaoke"));
+    let settings = app::types::AppSettings { hide_unofficial: true, ..Default::default() };
+    assert!(settings.hidden_labels().iter().any(|c| c == "SINGTHAI"));
+    assert!(app::types::AppSettings::default().hidden_labels().is_empty());
+}
