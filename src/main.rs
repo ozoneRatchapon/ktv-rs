@@ -53,6 +53,8 @@ const LIBRARY_JSON: Asset = asset!("/assets/library.json");
 const MV_GUIDES_JSON: Asset = asset!("/assets/mv_guides.json");
 /// Volume change per tap on a phone remote (a phone is tapped less often than a key is pressed).
 const PHONE_VOLUME_STEP: i32 = 10;
+/// Still this long in fullscreen and the controls fold away (see `fs_idle`).
+const FS_IDLE_MS: f64 = 3000.0;
 /// The MC waits this long before announcing a song, so the last take's score is said first.
 const MC_SONG_UP_DELAY_MS: i32 = 400;
 
@@ -84,8 +86,8 @@ fn demo_session() -> Session {
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(|| storage::load::<AppSettings>(SETTINGS_KEY).unwrap_or_default());
-    // Open on every visit until closed once
-    let mut show_help = use_signal(move || !settings.peek().seen_shortcuts);
+    // Open on every visit until closed once; never by itself on a touch screen (no keyboard to learn)
+    let mut show_help = use_signal(move || !settings.peek().seen_shortcuts && !app::browser::touch_only());
     // A medley shared by link (`#medley=…`): read once, then dropped from the address bar so a reload does not
     // offer it again; the page opens on the Queue tab, where the medley builder offers it
     let shared_medley = use_signal(|| {
@@ -193,6 +195,32 @@ fn App() -> Element {
             }
         });
     });
+    // In fullscreen the controls fold away after a few still seconds, so the video takes the screen: a layout change,
+    // nothing drawn over YouTube. A move over the strip left under the video, a tap or a key brings them back.
+    let last_poke = use_hook(|| Rc::new(std::cell::Cell::new(0.0_f64)));
+    let mut fs_idle = use_signal(|| false);
+    use_future({
+        let last_poke = last_poke.clone();
+        move || {
+            let last_poke = last_poke.clone();
+            async move {
+                loop {
+                    app::browser::sleep_ms(500).await;
+                    let idle = *is_fullscreen.peek() && js_sys::Date::now() - last_poke.get() > FS_IDLE_MS;
+                    if *fs_idle.peek() != idle {
+                        fs_idle.set(idle);
+                    }
+                }
+            }
+        }
+    });
+    let poke = move || {
+        last_poke.set(js_sys::Date::now());
+        let mut idle = fs_idle;
+        if *idle.peek() {
+            idle.set(false);
+        }
+    };
 
     // Sleep-time compute (pre-anticipates next recommended songs during playback)
     // Candidates: the booth's catalog first, then the full library once it has loaded
@@ -548,7 +576,17 @@ fn App() -> Element {
             // Main Split Stage
             main { class: "ktv-split-stage",
                 // Left / Main Player Viewport
-                section { class: "stage-player-side",
+                section {
+                    class: if fs_idle() { "stage-player-side fs-idle" } else { "stage-player-side" },
+                    onmousemove: {
+                        let poke = poke.clone();
+                        move |_| poke()
+                    },
+                    onpointerdown: {
+                        let poke = poke.clone();
+                        move |_| poke()
+                    },
+                    onkeydown: move |_| poke(),
                     Player {
                         current_item: current_song(),
                         take_started_at: song_started_at(),
@@ -653,6 +691,7 @@ fn App() -> Element {
                                 on_queue_next_song: handle_queue_next_song,
                                 picks: picks(),
                                 on_toggle_favourite: move |id: String| picks.write().toggle_favourite(&id),
+                                on_add_url: move |_| active_tab.set(KtvTab::CustomAdd),
                             }
                         },
                         KtvTab::Queue => rsx! {

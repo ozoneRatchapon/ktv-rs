@@ -54,10 +54,24 @@
         .card .scan { font-size: clamp(16px, 3vmin, 44px); font-weight: 700; margin: 0; text-align: center; }
         .card .scan small { display: block; font-size: 0.6em; font-weight: 400; color: #475569; }
         #board_number { font-size: clamp(12px, 2vmin, 26px); color: #64748b; margin: 0; }
+        /* "Leave your name": a small second QR inside the card, so a thank-you never covers it either */
+        body.with-names #qr { width: min(52vmin, 58vh); }
+        #note_card { display: flex; align-items: center; gap: 1.6vmin; border-top: 1px solid #e2e8f0; padding-top: 1.6vmin; width: 100%; justify-content: center; }
+        #note_qr { width: min(13vmin, 15vh); aspect-ratio: 1; flex: 0 0 auto; }
+        #note_qr svg { width: 100%; height: 100%; display: block; }
+        #note_card p { margin: 0; font-size: clamp(13px, 2.3vmin, 34px); font-weight: 700; line-height: 1.25; }
+        #note_card small { display: block; font-size: 0.7em; font-weight: 400; color: #475569; }
+        .check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+        .check input { margin-top: 5px; }
+        #share_qr { width: 180px; background: #fff; border-radius: 10px; margin: 8px 0; }
+        #share_qr svg { width: 100%; display: block; }
+        #share_link { width: 100%; font-size: 12px; }
+        .warn { color: #fcd34d; }
         @media (orientation: portrait) {
             #board { flex-direction: column; text-align: center; }
             .words { flex: 0 0 auto; max-width: none; }
             #qr { width: min(72vw, 52vh); }
+            body.with-names #qr { width: min(66vw, 44vh); }
         }
 
         details { border-top: 1px solid #2a3142; padding-top: 12px; }
@@ -102,6 +116,9 @@
             <label>Message
                 <input id="message" maxlength="120" />
             </label>
+            <label class="check"><input id="names" type="checkbox" checked />
+                <span>Payers can put their name on screen<span class="muted">A small second QR: after paying they type their name and the amount, and the thank-you shows the name when that amount arrives. Names show only for a real payment.</span></span>
+            </label>
             <details id="alerts">
                 <summary>Thank-you on screen when a tip arrives (SCB email alerts)</summary>
                 <ol class="muted steps">
@@ -116,6 +133,14 @@
                     <button id="new_key" type="button" title="The old script stops working; paste the new one">New key</button>
                 </div>
                 <p class="muted">The script holds this screen's private key: only it can post to this screen. The email goes to this site only to read the amount; nothing is stored.</p>
+            </details>
+            <details id="share">
+                <summary>Use on another screen</summary>
+                <p class="muted">Open this link (or scan the code) on another screen: it shows the same backdrop and gets the same thank-yous, with nothing to set up.</p>
+                <div id="share_qr"></div>
+                <input id="share_link" readonly aria-label="Link for another screen" />
+                <div class="row"><button id="copy_share" type="button">Copy the link</button></div>
+                <p class="muted warn">The link holds this screen's private key: give it only to the band. "New key" above makes old links stop working.</p>
             </details>
             <p id="offline" class="muted" hidden>✓ Saved on this device: it opens even without internet.</p>
             <p id="setup_error" role="alert"></p>
@@ -133,11 +158,16 @@
             <div id="qr"></div>
             <p class="scan">สแกนเพื่อให้ทิป<small>Scan with any Thai bank app to tip</small></p>
             <p id="board_number"></p>
+            <div id="note_card" hidden>
+                <div id="note_qr"></div>
+                <p>โอนแล้ว? สแกนใส่ชื่อขึ้นจอ<small>Paid? Scan to put your name up</small></p>
+            </div>
         </div>
         <div id="thanks" role="status" aria-live="polite" hidden>
             <div class="thanks-card">
-                <div class="thanks-title">ขอบคุณสำหรับทิป 🎉</div>
+                <div id="thanks_title" class="thanks-title">ขอบคุณสำหรับทิป 🎉</div>
                 <div id="thanks_amount"></div>
+                <div id="thanks_message" class="thanks-sub" hidden></div>
                 <div class="thanks-sub">Thank you for the tip! <span id="thanks_from"></span></div>
             </div>
         </div>

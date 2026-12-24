@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::catalog::CATEGORIES;
+use crate::catalog::{youtube_search_url, CATEGORIES};
 use crate::library::Library;
 use crate::picks::{Picks, Shelf};
 use crate::search;
@@ -19,6 +19,8 @@ pub fn CatalogView(
     on_queue_next_song: EventHandler<Song>,
     picks: Picks,
     on_toggle_favourite: EventHandler<String>,
+    /// Opens the Add URL tab (offered when a search finds nothing close).
+    on_add_url: EventHandler<()>,
 ) -> Element {
     let mut shelf = use_signal(|| Shelf::All);
     let shelves: Vec<Shelf> = [Shelf::All, Shelf::Favourites, Shelf::Recent]
@@ -102,6 +104,20 @@ pub fn CatalogView(
                 }
                 if hits.fuzzy {
                     span { class: "retyped-text", role: "status", "No exact match: showing the closest (a typo or two)" }
+                }
+            }
+            if !search_query().trim().is_empty() && (total == 0 || hits.fuzzy) {
+                div { class: "missing-song", role: "note",
+                    span { "Not in the songbook?" }
+                    a {
+                        class: "ctrl-btn",
+                        href: youtube_search_url(&search_query()),
+                        target: "_blank",
+                        rel: "noopener",
+                        "Find it on YouTube ↗"
+                    }
+                    button { class: "ctrl-btn", onclick: move |_| on_add_url.call(()), "Add URL" }
+                    span { class: "shelf-hint", "Copy the video's link, then paste it in Add URL." }
                 }
             }
 

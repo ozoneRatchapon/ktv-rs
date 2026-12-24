@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ใส่ชื่อขึ้นจอ · KTV-RS</title>
+    <meta name="description" content="Put your name on the band's screen with your tip." />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.ico" />
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: flex; padding: 20px; background: radial-gradient(circle at 20% 10%, #3b1a6e, #07080d 70%); color: #f8fafc; font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Thai', sans-serif; }
+        [hidden] { display: none !important; }
+        #note_form { display: flex; flex-direction: column; gap: 14px; }
+        main { margin: auto; width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 18px; background: rgba(12, 14, 22, 0.85); border: 1px solid #2a3142; }
+        h1 { font-size: 24px; margin: 0; }
+        label { font-weight: 700; display: flex; flex-direction: column; gap: 6px; }
+        input { font: inherit; font-weight: 400; padding: 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
+        .muted { color: #a3aec2; font-size: 14px; margin: 0; font-weight: 400; }
+        #error { color: #fca5a5; margin: 0; min-height: 1.5em; }
+        button { font: inherit; font-weight: 700; padding: 12px 16px; border-radius: 10px; border: 0; background: #00b4a6; color: #04110f; cursor: pointer; }
+        button:disabled { opacity: 0.5; }
+        .done { font-size: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+    <main>
+        <form id="note_form" autocomplete="off">
+            <h1>ใส่ชื่อขึ้นจอ 🎤</h1>
+            <p class="muted">โอนทิปแล้ว? ใส่ชื่อกับยอดที่โอน ชื่อจะขึ้นจอเมื่อยอดนั้นเข้าบัญชีวง (ราว 1 นาที)<br />Tipped already? Your name shows on the screen when that amount arrives.</p>
+            <label>ชื่อ · Name
+                <input id="name" maxlength="40" required placeholder="ชื่อเล่นก็ได้" />
+            </label>
+            <label>ยอดที่โอน (บาท) · Amount (baht)
+                <input id="amount" inputmode="decimal" required placeholder="100" />
+            </label>
+            <label>ข้อความ (ไม่ใส่ก็ได้) · Message (optional)
+                <input id="message" maxlength="100" placeholder="ขอเพลง… / เพลงเพราะมาก!" />
+            </label>
+            <p id="error" role="alert"></p>
+            <button id="send" type="submit">ส่ง · Send</button>
+        </form>
+        <p id="done" class="done" role="status" hidden>ขอบคุณครับ! 🙏<br /><span class="muted">ชื่อของคุณจะขึ้นจอเมื่อยอดเงินเข้า · Your name shows when the tip arrives.</span></p>
+    </main>
+    <script src="/tipnote.js"></script>
+</body>
+</html>

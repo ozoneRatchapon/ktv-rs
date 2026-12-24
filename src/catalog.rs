@@ -87,3 +87,17 @@ pub fn upsert_custom(catalog: &mut Vec<Song>, mut song: Song) -> Result<Song, Cu
     }
     Ok(song)
 }
+
+/// YouTube search for a song missing from the songbook (`<query> karaoke`), so a guest can find one and Add URL it.
+pub fn youtube_search_url(query: &str) -> String {
+    let wanted = format!("{} karaoke", query.trim());
+    let encoded: String = wanted
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    format!("https://www.youtube.com/results?search_query={encoded}")
+}

@@ -1,7 +1,7 @@
 // KTV-RS Worker. Static assets (the Dioxus build in ./dist) are served by Cloudflare before this script runs;
 // only `/api/*` reaches it (`run_worker_first` in wrangler.jsonc). Two APIs: the phone remote's room socket, and the
 // band backdrop's tip thank-you (a bank email posted by the owner's Apps Script, shown on their /tip screen).
-import { ROOM_ID, room_of } from './protocol.js';
+import { MAX_NOTE_REQUEST, ROOM_ID, parse_note, room_of } from './protocol.js';
 import { MAX_TIP_REQUEST, parse_bank_email, parse_tip_request } from './tip.js';
 
 export { Room } from './room.js';
@@ -28,11 +28,29 @@ async function post_tip(request, env) {
     return json(await answer.json());
 }
 
+/** `POST /api/tip_note` `{room, name, message, amount}` from the payer's page (public/tipnote.html) on this site:
+ *  the screens show the name when a tip of that amount arrives. Anyone with the screen's QR may post, so it is
+ *  cleaned, capped and rate-limited (worker/room.js `note`). */
+async function post_note(request, env) {
+    if (request.headers.get('Origin') !== new URL(request.url).origin) return text('Forbidden', 403);
+    if (Number(request.headers.get('content-length') ?? 0) > MAX_NOTE_REQUEST) return text('Too large', 413);
+    const note = parse_note(await request.text());
+    if (!note) return text('Bad request', 400);
+    const stub = env.ROOM.get(env.ROOM.idFromName(note.room));
+    const answer = await stub.fetch(new Request(`https://room/api/room/${note.room}`, {
+        method: 'POST',
+        headers: { 'x-ktv-from': request.headers.get('CF-Connecting-IP') ?? '' },
+        body: JSON.stringify({ t: 'note', name: note.name, message: note.message, cents: note.cents }),
+    }));
+    return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
+}
+
 export default {
     /** `GET /api/room/<room>?role=booth|phone|board` with `Upgrade: websocket`, from a page on this site; `POST /api/tip`. */
     fetch(request, env) {
         const url = new URL(request.url);
         if (url.pathname === '/api/tip') return request.method === 'POST' ? post_tip(request, env) : text('Use POST', 405);
+        if (url.pathname === '/api/tip_note') return request.method === 'POST' ? post_note(request, env) : text('Use POST', 405);
         const room = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1];
         if (!room || !ROOM_ID.test(room)) return text('Not found', 404);
         if (request.headers.get('Upgrade') !== 'websocket') return text('Expected a WebSocket', 426);

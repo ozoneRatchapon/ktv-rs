@@ -111,6 +111,20 @@ pub fn is_speaking() -> bool {
     }
 }
 
+/// A touch screen with no mouse (phone, tablet): keyboard help is no use there. `false` on the host.
+pub fn touch_only() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.match_media("(hover: none) and (pointer: coarse)").ok().flatten())
+            .is_some_and(|query| query.matches())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
 /// This page's origin (`https://host`), for links a phone opens. `None` on the host.
 pub fn page_origin() -> Option<String> {
     #[cfg(target_arch = "wasm32")]

@@ -3,7 +3,10 @@
 // lives in attachments (they survive hibernation); the only stored value is the last booth state, deleted by an
 // alarm a day after the booth was last heard from. No names, no history.
 import { DurableObject } from 'cloudflare:workers';
-import { CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, parse_booth, parse_phone, room_of, take_token } from './protocol.js';
+import {
+    CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_BURST, NOTE_GAP_MS, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
+    room_of, take_token,
+} from './protocol.js';
 
 const STATE_KEY = 'state';
 const OPEN = 1;
@@ -17,22 +20,25 @@ function send(ws, text) {
 }
 
 export class Room extends DurableObject {
-    /** Upgrade to a WebSocket (the Worker has checked the path, `role` and Origin), or a tip from the Worker's
-     *  `POST /api/tip` (key checked there) for the band backdrop's screens. */
+    /** Upgrade to a WebSocket (the Worker has checked the path, `role` and Origin), or, for the band backdrop's
+     *  screens, a tip from `POST /api/tip` (key checked there) or a payer's note from `POST /api/tip_note`. */
     async fetch(request) {
-        if (request.method === 'POST') return this.tip(await request.text());
+        if (request.method === 'POST') {
+            const msg = await request.json();
+            return msg.t === 'note' ? this.note(msg, request.headers.get('x-ktv-from') ?? '') : this.tip(JSON.stringify(msg));
+        }
         const url = new URL(request.url);
         const role = url.searchParams.get('role');
         const room = url.pathname.split('/').pop();
         if (role === 'phone' && this.ctx.getWebSockets('phone').length >= MAX_PHONES) {
             return new Response('Room full', { status: 429 });
         }
-        if (role === 'board' && this.ctx.getWebSockets('board').length >= MAX_BOARDS) {
+        if (role === 'board' && this.boards().length >= MAX_BOARDS) {
             return new Response('Too many screens', { status: 429 });
         }
-        if (role === 'booth') {
-            // A guest knows the room id (it is in the QR) but not the key: unproven booth sockets never pile up
-            const pending = this.ctx.getWebSockets('booth').filter((b) => !b.deserializeAttachment().authed);
+        if (role === 'booth' || role === 'board') {
+            // A guest knows the room id (it is in the QR) but not the key: unproven sockets never pile up
+            const pending = this.ctx.getWebSockets(role).filter((b) => !b.deserializeAttachment().authed);
             for (const stale of pending.slice(0, Math.max(0, pending.length - MAX_PENDING_BOOTHS + 1))) {
                 stale.close(CLOSE.bad_key, 'no room key');
             }
@@ -53,14 +59,44 @@ export class Room extends DurableObject {
         const meta = ws.deserializeAttachment();
         if (meta.role === 'booth') return this.from_booth(ws, meta, message);
         if (meta.role === 'phone') return this.from_phone(ws, meta, message);
-        // A backdrop screen only listens
+        if (meta.role === 'board') return this.from_board(ws, meta, message);
+    }
+
+    /** A backdrop screen proves it holds the tip key, then only listens. */
+    async from_board(ws, meta, text) {
+        if (meta.authed) return;
+        const msg = parse_board(text);
+        if (!msg || (await room_of(msg.key)) !== meta.room) return ws.close(CLOSE.bad_key, 'wrong tip key');
+        if (this.boards().length >= MAX_BOARDS) return ws.close(CLOSE.full, 'too many screens');
+        ws.serializeAttachment({ ...meta, authed: true });
+    }
+
+    /** Open backdrop screens that proved the key. */
+    boards() {
+        return this.ctx.getWebSockets('board').filter((b) => b.readyState === OPEN && b.deserializeAttachment().authed);
     }
 
     /** Show a tip on every backdrop screen in this room; answers how many got it. Not stored. */
     tip(text) {
-        const screens = this.ctx.getWebSockets('board').filter((b) => b.readyState === OPEN);
+        const screens = this.boards();
         for (const screen of screens) send(screen, text);
         return new Response(JSON.stringify({ shown: screens.length }), { headers: { 'content-type': 'application/json' } });
+    }
+
+    /** A payer's name for the screens to pair with their tip (by amount). Rate-limited per room and per address, in
+     *  memory only (a woken object starts fresh, which is fine); nothing stored. */
+    note(msg, from) {
+        const now = Date.now();
+        this.note_gaps ??= new Map();
+        for (const [address, at] of this.note_gaps) if (now - at > NOTE_GAP_MS) this.note_gaps.delete(address);
+        const [allowed, bucket] = take_token(this.note_bucket, now, NOTE_BURST, NOTE_REFILL_MS);
+        if (this.note_gaps.has(from) || !allowed) {
+            return new Response(JSON.stringify({ shown: 0, reason: 'busy' }), { status: 429, headers: { 'content-type': 'application/json' } });
+        }
+        this.note_bucket = bucket;
+        this.note_gaps.set(from, now);
+        const id = `n${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}${now.toString(36)}`;
+        return this.tip(JSON.stringify({ t: 'note', id, name: msg.name, message: msg.message, cents: msg.cents }));
     }
 
     async from_booth(ws, meta, text) {

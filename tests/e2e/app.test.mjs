@@ -82,6 +82,26 @@ test('shortcut help: open on first visit, ? toggles without typing, Close is rem
   await page.wait_for(help_open);
 }));
 
+test('shortcut help: never opens by itself on a touch screen with no mouse; the button still opens it', () => with_page({ width: 390, height: 844 }, async (page) => {
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+  await page.reload();
+  assert.equal(await page.eval(`matchMedia('(hover: none) and (pointer: coarse)').matches`), true, 'emulated phone');
+  assert.equal(await page.eval(help_open), false, 'closed on a phone');
+  await page.click('button[aria-label="Keyboard shortcuts"]');
+  await page.wait_for(help_open);
+}));
+
+test('search with nothing close: offers a YouTube search for the words and the Add URL tab', () => with_page({}, async (page) => {
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  assert.equal(await page.eval(`!!document.querySelector('.missing-song')`), false, 'not without a search');
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'qxzvqxzv'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`!!document.querySelector('.missing-song a')`);
+  assert.equal(await page.eval(`document.querySelector('.missing-song a').href`), 'https://www.youtube.com/results?search_query=qxzvqxzv+karaoke');
+  await page.eval(`[...document.querySelectorAll('.missing-song button')].find((b) => b.textContent === 'Add URL').click()`);
+  await page.wait_for(`!!document.getElementById('custom_url')`);
+}));
+
 /** Seed a device-saved guide timing for the current song (optionally turning it into an Add URL song). */
 const seed_saved_timing = (custom) => `(() => {
   const settings = JSON.parse(localStorage.getItem('ktv.settings.v1'));
@@ -560,6 +580,14 @@ test('fullscreen: typing lists songs beside the video, and one plays from there'
   await page.eval(`document.querySelector('.quick-search .clear-search-btn').click()`);
   await page.wait_for(`!document.querySelector('.quick-search')`);
   assert.ok(await page.eval(`!!document.fullscreenElement`), 'still fullscreen');
+  // Still for a few seconds (the pointer over the video, which the page cannot see): the controls fold away and the
+  // video takes the screen but a thin strip; a move over that strip brings them back
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 300 });
+  await page.wait_for(`document.querySelector('.stage-player-side.fs-idle') && getComputedStyle(document.querySelector('.player-bottom-bar')).display === 'none'`, 8000);
+  const video_h = await page.eval(`document.querySelector('.video-frame-wrapper').getBoundingClientRect().height`);
+  assert.ok(video_h >= 800 - 30, `video ${video_h} of 800`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 795 });
+  await page.wait_for(`!document.querySelector('.stage-player-side.fs-idle') && getComputedStyle(document.querySelector('.player-bottom-bar')).display !== 'none'`, 3000);
   await page.tap('.player-main-controls-row button[title="Leave fullscreen (Esc)"]');
   await page.wait_for(`!document.fullscreenElement && document.querySelector('.player-main-controls-row button[title="Toggle Fullscreen Cinema Mode"]')?.textContent === 'Fullscreen'`);
 }));
@@ -1548,6 +1576,60 @@ test('band tip thank-you: an SCB money-received email posted with the screen key
   await page.wait_for(`document.getElementById('thanks').hidden`, 15000);
   await sleep(1500);
   assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true);
+}));
+
+test('band tip names and share link: a payer\'s note names their tip by amount; a note alone shows nothing; a share link sets up another screen with the same key', () => with_page({ width: 1920, height: 1080 }, async (page) => {
+  await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
+  await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false`);
+  await page.eval(`(() => { localStorage.clear(); })()`);
+  await page.send('Page.reload', {});
+  await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false`);
+  await page.eval(`(() => { document.getElementById('number').value = '0812345678'; document.getElementById('band').value = 'วงทดสอบ'; document.getElementById('show').click(); })()`);
+  await page.wait_for(`!document.getElementById('board').hidden && !document.getElementById('live').hidden && !!document.querySelector('#note_qr svg')`, 15000);
+  const key = await page.eval(`localStorage.getItem('ktv.tip_key')`);
+  // The small QR is the payer's page for this screen's room (public), not the key
+  const room = await page.eval(`(async () => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(${JSON.stringify(key)}));
+    return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\\+/g, '-').replace(/\\//g, '_').slice(0, 22); })()`);
+  const qr_box = await page.eval(`(() => { const r = document.getElementById('qr').getBoundingClientRect(), n = document.getElementById('note_qr').getBoundingClientRect();
+    return { qr: r.width, note: n.width, below: n.top >= r.bottom, on_screen: n.bottom <= innerHeight }; })()`);
+  assert.ok(qr_box.note < qr_box.qr / 3 && qr_box.below && qr_box.on_screen, JSON.stringify(qr_box));
+  // A socket that knows only the room id hears nothing
+  const eavesdrop = await page.eval(`new Promise((done) => { const ws = new WebSocket(\`ws://\${location.host}/api/room/${room}?role=board\`);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: 'W'.repeat(43) })); ws.onclose = (e) => done(e.code); setTimeout(() => done('open'), 5000); })`);
+  assert.equal(eavesdrop, 4003, 'a wrong key is closed');
+  const note = (fields) => page.eval(`fetch('/api/tip_note', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(${JSON.stringify({ room, message: '', ...fields })}) }).then((r) => r.status)`);
+  assert.equal(await note({ name: '', amount: '100' }), 400);
+  assert.equal(await note({ name: 'คุณเอ', amount: '100', message: 'สุขสันต์วันคริสต์มาส' }), 200);
+  assert.equal(await note({ name: 'again', amount: '20' }), 429, 'one note per address per few seconds');
+  await sleep(1500);
+  assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true, 'a note alone shows nothing');
+  const subject = 'SCB Easy App: คุณได้รับเงินผ่านรายการพร้อมเพย์';
+  const body = 'จาก: KBANK / xxxxxx1234\nจำนวน (บาท): 100.00\n';
+  const answer = await fetch(new URL('/api/tip', app_url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, id: `e2e-name-${Date.now()}`, subject, body }) });
+  assert.deepEqual(await answer.json(), { shown: 1 });
+  await page.wait_for(`!document.getElementById('thanks').hidden`, 5000);
+  assert.equal(await page.eval(`document.getElementById('thanks_title').textContent`), 'ขอบคุณ คุณเอ 🎉');
+  assert.equal(await page.eval(`document.getElementById('thanks_message').textContent`), '“สุขสันต์วันคริสต์มาส”');
+  assert.equal(await page.eval(`document.getElementById('thanks_amount').textContent`), '฿100');
+  // The payer's page
+  await page.send('Page.navigate', { url: new URL(`/tipnote.html#r=${room}`, app_url).href });
+  await page.wait_for(`document.title.startsWith('ใส่ชื่อ') && !!document.getElementById('name')`);
+  assert.equal(await page.eval(`document.getElementById('send').disabled`), false);
+  // Share link: a fresh screen opens it and gets the same backdrop and key, and the link leaves the address bar
+  await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
+  await page.wait_for(`document.title.startsWith('Tip the band') && document.getElementById('show')?.disabled === false && !document.getElementById('board').hidden`, 15000);
+  await page.eval(`document.getElementById('edit').click()`);
+  await page.eval(`(() => { const d = document.getElementById('share'); d.open = true; d.dispatchEvent(new Event('toggle')); })()`);
+  await page.wait_for(`document.getElementById('share_link').value.includes('/tip#setup=') && !!document.querySelector('#share_qr svg')`);
+  const link = await page.eval(`document.getElementById('share_link').value`);
+  await page.eval(`localStorage.clear()`);
+  await page.send('Page.navigate', { url: 'about:blank' });
+  await page.send('Page.navigate', { url: link });
+  await page.wait_for(`document.title.startsWith('Tip the band') && !document.getElementById('board').hidden`, 15000);
+  assert.equal(await page.eval(`localStorage.getItem('ktv.tip_key')`), key, 'same key: the same thank-yous');
+  assert.equal(await page.eval(`document.getElementById('board_band').textContent`), 'วงทดสอบ');
+  assert.equal(await page.eval(`location.hash`), '', 'the key does not stay in the address bar');
 }));
 
 test('booth PromptPay tip: a number in Settings shows a Thai QR under the player that scans to the PromptPay payload; a bad number shows none', () => with_page({ width: 1566, height: 900 }, async (page) => {

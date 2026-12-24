@@ -3,7 +3,19 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.56.1] - 2026-12-24
+## [0.57.0] - 2026-12-24
+### Added
+- Tip backdrop **Use on another screen**: a link and QR in the setup form open the same backdrop on another screen with nothing to set up. It carries the same private key, so every screen shows the thank-yous. Give it only to the band; **New key** makes old links stop working. The link is dropped from the address bar once it has been opened.
+- Tip backdrop **payer names**: a small second QR inside the card ("โอนแล้ว? สแกนใส่ชื่อขึ้นจอ") opens a page where the payer types their name, the amount and a short message. When a tip of that amount arrives within 15 minutes, before or after the note, the thank-you says "ขอบคุณ คุณ<name> 🎉" with the message. A note alone never shows, so only a real payment puts text on the screen. Names and messages are cleaned and capped, notes are rate-limited, and nothing is stored. It can be turned off in the setup form.
+- A search with nothing close offers **Find it on YouTube ↗** (a search for the words plus "karaoke") and **Add URL**.
+### Changed
+- Fullscreen: after 3 seconds without a mouse move, the controls fold away so the video gets the whole screen except a thin **▲ Controls** strip. Moving the mouse onto the strip, or a tap, brings them back. Nothing is drawn over the YouTube player.
+- Keyboard shortcuts no longer open by themselves on a touch screen with no mouse (the **?** button still opens them).
+- Phones: less frame around the player and songbook, song buttons on their own row, no "Intro" tags, and the sideways-scrolling tabs and genre chips fade at the edge to show there is more.
+### Security
+- Tip backdrop screens now prove the key when they connect: the room id in the name QR is public, but only key holders hear the tips.
+
+## [0.56.1] - 2026-12-24 (`78728832`)
 ### Fixed
 - Typing a PromptPay number in Settings froze the whole app at the first digit (nothing could be clicked, and it froze again on every reload while that digit was saved). Every partial number is now fine. The `/tip` backdrop had the same fault for a one-digit number.
 
