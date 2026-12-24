@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.60.0] - 2026-12-25
+## [0.60.0] - 2026-12-25 (`91ba87a9`)
 ### Added
 - **Unofficial uploads** (the owner's call): fan and MIDI karaoke channels fill in songs no label has an official karaoke of. SINGTHAI +162 and KIA Midi +215, plus single picks from Karaoke ดนตรีต้นฉบับ, จอฟ้าคาราโอเกะ, พัชรมัย แมนเมือง and Like Music Studio. A song that any official channel (or the curated catalog) already has is never taken from them (38 skipped this time); key-shifted copies are skipped too. They carry a yellow **Unofficial** tag. Settings → **Unofficial uploads** turns them all off on a device, and they also appear in the label list as "(unofficial)".
 - **Lipta** (official channel): 4 karaoke songs.
