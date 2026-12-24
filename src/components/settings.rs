@@ -5,10 +5,13 @@ use crate::browser;
 use crate::tip;
 use crate::mc::McVoice;
 use crate::types::AppSettings;
+use super::label_settings::LabelSettings;
 
 #[component]
 pub fn Settings(
     settings: Signal<AppSettings>,
+    /// Every label in the songbook, for the show / hide row.
+    labels: Vec<String>,
 ) -> Element {
     let current_settings = settings();
     // Two taps: a stray tap must not wipe favourites and scores
@@ -103,6 +106,8 @@ pub fn Settings(
                     }
                     a { class: "toggle-btn stem-mixer-link", href: "/stems.html", target: "_blank", "Open" }
                 }
+
+                LabelSettings { settings, labels }
 
                 // Duet: two mics on one stereo receiver, scored on their own
                 div { class: "setting-row",

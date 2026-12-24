@@ -643,6 +643,7 @@ fn App() -> Element {
                         QuickSearch {
                             catalog: catalog(),
                             library: song_library(),
+                            hidden_channels: settings().hidden_channels,
                             search_query,
                             on_play_song: handle_play_song,
                             on_queue_song: handle_queue_song,
@@ -692,6 +693,7 @@ fn App() -> Element {
                                 picks: picks(),
                                 on_toggle_favourite: move |id: String| picks.write().toggle_favourite(&id),
                                 on_add_url: move |_| active_tab.set(KtvTab::CustomAdd),
+                                hidden_channels: settings().hidden_channels,
                             }
                         },
                         KtvTab::Queue => rsx! {
@@ -745,6 +747,7 @@ fn App() -> Element {
                         KtvTab::Settings => rsx! {
                             Settings {
                                 settings,
+                                labels: app::catalog::channels(catalog().iter().chain(song_library().songs())),
                             }
                         },
                     }

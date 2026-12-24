@@ -16,6 +16,8 @@ pub enum Shelf {
     Favourites,
     /// Newest first.
     Recent,
+    /// Two voices: a guest artist or a duo (see `catalog::is_duet`).
+    Duets,
     Category(&'static str),
 }
 
@@ -25,6 +27,7 @@ impl Shelf {
             Self::All => "All",
             Self::Favourites => "★ Favourites",
             Self::Recent => "Recently sung",
+            Self::Duets => "Duets",
             Self::Category(name) => name,
         }
     }

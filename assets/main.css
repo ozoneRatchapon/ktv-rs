@@ -3263,3 +3263,32 @@ details.tuning-score {
         mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     }
 }
+
+/* Songbook: one label, picked like a chip */
+.label-select {
+    appearance: none;
+    flex-shrink: 0;
+    padding-right: 26px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+}
+
+.label-select option {
+    background: var(--bg-card);
+    color: var(--text-primary);
+}
+
+/* Settings: labels shown (✓) or left out (✕) */
+.label-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.label-toggle:not(.active) {
+    opacity: 0.55;
+    text-decoration: line-through;
+}

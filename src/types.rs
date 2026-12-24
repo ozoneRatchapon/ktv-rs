@@ -116,6 +116,9 @@ pub struct AppSettings {
     /// Duet: two mics on one stereo receiver (left = singer 1, right = singer 2), each scored on its own.
     #[serde(default)]
     pub duet: bool,
+    /// Labels (YouTube channels) left out of the songbook and search on this device; a typed code still plays.
+    #[serde(default)]
+    pub hidden_channels: Vec<String>,
 }
 
 impl AppSettings {
@@ -146,6 +149,7 @@ impl Default for AppSettings {
             mc_voice: McVoice::Off,
             remote: RemoteConfig::default(),
             duet: false,
+            hidden_channels: Vec::new(),
         }
     }
 }

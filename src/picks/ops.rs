@@ -38,6 +38,7 @@ impl Picks {
         match shelf {
             Shelf::All => songs.collect(),
             Shelf::Category(name) => songs.filter(|s| s.category == *name).collect(),
+            Shelf::Duets => songs.filter(|s| crate::catalog::is_duet(s)).collect(),
             Shelf::Favourites => songs.filter(|s| self.is_favourite(&s.id)).collect(),
             Shelf::Recent => self.recent.iter().filter_map(|id| songs.clone().find(|s| &s.id == id)).collect(),
         }

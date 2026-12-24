@@ -101,3 +101,23 @@ pub fn youtube_search_url(query: &str) -> String {
         .collect();
     format!("https://www.youtube.com/results?search_query={encoded}")
 }
+
+/// A song for two voices: the artist names a guest or a pair ("A x B", "A ft. B", "A feat. B", "A & B", "A และ B"),
+/// or the title says duet. Read from the label's own titles, so a duet credited to one name is missed.
+pub fn is_duet(song: &Song) -> bool {
+    let artist = format!(" {} ", song.artist.to_lowercase());
+    let title = song.title.to_lowercase();
+    [" x ", " ft. ", " ft ", " feat. ", " feat ", " & ", " และ ", " with "].iter().any(|mark| artist.contains(mark))
+        || title.contains("duet")
+}
+
+/// Every label (YouTube channel) in the songbook, most songs first.
+pub fn channels<'a>(songs: impl IntoIterator<Item = &'a Song>) -> Vec<String> {
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for song in songs {
+        *counts.entry(song.channel.as_str()).or_default() += 1;
+    }
+    let mut names: Vec<(&str, usize)> = counts.into_iter().filter(|(name, _)| !name.is_empty()).collect();
+    names.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    names.into_iter().map(|(name, _)| name.to_string()).collect()
+}

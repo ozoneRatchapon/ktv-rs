@@ -92,6 +92,31 @@ test('shortcut help: never opens by itself on a touch screen with no mouse; the 
   await page.wait_for(help_open);
 }));
 
+test('labels and duets: pick one label, list duets, hide a label in Settings (gone from songbook and search)', () => with_page({}, async (page) => {
+  const count = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10)`;
+  await page.wait_for(`${count} > 5000`);
+  const all = await page.eval(count);
+  const pick = (value) => page.eval(`(() => { const s = document.getElementById('label_filter'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await pick('Smallroom Karaoke');
+  await page.wait_for(`${count} > 100 && ${count} < 400`);
+  await pick('');
+  await page.wait_for(`${count} === ${all}`);
+  await page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === 'Duets').click()`);
+  await page.wait_for(`${count} > 100 && ${count} < 1000`);
+  await page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === 'All').click()`);
+  // Search by label name
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'smallroom'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`${count} >= 200`);
+  // Hide it in Settings
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Settings').click()`);
+  await page.wait_for(`!!document.querySelector('.label-toggle')`);
+  await page.eval(`[...document.querySelectorAll('.label-toggle')].find((b) => b.textContent.includes('Smallroom Karaoke')).click()`);
+  await page.wait_for(`JSON.parse(localStorage.getItem('ktv.settings.v1')).hidden_channels.includes('Smallroom Karaoke')`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent === 'Songbook').click()`);
+  await page.wait_for(`${count} < 200`);
+  assert.equal(await page.eval(`[...document.querySelectorAll('#label_filter option')].some((o) => o.value === 'Smallroom Karaoke')`), false, 'not offered either');
+}));
+
 test('search with nothing close: offers a YouTube search for the words and the Add URL tab', () => with_page({}, async (page) => {
   await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
   assert.equal(await page.eval(`!!document.querySelector('.missing-song')`), false, 'not without a search');

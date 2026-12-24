@@ -18,9 +18,12 @@ pub fn QuickSearch(
     on_play_song: EventHandler<Song>,
     on_queue_song: EventHandler<Song>,
     on_queue_next_song: EventHandler<Song>,
+    /// Labels left out on this device (Settings).
+    hidden_channels: Vec<String>,
 ) -> Element {
     let query = search_query();
-    let hits = search::search(catalog.iter().chain(library.songs()), library, &query);
+    let shown = catalog.iter().chain(library.songs()).filter(|s| !hidden_channels.contains(&s.channel));
+    let hits = search::search(shown, library, &query);
     let total = hits.songs.len();
 
     rsx! {

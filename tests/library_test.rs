@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use app::catalog::{builtin_catalog, find_song, keypad_code, CUSTOM_CODES};
+use app::catalog::{builtin_catalog, channels, find_song, is_duet, keypad_code, CUSTOM_CODES};
 use app::library::{self, Library, Songbook, ID_PREFIX};
 use app::picks::{Picks, Shelf};
 use app::search::search;
@@ -228,4 +228,37 @@ fn test_song_index_for_the_phone_page_has_every_song_once_with_four_fields() {
     let codes: std::collections::HashSet<&str> = lines.iter().map(|l| l.split('\t').next().unwrap_or_default()).collect();
     assert_eq!(codes.len(), lines.len(), "codes are unique, so a tapped result requests one song");
     assert!(index.contains("10004\tรักไม่ไหวแล้วโว้ย\tโจอี้ ภูวศิษฐ์\t"), "booth codes and titles");
+}
+
+#[test]
+fn label_search_lists_that_label_after_songs_that_match_themselves() {
+    let songs = builtin_catalog().iter().chain(lib().songs());
+    let hits = search(songs, lib(), "smallroom").songs;
+    let smallroom = hits.iter().filter(|s| s.channel == "Smallroom Karaoke").count();
+    assert!(smallroom >= 200, "{smallroom} Smallroom songs");
+    // Two letters never list a whole label
+    let short = search(builtin_catalog().iter().chain(lib().songs()), lib(), "sm").songs;
+    assert!(short.iter().filter(|s| s.channel == "Smallroom Karaoke").count() < 50);
+}
+
+#[test]
+fn every_label_is_listed_once_biggest_first() {
+    let all = channels(builtin_catalog().iter().chain(lib().songs()));
+    assert_eq!(all.first().map(String::as_str), Some("GMM Karaoke"));
+    assert!(all.iter().any(|c| c == "MEAN") && all.iter().any(|c| c == "Believe Records"));
+    assert_eq!(all.len(), all.iter().collect::<HashSet<_>>().len());
+}
+
+#[test]
+fn duets_shelf_has_guest_and_pair_songs_only() {
+    let duets = Picks::default().shelf(builtin_catalog(), lib(), &Shelf::Duets);
+    assert!(duets.len() > 100, "{} duets", duets.len());
+    assert!(duets.iter().all(|s| is_duet(s)));
+    let pair = |artist: &str| Song { artist: artist.to_string(), ..builtin_catalog()[0].clone() };
+    assert!(is_duet(&pair("ไผ่ พงศธร x ต่าย อรทัย")));
+    assert!(is_duet(&pair("ไอซ์ ศรัณยู Feat  Bamm")));
+    assert!(is_duet(&pair("BOWKYLION Ft. NONT TANONT")));
+    assert!(is_duet(&pair("กอล์ฟ & ไมค์")));
+    assert!(!is_duet(&pair("Bodyslam")));
+    assert!(!is_duet(&pair("Xavier")));
 }
