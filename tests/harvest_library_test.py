@@ -9,7 +9,23 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from harvest_library import (  # noqa: E402
     assign_codes, one_per_song, parse_artist_first, parse_gmm, parse_lit, parse_one31, parse_smallroom, parse_tero, parse_title_colon,
-    parse_party_tyme, parse_title_first, parse_vevo, retire_codes)
+    parse_party_tyme, parse_title_first, parse_vevo, retire_codes, parse_mean, parse_karaoke_version)
+
+
+class ParseNewChannels(unittest.TestCase):
+    def test_mean(self):
+        self.assertEqual(parse_mean("MEAN - ผู้ชมที่ดี | Viewer [Karaoke]"), ("ผู้ชมที่ดี", "MEAN", "Viewer"))
+        self.assertEqual(parse_mean("MEAN - ตัวแถม (Extra) l Karaoke เนื้อร้องพร้อมดนตรี Original"), ("ตัวแถม (Extra)", "MEAN", ""))
+        self.assertEqual(parse_mean("MEAN - ตัวแถม (Extra) l คาราโอเกะ คีย์ผู้หญิง"), ("ตัวแถม (Extra) (คีย์ผู้หญิง)", "MEAN", ""))
+        self.assertIsNone(parse_mean("Blind Karaoke กับ โปเต้ วงมีน"))
+
+    def test_karaoke_version(self):
+        self.assertEqual(parse_karaoke_version("สิงโต นำโชค - อยู่ต่อเลยได้ไหม Karaoke version"), ("อยู่ต่อเลยได้ไหม", "สิงโต นำโชค", ""))
+        self.assertIsNone(parse_karaoke_version("สิงโต นำโชค - อยู่ต่อเลยได้ไหม"))
+
+    def test_whattheduck_special_version(self):
+        self.assertEqual(parse_artist_first("BOWKYLION x โจอี้ ภูวศิษฐ์ - นาฬิกาทราย (sign) | SPECIAL VERSION [Official Karaoke]"),
+                         ("นาฬิกาทราย (sign) (Special Version)", "BOWKYLION x โจอี้ ภูวศิษฐ์", ""))
 
 
 class ParseGmm(unittest.TestCase):

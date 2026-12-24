@@ -3,6 +3,12 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.58.0] - 2026-12-25
+### Added
+- Library refresh, 9,057 → 9,163 songs. New uploads from the official channels already in the library: GMM Karaoke +95, Muzik Move +4, Whattheduck +2 (its playlist had stopped being updated, so newer "[Official Karaoke]" uploads on the channel are now added one by one). New official channels: **MEAN** (4 songs, including a female-key version of ตัวแถม) and **Believe Records** (สิงโต นำโชค - อยู่ต่อเลยได้ไหม).
+### Removed
+- 3 GMM uploads whose owner turned off embedding (they can no longer play here): ไหนว่าจะไม่หลอกกัน (Silly Fools, another upload is still in the library), คนไม่เอาถ่าน (Big Ass), นักเลงเก่า (TaitosmitH). Their keypad codes are retired, never reused.
+
 ## [0.57.1] - 2026-12-24 (`279a995d`)
 ### Fixed
 - Release of 0.57.0 (which was rolled back automatically: a new test opened `ws://` from the https site, which browsers refuse; the app itself was fine). Same features as 0.57.0 below.
