@@ -213,6 +213,75 @@ def parse_karaoke_version(title):
     return (match.group(2).strip(), match.group(1).strip(), "") if match else None
 
 
+def parse_lipta(title):
+    """Lipta's own channel, three layouts: `ทักครับ - Lipta feat. X (KARAOKE)`, `[Karaoke] Lipta - หมอกร้าย feat. X`,
+    `Lipta - ไม่คิด [Karaoke]`. A guest after the title joins the artist."""
+    text = re.sub(r"\s*[\[(]\s*karaoke\s*[\])]\s*", " ", title, flags=re.I).strip()
+    if " - " not in text:
+        return None
+    left, right = split_dash(text)
+    artist, song = (left, right) if "lipta" in left.lower() else (right, left)
+    guest = re.search(r"\s+(feat\.?|ft\.?)\s+(.+)$", song, re.I)
+    if guest:
+        song, artist = song[: guest.start()].strip(), f"{artist} feat. {guest.group(2).strip()}"
+    return song, artist, ""
+
+
+KIA_TAG = re.compile(r"\s*【\s*คาราโอเกะ\s*】\s*")
+
+
+def parse_kia(title):
+    """KIA Midi (unofficial, MIDI arrangements): `ชื่อเพลง 【คาราโอเกะ】 ศิลปิน`. Key-shifted copies (【คีย์ผู้หญิง + 4】)
+    are skipped: one upload per song."""
+    if "คีย์" in title or not KIA_TAG.search(title):
+        return None
+    song, artist = (part.strip() for part in KIA_TAG.split(title.strip(), maxsplit=1))
+    artist = re.sub(r"\s+", " ", artist)
+    return (song, artist, "") if song and artist else None
+
+
+def parse_singthai(title):
+    """SINGTHAI (unofficial): `[KARAOKE] ชื่อเพลง - ศิลปิน | English` (the English title becomes the alias)."""
+    text = TAG.sub(" ", title).strip()
+    alias = ""
+    if " | " in text:
+        text, alias = (part.strip() for part in text.split(" | ", 1))
+    if " - " not in text:
+        return None
+    song, artist = split_dash(text)
+    return song, artist, alias
+
+
+def parse_any_karaoke(title):
+    """Single unofficial uploads picked by the owner, any of: `ชื่อ - ศิลปิน | คาราโอเกะ`, `ชื่อ (คาราโอเกะ)-ศิลปิน`,
+    `ศิลปิน - ชื่อ |【KARAOKE】`, `ชื่อ - ศิลปิน (คาราโอเกะ)`. Names are checked by hand when picked."""
+    text = re.sub(r"[\[(【]\s*(karaoke|คาราโอเกะ)\s*[\])】]", " ", title, flags=re.I)
+    text = re.sub(r"\s*\|\s*(จอฟ้าคาราโอเกะ|คาราโอเกะ)?\s*$", "", text).strip(" |")
+    text = re.sub(r"\s*\|\s*", " ", text)
+    text = re.sub(r"\s*-\s*", " - ", text, count=1)
+    if " - " not in text:
+        return PICKED_NAMES.get(title.strip())
+    left, right = split_dash(re.sub(r"\s+", " ", text))
+    return left, right, ""
+
+
+# Picked titles no layout reads: written out by hand
+PICKED_NAMES = {"ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ": ("ฉันต้องคู่กับเธอ", "Room 39", "")}
+
+
+def parse_artist_first_karaoke(title):
+    """`ศิลปิน - ชื่อเพลง (Alt) |【KARAOKE】` (Like Music Studio, unofficial)."""
+    parsed = parse_any_karaoke(title)
+    return (parsed[1], parsed[0], "") if parsed else None
+
+
+def song_core(title, artist):
+    """Same song across labels: the title without brackets, and the first artist without guests."""
+    plain = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", title)
+    lead = re.split(r"\s+(?:feat\.?|ft\.?|x|&|และ)\s+", artist, maxsplit=1, flags=re.I)[0]
+    return re.sub(r"\W+", "", plain.lower()) + "|" + re.sub(r"\W+", "", lead.lower())
+
+
 def split_dash(text):
     left, right = text.split(" - ", 1)
     return left.strip(), right.strip()
@@ -256,6 +325,18 @@ CHANNELS = [
      "intro_skip_secs": 0, "parse": parse_mean},
     {"name": "Believe Records", "videos": ["MB9zV3vCJ0E"], "codes": (77001, 77999), "intro_skip_secs": 0,
      "parse": parse_karaoke_version},
+    {"name": "Lipta", "videos": ["oaY9ngbheF8", "74G77CZNn3k", "aFD9-cIxldM", "y3q7juWMX4k"], "codes": (78001, 78999),
+     "intro_skip_secs": 0, "parse": parse_lipta},
+    # Unofficial uploads (owner's call, 2026-12-25): fan and MIDI karaoke channels, marked "Unofficial" in the app and
+    # kept only for songs no official channel above has (`song_core`). Single picks first, then whole channels.
+    {"name": "Unofficial picks", "unofficial": True, "codes": (79001, 79499), "intro_skip_secs": 0,
+     "videos": ["wcCTpNJAqHQ", "2OQYdJlokNo", "15wU4UD-PTY", "H3yH6SU8AqI"], "parse": parse_any_karaoke},
+    {"name": "Like Music Studio", "unofficial": True, "codes": (79501, 79999), "intro_skip_secs": 0,
+     "videos": ["q-qU8FuS93M"], "parse": parse_artist_first_karaoke},
+    {"name": "SINGTHAI", "unofficial": True, "url": "https://www.youtube.com/@singthaisong/videos", "codes": (80001, 81999),
+     "intro_skip_secs": 0, "parse": parse_singthai},
+    {"name": "KIA Midi", "unofficial": True, "url": "https://www.youtube.com/@Korrakoch_midi/videos", "codes": (82001, 84999),
+     "intro_skip_secs": 0, "parse": parse_kia},
 ]
 
 
@@ -295,6 +376,7 @@ def harvest(channel, curated_ids, old_codes, check_embed):
     songs.sort(key=lambda s: s["code"])
     print(f"{channel['name']}: {len(songs)} songs ({skipped} skipped)", file=sys.stderr)
     return {"name": channel["name"], "intro_skip_secs": channel["intro_skip_secs"], "genre": channel.get("genre"),
+            "unofficial": channel.get("unofficial", False),
             "genres": {}, "songs": [[s["vid"], s["code"], s["secs"], s["title"], s["artist"], s["alias"]] for s in songs]}
 
 
@@ -334,6 +416,22 @@ def retire_codes(old_codes, library, retired):
         del retired[code]
 
 
+def drop_covered(library, curated):
+    """Unofficial channels keep only songs that no official channel (or the curated catalog) has, and no earlier
+    unofficial channel has: an official upload always wins."""
+    seen = {song_core(s["title"], s["artist"]) for s in curated}
+    seen |= {song_core(row[3], row[4]) for ch in library["channels"] if not ch["unofficial"] for row in ch["songs"]}
+    for ch in (ch for ch in library["channels"] if ch["unofficial"]):
+        kept = []
+        for row in ch["songs"]:
+            core = song_core(row[3], row[4])
+            if core not in seen:
+                seen.add(core)
+                kept.append(row)
+        print(f"{ch['name']}: {len(kept)} kept, {len(ch['songs']) - len(kept)} have an official upload", file=sys.stderr)
+        ch["songs"] = kept
+
+
 def to_json(library):
     """One song (and one per-song genre) per line, so a re-harvest diffs as added / removed / changed songs.
     A channel may carry `genre` (every song's) and `genres` ({video id: genre}, from tools/match_mv.py)."""
@@ -341,6 +439,8 @@ def to_json(library):
     channels = []
     for ch in library["channels"]:
         head = f'  {{"name":{compact(ch["name"])},"intro_skip_secs":{ch["intro_skip_secs"]}'
+        if ch.get("unofficial"):
+            head += ',"unofficial":true'
         if ch.get("genre"):
             head += f',"genre":{compact(ch["genre"])}'
         genres = ch.get("genres") or {}
@@ -354,7 +454,8 @@ def to_json(library):
 
 def main():
     with open(CATALOG, encoding="utf-8") as f:
-        curated_ids = {s["youtube_id"] for s in json.load(f)}
+        curated = json.load(f)
+    curated_ids = {s["youtube_id"] for s in curated}
     retired = {}
     if os.path.exists(RETIRED):
         with open(RETIRED, encoding="utf-8") as f:
@@ -369,6 +470,7 @@ def main():
         old_genres = {ch["name"]: ch.get("genres", {}) for ch in previous}
     check_embed = "--skip-embed-check" not in sys.argv
     library = {"channels": [harvest(ch, curated_ids, old_codes, check_embed) for ch in CHANNELS]}
+    drop_covered(library, curated)
     # Per-song genres come from tools/match_mv.py; keep them for the songs still listed
     for ch in library["channels"]:
         kept = {row[0] for row in ch["songs"]}

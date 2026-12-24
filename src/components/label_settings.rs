@@ -7,7 +7,25 @@ use crate::types::AppSettings;
 #[component]
 pub fn LabelSettings(settings: Signal<AppSettings>, labels: Vec<String>) -> Element {
     let hidden = settings().hidden_channels;
+    let hide_unofficial = settings().hide_unofficial;
     rsx! {
+        div { class: "setting-row",
+            div { class: "setting-desc",
+                div { class: "setting-title", "Unofficial uploads" }
+                div { class: "setting-sub", "Fan and MIDI karaoke channels, marked \"Unofficial\": only for songs no label has an official karaoke of. Off leaves them out of the songbook and search on this device." }
+            }
+            button {
+                id: "unofficial_toggle",
+                class: if hide_unofficial { "toggle-btn" } else { "toggle-btn active" },
+                aria_pressed: "{!hide_unofficial}",
+                onclick: move |_| {
+                    let mut s = settings();
+                    s.hide_unofficial = !s.hide_unofficial;
+                    settings.set(s);
+                },
+                if hide_unofficial { "OFF" } else { "ON" }
+            }
+        }
         div { class: "setting-row label-settings",
             div { class: "setting-desc",
                 div { class: "setting-title", "Labels in the songbook" }
@@ -32,6 +50,7 @@ pub fn LabelSettings(settings: Signal<AppSettings>, labels: Vec<String>) -> Elem
                                 }
                             },
                             if hidden.contains(&name) { "✕ {name}" } else { "✓ {name}" }
+                            if crate::library::is_unofficial(&name) { " (unofficial)" }
                         }
                     }
                 }

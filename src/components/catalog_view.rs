@@ -155,6 +155,13 @@ pub fn CatalogView(
                                     if !song.category.is_empty() {
                                         span { class: "genre-badge", "{song.category}" }
                                     }
+                                    if crate::library::is_unofficial(&song.channel) {
+                                        span {
+                                            class: "unofficial-badge",
+                                            title: "A fan or MIDI karaoke upload, not the label's: no official karaoke of this song yet",
+                                            "Unofficial"
+                                        }
+                                    }
                                     if song.intro_skip_secs > 0 {
                                         span { class: "intro-badge", "Intro: {song.intro_skip_secs}s" }
                                     }

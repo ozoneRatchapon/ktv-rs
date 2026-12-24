@@ -119,9 +119,21 @@ pub struct AppSettings {
     /// Labels (YouTube channels) left out of the songbook and search on this device; a typed code still plays.
     #[serde(default)]
     pub hidden_channels: Vec<String>,
+    /// Fan and MIDI karaoke uploads (marked "Unofficial") left out of the songbook and search on this device.
+    #[serde(default)]
+    pub hide_unofficial: bool,
 }
 
 impl AppSettings {
+    /// Labels the songbook and search leave out: the ones hidden one by one, and the unofficial ones when those are off.
+    pub fn hidden_labels(&self) -> Vec<String> {
+        let mut hidden = self.hidden_channels.clone();
+        if self.hide_unofficial {
+            hidden.extend(crate::library::unofficial_channels());
+        }
+        hidden
+    }
+
     /// Booth volume 0-100 (a hand-edited save above 100 counts as 100).
     pub fn volume(&self) -> u32 {
         self.volume.min(100)
@@ -150,6 +162,7 @@ impl Default for AppSettings {
             remote: RemoteConfig::default(),
             duet: false,
             hidden_channels: Vec::new(),
+            hide_unofficial: false,
         }
     }
 }
