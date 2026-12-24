@@ -1594,7 +1594,7 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
     return { qr: r.width, note: n.width, below: n.top >= r.bottom, on_screen: n.bottom <= innerHeight }; })()`);
   assert.ok(qr_box.note < qr_box.qr / 3 && qr_box.below && qr_box.on_screen, JSON.stringify(qr_box));
   // A socket that knows only the room id hears nothing
-  const eavesdrop = await page.eval(`new Promise((done) => { const ws = new WebSocket(\`ws://\${location.host}/api/room/${room}?role=board\`);
+  const eavesdrop = await page.eval(`new Promise((done) => { const ws = new WebSocket(\`\${location.protocol === 'https:' ? 'wss' : 'ws'}://\${location.host}/api/room/${room}?role=board\`);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: 'W'.repeat(43) })); ws.onclose = (e) => done(e.code); setTimeout(() => done('open'), 5000); })`);
   assert.equal(eavesdrop, 4003, 'a wrong key is closed');
   const note = (fields) => page.eval(`fetch('/api/tip_note', { method: 'POST', headers: { 'content-type': 'application/json' },
