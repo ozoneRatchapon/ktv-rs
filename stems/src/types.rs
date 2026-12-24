@@ -66,7 +66,7 @@ impl MdxSpec {
 }
 
 /// The parts a song is split into.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stem {
     /// Every voice: lead and backing.
     Vocals,

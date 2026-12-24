@@ -43,10 +43,15 @@ either flag downloads its model (Demucs 258 MB, RoFormer 464 MB).
 
 ## Separation quality
 
-`stems eval <folder>` splits every MUSDB18 `.stem.mp4` in the folder and compares the vocals, music, drums, bass and
-other with the songs' real stems (SDR in dB, the Music Demixing challenge measure; `--tracks <n>` for fewer,
-`--guitar-piano` to score Demucs, `STEMS_EVAL_ROFORMER=1` for RoFormer). On the 50 test songs (7 s clips, Zenodo
-record 3270814, research use only, not in the repo):
+`stems eval <path>` splits every song at `path` and compares each stem with the song's real one (SDR in dB, the Music
+Demixing challenge measure; `src/eval/`). `path` is a folder of MUSDB18 `.stem.mp4` files (vocals, music, drums, bass,
+other), or MoisesDB: its zip, read in place (83 GB, no need to unpack), or the folder it unpacks to. MoisesDB songs
+also score the lead and backing vocals (lead male / female singer tracks against the background vocals and choir),
+guitar and piano; stems a song does not have (or has below -50 dB) are not scored. `--tracks <n>` for fewer songs,
+`--seconds <n>` for that long a part of each (where its backing vocals are loudest), `--guitar-piano` to score
+Demucs, `--best-vocals` for RoFormer. The lead / backing model is scored on each vocal model's voices and on the real
+voices (how good it is alone). On the 50 MUSDB18 test songs (7 s clips, Zenodo record 3270814, research use only, not
+in the repo):
 
 | stem | v0.51 | now | with `--best-vocals` / `--guitar-piano` |
 |---|---:|---:|---:|
@@ -166,7 +171,9 @@ and gains come from UVR's model data (`src/models.rs`).
 - Lead and backing split cleanly where the harmony sits apart from the lead; a harmony in unison or in the lead's
   range partly stays in `lead.wav`.
 - Guitars and keys stay together in `other` unless `--guitar-piano` is on. Demucs' guitar and piano are its weakest
-  sources (no published SDR); a keyboard sound close to a guitar can land in either.
+  sources: on MoisesDB (Moises' published benchmark, `moises-ai/moises-db` `benchmark/htdemucs6.csv`, 88 songs) its
+  median SDR is guitar 3.2 dB and piano 1.6 dB, against drums 11.3, bass 12.1 and vocals 9.4; a keyboard sound close
+  to a guitar can land in either.
 - The MDX-Net model files carry no licence statement, so they are downloaded from UVR's release on each machine and
   never committed or served. The Demucs and RoFormer exports are MIT but 258 and 464 MB, so they are downloaded the
   same way.

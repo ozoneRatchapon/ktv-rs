@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ndarray::{Array3, Array4, Ix4};
+use ndarray::{Array3, Array4, ArrayD, Ix4};
 use ort::environment::Environment;
 use ort::ep::ExecutionProviderDispatch;
 use ort::session::builder::AutoDevicePolicy;
@@ -13,6 +13,7 @@ use ort::session::Session;
 use ort::value::TensorRef;
 
 use crate::demucs::{DemucsSpec, WaveModel};
+use crate::mask::TensorModel;
 use crate::mdx::SpecModel;
 use crate::types::{Error, MdxSpec, Primary, Stem};
 
@@ -83,6 +84,24 @@ pub const ROFORMER: MdxSpec = MdxSpec {
     compensate: 1.0,
     primary: Primary::Vocals,
     blake3: "3324d37b366cf7f29a719050d2a04d75a0d51087f4630832664452de4ce73950",
+};
+
+/// The lead voice from the song (Mel-Band RoFormer karaoke by aufr33 and viperx, MIT; the float32 ONNX export by
+/// bdsqlsz, which runs 8 s in about 3.5 s on an M5 Pro's CPU where the float16 one takes 6.3 s, same SDR). A mask
+/// model ([`crate::mask::Masked`]): its output is the lead, the rest of its input the backing (fed voices) or
+/// everything but the lead (fed the song).
+pub const KARAOKE_ROFORMER: MdxSpec = MdxSpec {
+    file: "mel-roformer-karaoke.fp32.onnx",
+    url: Some(
+        "https://huggingface.co/bdsqlsz/mel_band_roformer_karaoke_aufr33-ONNX/resolve/main/model.onnx",
+    ),
+    n_fft: 2048,
+    hop: 441,
+    dim_f: 1025,
+    dim_t: 801,
+    compensate: 1.0,
+    primary: Primary::Vocals,
+    blake3: "525c6adff0ad0fffaef7ac5d52b70e65729c8f4f35e22fdf0781afd5070977fb",
 };
 
 /// Drums, bass, other, vocals, guitar and piano (Hybrid Transformer Demucs, 6 sources, MIT; exported to ONNX by
@@ -199,26 +218,31 @@ impl OnnxModel {
     }
 }
 
-impl SpecModel for OnnxModel {
-    fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error> {
+impl TensorModel for OnnxModel {
+    fn run(&mut self, input: &ArrayD<f32>) -> Result<ArrayD<f32>, Error> {
         let outputs = self
             .session
-            .run(ort::inputs![TensorRef::from_array_view(spec)?])?;
-        let out = outputs[0].try_extract_array::<f32>()?;
-        out.to_owned()
-            .into_dimensionality::<Ix4>()
-            .map_err(|e| Error::Shape(format!("{e}")))
+            .run(ort::inputs![TensorRef::from_array_view(input)?])?;
+        Ok(outputs[0].try_extract_array::<f32>()?.to_owned())
+    }
+}
+
+/// The model's output for `input` as 4 dimensions.
+fn run4(model: &mut OnnxModel, input: ArrayD<f32>) -> Result<Array4<f32>, Error> {
+    model
+        .run(&input)?
+        .into_dimensionality::<Ix4>()
+        .map_err(|e| Error::Shape(format!("{e}")))
+}
+
+impl SpecModel for OnnxModel {
+    fn infer(&mut self, spec: &Array4<f32>) -> Result<Array4<f32>, Error> {
+        run4(self, spec.clone().into_dyn())
     }
 }
 
 impl WaveModel for OnnxModel {
     fn infer(&mut self, mix: &Array3<f32>) -> Result<Array4<f32>, Error> {
-        let outputs = self
-            .session
-            .run(ort::inputs![TensorRef::from_array_view(mix)?])?;
-        let out = outputs[0].try_extract_array::<f32>()?;
-        out.to_owned()
-            .into_dimensionality::<Ix4>()
-            .map_err(|e| Error::Shape(format!("{e}")))
+        run4(self, mix.clone().into_dyn())
     }
 }

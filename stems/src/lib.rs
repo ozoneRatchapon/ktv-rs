@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod demucs;
 pub mod eval;
+pub mod mask;
 pub mod mdx;
 pub mod models;
 pub mod serve;

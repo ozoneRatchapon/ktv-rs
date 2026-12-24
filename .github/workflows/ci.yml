@@ -87,6 +87,37 @@ jobs:
         env:
           STRETCH_WASM: stretch/target/wasm32-unknown-unknown/release/ktv_stretch.wasm
 
+  tipqr:
+    name: Tip backdrop PromptPay QR (Rust to wasm) tests + clippy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tipqr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: tipqr
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build --locked --release --target wasm32-unknown-unknown
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      # The page glue (public/tip.js) over the wasm just built
+      - run: node --test tests/tip_page.test.cjs
+        working-directory: .
+        env:
+          TIPQR_WASM: tipqr/target/wasm32-unknown-unknown/release/ktv_tipqr.wasm
+
   js:
     name: Sync core tests + lint
     runs-on: ubuntu-26.04
@@ -101,13 +132,13 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
-      - run: deno lint assets/ktv_sync.js assets/ktv_keys.js assets/mic_worklet.js public/request.js public/remote.js public/song_search.js public/stems.js public/stretch.js worker/ tests/room_protocol.test.mjs tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/stems_page.test.cjs tests/stretch.test.cjs tests/e2e/
+      - run: deno lint assets/ktv_sync.js assets/ktv_keys.js assets/mic_worklet.js public/request.js public/remote.js public/song_search.js public/stems.js public/stretch.js public/tip.js worker/ tests/room_protocol.test.mjs tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/stems_page.test.cjs tests/stretch.test.cjs tests/tip_page.test.cjs tests/e2e/
       - run: python3 -m py_compile tools/link_check.py tools/title_aliases.py tools/harvest_library.py tools/match_mv.py tools/official_audio.py
       - run: python3 -m unittest discover -s tests -p "*_test.py"
 
   build:
     name: Web release build
-    needs: [rust, js, stretch]
+    needs: [rust, js, stretch, tipqr]
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
