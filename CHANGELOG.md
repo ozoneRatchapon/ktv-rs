@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.54.0] - 2026-12-24
+## [0.54.0] - 2026-12-24 (`ded3b8e4`)
 ### Added
 - The tip backdrop works without internet once opened: the page keeps its own copy on the device (it says so under the form), so a reload on stage with the venue's Wi-Fi down, or slower than 4 seconds, still shows the QR. With internet it loads the latest version as before. Only `/tip` is affected; the rest of the app is unchanged.
 
