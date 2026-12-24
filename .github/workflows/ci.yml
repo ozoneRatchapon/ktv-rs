@@ -56,6 +56,26 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
 
+  ktv-tools:
+    name: Maintainer tools (link check, aliases) tests + clippy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: tools/ktv-tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: tools/ktv-tools
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
   stretch:
     name: Stem mixer stretch (Rust to wasm) tests + clippy
     runs-on: ubuntu-26.04
@@ -133,7 +153,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno lint assets/ktv_sync.js assets/ktv_keys.js assets/mic_worklet.js public/request.js public/remote.js public/song_search.js public/stems.js public/stretch.js public/tip.js public/tip_sw.js worker/ tests/room_protocol.test.mjs tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/stems_page.test.cjs tests/stretch.test.cjs tests/tip_page.test.cjs tests/e2e/
-      - run: python3 -m py_compile tools/link_check.py tools/title_aliases.py tools/harvest_library.py tools/match_mv.py tools/official_audio.py
+      - run: python3 -m py_compile tools/oembed.py tools/harvest_library.py tools/match_mv.py tools/official_audio.py
       - run: python3 -m unittest discover -s tests -p "*_test.py"
 
   build:

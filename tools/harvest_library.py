@@ -6,7 +6,7 @@ Each title is parsed into song title / artist (and GMM's romanised title as a se
 medleys and titles that do not parse are skipped, as are videos already in the curated
 assets/catalog.json and duplicate uploads of the same song (the upload that already has a code is kept, so a
 re-upload never takes a song's code). Every video is checked for embedding with
-YouTube oEmbed (same rule as tools/link_check.py), so the app never lists a song it cannot play.
+YouTube oEmbed (same rule as tools/oembed.py), so the app never lists a song it cannot play.
 
 Keypad codes are stable: a video keeps the code it got in the previous assets/library.json, and new
 videos take the next free code in their channel's range. A code whose video leaves the library is recorded
@@ -22,7 +22,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from link_check import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
+from oembed import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CATALOG = os.path.join(ROOT, "assets", "catalog.json")
