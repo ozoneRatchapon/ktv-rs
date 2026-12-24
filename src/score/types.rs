@@ -68,7 +68,8 @@ impl TuningTally {
     pub fn summary(&self) -> TuningSummary {
         TuningSummary {
             notes: self.notes,
-            mean_abs_cents: (self.weight > 0).then(|| (self.weighted_abs_cents / self.weight as f64) as f32),
+            // Float division: with weight 0 it is NaN, never a panic, and then_some drops it
+            mean_abs_cents: (self.weight > 0).then_some((self.weighted_abs_cents / self.weight as f64) as f32),
         }
     }
 }
