@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.57.0] - 2026-12-24
+## [0.57.1] - 2026-12-24
+### Fixed
+- Release of 0.57.0 (which was rolled back automatically: a new test opened `ws://` from the https site, which browsers refuse; the app itself was fine). Same features as 0.57.0 below.
+
+## [0.57.0] - 2026-12-24 (not deployed: rolled back on a test bug)
 ### Added
 - Tip backdrop **Use on another screen**: a link and QR in the setup form open the same backdrop on another screen with nothing to set up. It carries the same private key, so every screen shows the thank-yous. Give it only to the band; **New key** makes old links stop working. The link is dropped from the address bar once it has been opened.
 - Tip backdrop **payer names**: a small second QR inside the card ("โอนแล้ว? สแกนใส่ชื่อขึ้นจอ") opens a page where the payer types their name, the amount and a short message. When a tip of that amount arrives within 15 minutes, before or after the note, the thank-you says "ขอบคุณ คุณ<name> 🎉" with the message. A note alone never shows, so only a real payment puts text on the screen. Names and messages are cleaned and capped, notes are rate-limited, and nothing is stored. It can be turned off in the setup form.
