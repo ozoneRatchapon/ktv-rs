@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.57.1] - 2026-12-24
+## [0.57.1] - 2026-12-24 (`279a995d`)
 ### Fixed
 - Release of 0.57.0 (which was rolled back automatically: a new test opened `ws://` from the https site, which browsers refuse; the app itself was fine). Same features as 0.57.0 below.
 
