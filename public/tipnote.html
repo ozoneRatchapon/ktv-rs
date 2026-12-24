@@ -24,10 +24,14 @@
         .amounts button { background: #141926; color: #f8fafc; border: 1px solid #2a3142; padding: 8px 14px; }
         #pay_amount { font-size: 48px; font-weight: 800; text-align: center; margin: 0; line-height: 1.1; }
         #pay_extra { color: #fde68a; font-size: 14px; margin: 0; text-align: center; }
-        .way { border-top: 1px solid #2a3142; padding-top: 12px; }
-        .way b { display: block; }
-        #pay_qr { width: min(260px, 80%); align-self: center; border-radius: 12px; background: #fff; display: block; margin: 8px auto; }
-        #save_qr { display: block; text-align: center; color: #00f5d4; font-weight: 700; }
+        #pay_steps { display: flex; flex-direction: column; gap: 10px; }
+        .step { margin: 0; padding: 10px 12px; border-radius: 12px; background: #141926; }
+        details { border-top: 1px solid #2a3142; padding-top: 10px; }
+        summary { cursor: pointer; font-weight: 700; color: #00f5d4; }
+        #pay_qr { width: min(240px, 75%); border-radius: 12px; background: #fff; display: block; margin: 10px auto; -webkit-touch-callout: default; }
+        #save_qr { width: 100%; }
+        #save_hint { margin-top: 8px; }
+        button.secondary { background: transparent; color: #cbd5e1; border: 1px solid #2a3142; }
         #status { text-align: center; font-weight: 700; padding: 12px; border-radius: 12px; background: #141926; margin: 0; }
         #status.shown { background: #065f46; color: #ecfdf5; }
         .done { font-size: 20px; text-align: center; }
@@ -37,7 +41,7 @@
     <main>
         <form id="note_form" autocomplete="off">
             <h1>ใส่ชื่อขึ้นจอ 🎤</h1>
-            <p id="intro" class="muted">ใส่ชื่อกับยอดทิป แล้วโอน ชื่อของคุณจะขึ้นจอเมื่อยอดเข้า (ราว 1 นาที) · Type your name and the tip, then pay: your name shows on the screen when it arrives.</p>
+            <p id="intro" class="muted">โอนแล้วหรือยังไม่โอนก็ได้: ใส่ชื่อกับยอดทิป ชื่อของคุณจะขึ้นจอเมื่อยอดเข้า (ราว 1 นาที) · Before or after paying: type your name and the tip; it shows on the screen when the tip arrives.</p>
             <label>ชื่อ · Name
                 <input id="name" maxlength="40" required placeholder="ชื่อเล่นก็ได้" />
             </label>
@@ -54,26 +58,25 @@
                 <input id="message" maxlength="100" placeholder="ขอเพลง… / เพลงเพราะมาก!" />
             </label>
             <p id="error" role="alert"></p>
-            <button id="send" type="submit">ต่อไป · Next</button>
+            <button id="send" type="submit">ส่งชื่อ · Send</button>
         </form>
 
         <section id="pay" hidden>
+            <p id="status" role="status"></p>
             <div id="pay_steps">
-            <p class="muted">โอนยอดนี้ · Pay exactly</p>
-            <p id="pay_amount"></p>
-            <p id="pay_extra" hidden></p>
-            <div class="way" id="way_qr" hidden>
-                <b>วิธีที่ 1: บันทึก QR นี้ แล้วเปิดในแอปธนาคาร (สแกนจากรูป)</b>
-                <span class="muted">ยอดใส่ไว้ให้แล้ว แค่กดยืนยัน · The amount is filled in: save the picture and scan it from your photos in the bank app.</span>
-                <img id="pay_qr" alt="PromptPay QR with the amount filled in" />
-                <a id="save_qr" download="tip-qr.png">บันทึกรูป QR · Save the QR</a>
+                <p class="muted">ยอดของคุณ · Your tip</p>
+                <p id="pay_amount"></p>
+                <p id="pay_extra" hidden></p>
+                <p class="step"><b>ยังไม่ได้โอน?</b> สแกน QR ใหญ่บนจอเวทีด้วยแอปธนาคาร แล้วใส่ยอดนี้ <span class="muted">· Not paid yet? Scan the big QR on the stage with your bank app and pay this amount.</span></p>
+                <p class="step"><b>โอนแล้ว?</b> ไม่ต้องทำอะไร รอ 1–2 นาที ชื่อจะขึ้นจอเอง <span class="muted">· Paid already? Nothing to do: your name shows in a minute or two.</span></p>
+                <details id="way_qr" hidden>
+                    <summary>หรือใช้ QR ในมือถือนี้ (ใส่ยอดให้แล้ว) · Or a QR with the amount filled in</summary>
+                    <img id="pay_qr" alt="PromptPay QR with the amount filled in" />
+                    <button id="save_qr" type="button">บันทึกรูปลงเครื่อง · Save the picture</button>
+                    <p id="save_hint" class="muted">แล้วเปิดแอปธนาคาร → สแกน → เลือกรูปจากอัลบั้ม · Then in your bank app: Scan → pick the picture from your photos.</p>
+                </details>
             </div>
-            <div class="way">
-                <b id="way_stage_title">วิธีที่ 2: สแกน QR บนจอเวที แล้วใส่ยอดนี้</b>
-                <span class="muted">Or scan the big QR on the stage screen and type this amount.</span>
-            </div>
-            </div>
-            <p id="status" role="status">⏳ รอยอดเข้า… ราว 1–2 นาทีหลังโอน · Waiting for your tip</p>
+            <button id="back" type="button" class="secondary">← แก้ชื่อหรือยอด · Change name or amount</button>
         </section>
     </main>
     <script src="/tip.js"></script>

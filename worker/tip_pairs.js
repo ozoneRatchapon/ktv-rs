@@ -55,8 +55,10 @@ export function on_tip(state, tip, now) {
 /** A payer's name (`want` satang typed): `{claim, show}`. `claim.cents` is what to pay; `show` is a named thank-you
  *  when a tip of that amount already came in without a name (`claim.state` 'shown'), else null (it waits), or
  *  `{claim: null}` when the room is full. */
-export function on_claim(state, { id, name, message, want }, now, random) {
+export function on_claim(state, { id, name, message, want, replaces = '' }, now, random) {
     forget_old(state, now);
+    // The payer went back and changed their name or amount: the earlier one (still waiting) no longer holds its amount
+    if (replaces) state.claims = state.claims.filter((c) => !(c.id === replaces && c.state === 'waiting'));
     const i = state.unnamed.findIndex((t) => t.cents === want);
     if (i >= 0) {
         const [tip] = state.unnamed.splice(i, 1);

@@ -1626,8 +1626,6 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
     body: JSON.stringify(${JSON.stringify({ room, message: '', ...fields })}) }).then((r) => r.status)`);
   assert.equal(await note({ name: '', amount: '100' }), 400);
   assert.equal(await note({ name: 'คุณเอ', amount: '100', message: 'สุขสันต์วันคริสต์มาส' }), 200);
-  const noted_at = Date.now();
-  assert.equal(await note({ name: 'again', amount: '20' }), 429, 'one note per address per few seconds');
   await sleep(1500);
   assert.equal(await page.eval(`document.getElementById('thanks').hidden`), true, 'a note alone shows nothing');
   const subject = 'SCB Easy App: คุณได้รับเงินผ่านรายการพร้อมเพย์';
@@ -1647,12 +1645,20 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   await page.send('Page.navigate', { url: note_link });
   // The scripts run after the form is parsed: wait for them (the band name goes into the intro)
   await page.wait_for(`document.getElementById('intro')?.textContent.startsWith('ทิปให้ วงทดสอบ')`);
-  await sleep(Math.max(0, noted_at + 15_500 - Date.now())); // one name per address per 15 s
   await page.eval(`(() => { document.getElementById('name').value = 'บี'; document.querySelector('[data-amount="100"]').click(); document.getElementById('send').click(); })()`);
   await page.wait_for(`!document.getElementById('pay').hidden && document.getElementById('pay_qr').src.startsWith('data:image/png')`, 10000);
   assert.equal(await page.eval(`document.getElementById('pay_amount').textContent`), '฿100');
   assert.equal(await page.eval(`document.getElementById('pay_extra').hidden`), true, 'nobody else on ฿100: no satang');
-  assert.match(await page.eval(`document.getElementById('status').textContent`), /รอยอดเข้า/);
+  assert.match(await page.eval(`document.getElementById('status').textContent`), /รอยอด ฿100 เข้า/);
+  // Back to fix the amount: the first one is replaced (so the same payer never gets satang against themselves)
+  await page.eval(`document.getElementById('back').click()`);
+  await page.wait_for(`!document.getElementById('note_form').hidden`);
+  await page.eval(`(() => { document.querySelector('[data-amount="50"]').click(); document.getElementById('send').click(); })()`);
+  await page.wait_for(`!document.getElementById('pay').hidden && document.getElementById('pay_amount').textContent === '฿50'`, 10000);
+  await page.eval(`document.getElementById('back').click()`);
+  await page.eval(`(() => { document.querySelector('[data-amount="100"]').click(); document.getElementById('send').click(); })()`);
+  await page.wait_for(`!document.getElementById('pay').hidden && document.getElementById('pay_amount').textContent === '฿100'`, 10000);
+  assert.equal(await page.eval(`document.getElementById('pay_extra').hidden`), true, 'its own earlier ฿100 was replaced: no satang');
   assert.equal((await bank_tip()).status, 200);
   await page.wait_for(`document.getElementById('status').classList.contains('shown')`, 12000);
   // Share link: a fresh screen opens it and gets the same backdrop and key, and the link leaves the address bar

@@ -40,7 +40,7 @@ async function post_note(request, env) {
     const answer = await stub.fetch(new Request(`https://room/api/room/${note.room}`, {
         method: 'POST',
         headers: { 'x-ktv-from': request.headers.get('CF-Connecting-IP') ?? '' },
-        body: JSON.stringify({ t: 'note', name: note.name, message: note.message, cents: note.cents }),
+        body: JSON.stringify({ t: 'note', name: note.name, message: note.message, cents: note.cents, replaces: note.replaces }),
     }));
     return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
 }

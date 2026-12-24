@@ -88,6 +88,8 @@ function main() {
     }
     const wasm = WebAssembly.instantiateStreaming(fetch('/tipqr.wasm')).then(({ instance }) => instance.exports).catch(() => null);
 
+    // The QR picture, kept for "Save the picture"
+    let picture = null;
     const show_qr = async (cents) => {
         const exports = number ? await wasm : null;
         if (!exports) return;
@@ -97,13 +99,23 @@ function main() {
         if (!svg) return;
         const png = await svg_to_png(svg, baht_of(cents)).catch(() => '');
         if (!png) return;
+        // Not fetch(png): the page's CSP lets fetch reach this site only
+        const bytes = Uint8Array.from(atob(png.split(',')[1]), (c) => c.charCodeAt(0));
+        picture = new File([bytes], `tip-${baht_of(cents).replace(/\D/g, '')}.png`, { type: 'image/png' });
         $('pay_qr').src = png;
-        $('save_qr').href = png;
         $('way_qr').hidden = false;
-        $('way_stage_title').textContent = 'วิธีที่ 2: สแกน QR บนจอเวที แล้วใส่ยอดนี้';
     };
+    // iPhone: the share sheet's "Save Image" puts it straight in Photos; Android: its share sheet (Photos, Files).
+    // Where a page cannot share files, a long press on the picture saves it.
+    $('save_qr').addEventListener('click', async () => {
+        if (picture && navigator.canShare?.({ files: [picture] })) {
+            await navigator.share({ files: [picture] }).catch(() => {});
+            return;
+        }
+        $('save_hint').textContent = 'แตะค้างที่รูป แล้วเลือก "บันทึกรูปภาพ" / "Download image" · Press and hold the picture, then save it.';
+    });
 
-    const set_status = (state) => {
+    const set_status = (state, cents) => {
         const status = $('status');
         status.classList.toggle('shown', state === 'shown');
         switch (state) {
@@ -114,19 +126,38 @@ function main() {
                 status.textContent = 'หมดเวลา 15 นาที ถ้าโอนแล้ว เงินเข้าวงเรียบร้อย แค่ชื่อไม่ได้ขึ้นจอ · Timed out: if you paid, the band got it.';
                 return true;
             default:
-                status.textContent = '⏳ รอยอดเข้า… ราว 1–2 นาทีหลังโอน · Waiting for your tip';
+                status.textContent = `⏳ รอยอด ${baht_of(cents)} เข้า ชื่อจะขึ้นจอเอง · Waiting for your ${baht_of(cents)}`;
                 return false;
         }
     };
-    const watch = (id) => {
+    // One watch at a time: going back to change the name stops the old one
+    let watching = 0;
+    const watch = (id, cents) => {
+        const mine = ++watching;
         const until = Date.now() + POLL_FOR_MS;
         const poll = async () => {
+            if (mine !== watching) return;
             const answer = await fetch(`/api/tip_note?room=${room}&claim=${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-            if (answer && set_status(answer.state)) return;
+            if (mine !== watching) return;
+            if (answer) {
+                const done = set_status(answer.state, cents);
+                $('pay_steps').hidden = answer.state === 'shown';
+                $('back').hidden = done;
+                if (done) return;
+            }
             if (Date.now() < until) setTimeout(poll, POLL_MS);
         };
         setTimeout(poll, POLL_MS);
     };
+
+    // The name the payer sent last: going back and sending again replaces it (its amount is freed)
+    let previous = '';
+    $('back').addEventListener('click', () => {
+        watching += 1;
+        $('pay').hidden = true;
+        $('note_form').hidden = false;
+        $('send').textContent = 'ส่งใหม่ · Send again';
+    });
 
     $('note_form').addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -137,7 +168,7 @@ function main() {
         }
         $('send').disabled = true;
         $('error').textContent = '';
-        const body = JSON.stringify({ room, name: $('name').value, amount: $('amount').value, message: $('message').value });
+        const body = JSON.stringify({ room, name: $('name').value, amount: $('amount').value, message: $('message').value, replaces: previous });
         const answer = await fetch('/api/tip_note', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => null);
         $('send').disabled = false;
         const claim = answer?.ok ? await answer.json().catch(() => null) : null;
@@ -145,17 +176,21 @@ function main() {
             $('error').textContent = problem(answer?.status ?? 0);
             return;
         }
+        previous = claim.id;
         $('note_form').hidden = true;
         $('pay').hidden = false;
+        $('way_qr').hidden = true;
+        $('way_qr').open = false;
         $('pay_amount').textContent = baht_of(claim.cents);
         $('pay_extra').textContent = extra_text(want, claim.cents);
         $('pay_extra').hidden = claim.cents === want;
-        $('way_stage_title').textContent = 'สแกน QR บนจอเวที แล้วใส่ยอดนี้';
         // Paid before typing the name: the screen has thanked them by name already
         $('pay_steps').hidden = claim.state === 'shown';
-        if (set_status(claim.state)) return;
+        const done = set_status(claim.state, claim.cents);
+        $('back').hidden = done;
+        if (done) return;
         show_qr(claim.cents);
-        watch(claim.id);
+        watch(claim.id, claim.cents);
     });
 }
 
