@@ -61,6 +61,8 @@
         #note_qr svg { width: 100%; height: 100%; display: block; }
         #note_card p { margin: 0; font-size: clamp(13px, 2.3vmin, 34px); font-weight: 700; line-height: 1.25; }
         #note_card small { display: block; font-size: 0.7em; font-weight: 400; color: #475569; }
+        #wall { margin: 0; font-size: clamp(16px, 3vmin, 44px); color: #fde68a; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); overflow-wrap: anywhere; }
+        .wall-label { display: block; font-size: 0.6em; color: #cbd5e1; letter-spacing: 0.04em; }
         .check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
         .check input { margin-top: 5px; }
         #share_qr { width: 180px; background: #fff; border-radius: 10px; margin: 8px 0; }
@@ -117,7 +119,10 @@
                 <input id="message" maxlength="120" />
             </label>
             <label class="check"><input id="names" type="checkbox" checked />
-                <span>Payers can put their name on screen<span class="muted">A small second QR: after paying they type their name and the amount, and the thank-you shows the name when that amount arrives. Names show only for a real payment.</span></span>
+                <span>Payers can put their name on screen<span class="muted">A small second QR: the payer types their name and the amount, gets a QR with that amount filled in, and the thank-you shows their name when it arrives. Names show only for a real payment.</span></span>
+            </label>
+            <label class="check"><input id="messages" type="checkbox" checked />
+                <span>Show payers' messages too<span class="muted">Off: names only (nobody checks the messages before they show).</span></span>
             </label>
             <details id="alerts">
                 <summary>Thank-you on screen when a tip arrives (SCB email alerts)</summary>
@@ -152,6 +157,7 @@
         <div class="words">
             <h1 id="board_band"></h1>
             <p id="board_message"></p>
+            <p id="wall" hidden><span class="wall-label">ขอบคุณ · Thank you</span> <span id="wall_names"></span></p>
         </div>
         <div class="card">
             <div class="brand">PromptPay · พร้อมเพย์</div>

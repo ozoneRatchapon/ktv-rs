@@ -55,12 +55,14 @@ function masked(number) {
 /** Saved settings, or the empty ones when there are none or they cannot be read. `names`: show the "leave your
  *  name" QR (on unless turned off). */
 function parse_settings(text) {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true };
     try {
         const saved = JSON.parse(text ?? 'null');
         if (!saved || typeof saved !== 'object') return empty;
         const pick = (key) => (typeof saved[key] === 'string' ? saved[key] : empty[key]);
-        return { number: pick('number'), band: pick('band'), message: pick('message'), names: saved.names !== false };
+        return {
+            number: pick('number'), band: pick('band'), message: pick('message'), names: saved.names !== false, messages: saved.messages !== false,
+        };
     } catch {
         return empty;
     }
@@ -91,7 +93,7 @@ async function room_of(key) {
 /** Link that sets up another screen the same way, key included (so it gets the thank-yous too): `/tip#setup=…`.
  *  A fragment never reaches the server. */
 function share_link(origin, settings, key) {
-    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, k: key };
+    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, w: settings.messages, k: key };
     return `${origin}/tip#setup=${base64url(new TextEncoder().encode(JSON.stringify(data)))}`;
 }
 
@@ -104,57 +106,18 @@ function parse_share(hash) {
         const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         if (!data || typeof data.n !== 'string' || typeof data.k !== 'string' || !KEY.test(data.k)) return null;
         const text = (value) => (typeof value === 'string' ? value : '');
-        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false }, key: data.k };
+        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false, messages: data.w !== false }, key: data.k };
     } catch {
         return null;
     }
 }
 
-/** Payer's notes (public/tipnote.html) and bank tips meet by amount within this long. */
-const PAIR_MS = 15 * 60 * 1000;
-/** Notes kept waiting for their tip, newest kept. */
-const MAX_NOTES = 50;
-
-/** "1,000.50" or "100" → satang; null when not an amount. Same rule as `cents_of` in worker/protocol.js. */
-function cents_of(amount) {
-    const text = String(amount ?? '').replace(/,/g, '').trim();
-    if (!/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(text)) return null;
-    const [whole, part = ''] = text.split('.');
-    const cents = Number(whole) * 100 + Number(part.padEnd(2, '0'));
-    return cents > 0 && cents <= 100_000_000 ? cents : null;
-}
-
-const new_pairs = () => ({ notes: [], unnamed: [] });
-const forget_old = (pairs, now) => {
-    pairs.notes = pairs.notes.filter((n) => now - n.at <= PAIR_MS);
-    pairs.unnamed = pairs.unnamed.filter((t) => now - t.at <= PAIR_MS);
-};
-
-/** A bank tip arrived: the thank-you to show, named by the oldest waiting note of that amount, if any. */
-function pair_tip(pairs, tip, now) {
-    forget_old(pairs, now);
-    const cents = cents_of(tip.amount);
-    const i = pairs.notes.findIndex((n) => n.cents === cents);
-    if (i >= 0) {
-        const [note] = pairs.notes.splice(i, 1);
-        return { amount: tip.amount, from: tip.from, name: note.name, message: note.message };
-    }
-    pairs.unnamed.push({ amount: tip.amount, from: tip.from, cents, at: now });
-    return { amount: tip.amount, from: tip.from, name: '', message: '' };
-}
-
-/** A payer's note arrived: a named thank-you for the oldest tip of its amount that was shown without a name, or null
- *  (the note waits for its tip: a note alone never shows, so only a real payment puts text on the screen). */
-function pair_note(pairs, note, now) {
-    forget_old(pairs, now);
-    const i = pairs.unnamed.findIndex((t) => t.cents === note.cents);
-    if (i >= 0) {
-        const [tip] = pairs.unnamed.splice(i, 1);
-        return { amount: tip.amount, from: tip.from, name: note.name, message: note.message };
-    }
-    pairs.notes.push({ name: note.name, message: note.message, cents: note.cents, at: now });
-    pairs.notes = pairs.notes.slice(-MAX_NOTES);
-    return null;
+/** The payer's page for this screen: its room (where names go) and the PromptPay number and band name (to show
+ *  the payer a QR with their amount filled in). All of it is public: the big QR has the number too. */
+function note_link(origin, room, settings) {
+    const params = new URLSearchParams({ r: room, n: settings.number.replace(/\D/g, '') });
+    if (settings.band) params.set('b', settings.band);
+    return `${origin}/tipnote#${params}`;
 }
 
 /** "ขอบคุณ คุณเอ 🎉", or the plain thank-you without a name. */
@@ -241,6 +204,7 @@ function main() {
         $('band').value = settings.band;
         $('message').value = settings.message;
         $('names').checked = settings.names;
+        $('messages').checked = settings.messages;
         board.hidden = true;
         setup.hidden = false;
         document.body.classList.remove('idle');
@@ -259,7 +223,7 @@ function main() {
         $('note_card').hidden = !settings.names;
         document.body.classList.toggle('with-names', settings.names);
         if (settings.names) room_of(key).then((room) => {
-            $('note_qr').innerHTML = text_qr(`${location.origin}/tipnote#r=${room}`).svg ?? '';
+            $('note_qr').innerHTML = text_qr(note_link(location.origin, room, settings)).svg ?? '';
         });
         setup.hidden = true;
         board.hidden = false;
@@ -270,6 +234,7 @@ function main() {
 
     const form_settings = () => ({
         number: $('number').value.trim(), band: $('band').value.trim(), message: $('message').value.trim(), names: $('names').checked,
+        messages: $('messages').checked,
     });
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -303,16 +268,26 @@ function main() {
     }
     const thanks = [];
     const seen = new Set();
-    const pairs = new_pairs();
     let thanking = false;
+    // "ขอบคุณ: เอ · บี": the last names thanked (the room keeps them, so a reloaded screen gets them back)
+    const show_wall = (names) => {
+        $('wall_names').textContent = names.join(' · ');
+        $('wall').hidden = names.length === 0;
+    };
+    let wall = [];
     const next_thanks = () => {
         if (thanking || thanks.length === 0) return;
         const tip = thanks.shift();
         thanking = true;
         $('thanks_title').textContent = thanks_title(tip.name);
         $('thanks_amount').textContent = baht(tip.amount);
-        $('thanks_message').textContent = tip.message ? `“${tip.message}”` : '';
-        $('thanks_message').hidden = !tip.message;
+        const message = parse_settings(localStorage.getItem(STORE)).messages ? tip.message : '';
+        $('thanks_message').textContent = message ? `“${message}”` : '';
+        $('thanks_message').hidden = !message;
+        if (tip.name) {
+            wall = [tip.name, ...wall.filter((n) => n !== tip.name)].slice(0, 8);
+            show_wall(wall);
+        }
         $('thanks_from').textContent = tip.from ? `จาก ${tip.from}` : '';
         $('thanks').hidden = false;
         setTimeout(() => {
@@ -340,18 +315,16 @@ function main() {
             } catch {
                 return;
             }
-            if (typeof msg?.id !== 'string' || seen.has(msg.id)) return;
-            const now = Date.now();
-            let show = null;
-            if (msg.t === 'tip' && typeof msg.amount === 'string') {
-                show = pair_tip(pairs, { amount: msg.amount, from: typeof msg.from === 'string' ? msg.from : '' }, now);
-            } else if (msg.t === 'note' && typeof msg.name === 'string' && Number.isInteger(msg.cents)) {
-                const message = typeof msg.message === 'string' ? msg.message : '';
-                show = parse_settings(localStorage.getItem(STORE)).names ? pair_note(pairs, { name: msg.name, message, cents: msg.cents }, now) : null;
-            } else return;
+            if (msg?.t === 'wall' && Array.isArray(msg.names)) {
+                wall = msg.names.filter((n) => typeof n === 'string').slice(0, 8);
+                show_wall(wall);
+                return;
+            }
+            if (msg?.t !== 'tip' || typeof msg.id !== 'string' || typeof msg.amount !== 'string' || seen.has(msg.id)) return;
             seen.add(msg.id);
-            if (!show) return;
-            thanks.push(show);
+            const text = (value) => (typeof value === 'string' ? value : '');
+            // The room paired the tip with its payer's name (worker/tip_pairs.js)
+            thanks.push({ amount: msg.amount, from: text(msg.from), name: text(msg.name), message: text(msg.message) });
             next_thanks();
         });
         ws.addEventListener('close', () => {
@@ -420,9 +393,10 @@ function main() {
 
 if (typeof module !== 'undefined') {
     module.exports = {
-        DEFAULT_MESSAGE, ERRORS, KEY, PAIR_MS, STORE, apps_script, baht, cents_of, masked, new_key, new_pairs, pair_note, pair_tip,
-        parse_settings, parse_share, room_of, share_link, thanks_title, wasm_promptpay, wasm_text_qr,
+        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, masked, new_key, note_link, parse_settings, parse_share, room_of, share_link,
+        thanks_title, wasm_promptpay, wasm_svg, wasm_text_qr,
     };
-} else {
+} else if (document.getElementById('board')) {
+    // The payer's page (public/tipnote.html) loads this file too, for the QR glue only
     main();
 }
