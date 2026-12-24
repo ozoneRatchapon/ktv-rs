@@ -62,3 +62,27 @@ test('settings survive bad or missing storage', () => {
     assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '' });
     assert.deepEqual(parse_settings('{"number":5}'), empty);
 });
+
+const sw = require('../public/tip_sw.js');
+const ORIGIN = 'https://ktv.example';
+
+test('the offline copy keeps every file the backdrop loads', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../public/tip.html'), 'utf8');
+    const loaded = [...html.matchAll(/(?:src|href)=["'(]+(\/[^"')]+)/g)].map((m) => m[1]);
+    for (const file of loaded) assert.ok(sw.ASSETS.includes(file), `${file} is not kept offline`);
+    for (const file of sw.ASSETS.filter((f) => f !== '/tip' && f !== '/tipqr.wasm')) {
+        assert.ok(fs.existsSync(path.join(__dirname, '../public', file)), `${file} missing from public/`);
+    }
+    // tipqr.wasm is built into dist/ by tools/build_web.sh
+    assert.match(fs.readFileSync(path.join(__dirname, '../tools/build_web.sh'), 'utf8'), /dist\/tipqr\.wasm/);
+});
+
+test('the offline copy answers only the backdrop and its files', () => {
+    assert.equal(sw.cache_key(`${ORIGIN}/tip.html`, ORIGIN, 'navigate'), '/tip');
+    assert.equal(sw.cache_key(`${ORIGIN}/tip?x=1`, ORIGIN, 'navigate'), '/tip');
+    assert.equal(sw.cache_key(`${ORIGIN}/tipqr.wasm`, ORIGIN, 'cors'), '/tipqr.wasm');
+    assert.equal(sw.cache_key(`${ORIGIN}/fonts/kanit-700-thai.woff2`, ORIGIN, 'cors'), '/fonts/kanit-700-thai.woff2');
+    assert.equal(sw.cache_key(`${ORIGIN}/`, ORIGIN, 'navigate'), null);
+    assert.equal(sw.cache_key(`${ORIGIN}/api/room`, ORIGIN, 'cors'), null);
+    assert.equal(sw.cache_key(`https://other.example/tip.js`, ORIGIN, 'no-cors'), null);
+});

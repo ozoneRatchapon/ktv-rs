@@ -130,6 +130,14 @@ function main() {
         .catch(() => {
             error.textContent = 'The QR maker did not load. Reload the page.';
         });
+    // Offline copy (public/tip_sw.js): a reload with the venue's network down still shows the QR
+    navigator.serviceWorker
+        ?.register('/tip_sw.js', { scope: '/tip' })
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => {
+            $('offline').hidden = false;
+        })
+        .catch(() => {});
 }
 
 if (typeof module !== 'undefined') {

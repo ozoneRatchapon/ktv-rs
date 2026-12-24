@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.54.0] - 2026-12-24
+### Added
+- The tip backdrop works without internet once opened: the page keeps its own copy on the device (it says so under the form), so a reload on stage with the venue's Wi-Fi down, or slower than 4 seconds, still shows the QR. With internet it loads the latest version as before. Only `/tip` is affected; the rest of the app is unchanged.
+
 ## [0.53.0] - 2026-12-24 (`5b6f769e`)
 ### Added
 - **Tip the band** backdrop (`/tip.html`): a full-screen PromptPay QR for a live band, to show on a TV or projector behind the stage. Type the PromptPay number (mobile, national ID or e-wallet), the band name and a message once; the page shows them big over a slow moving background with a QR anyone can scan with a Thai bank app, and the payer types the amount. **Full screen** and **Edit** fade away with the mouse, the screen is kept awake, and the page opens straight to the backdrop next time. Everything typed stays in that browser. The QR is made in the browser by Rust (WebAssembly, `tipqr/`).

@@ -1500,6 +1500,11 @@ test('band tip backdrop: a PromptPay number shows a full-screen QR with the band
   await page.send('Page.reload');
   await sleep(300);
   await page.wait_for(`!document.getElementById('board')?.hidden && !!document.querySelector('#qr svg')`);
+  // Offline copy (public/tip_sw.js): every file the backdrop needs is kept, so a reload without network still works
+  await page.wait_for(`!document.getElementById('offline').hidden`, 15000);
+  const kept = await page.eval(`caches.open('ktv-tip-v1').then((c) => c.keys()).then((k) => k.map((r) => new URL(r.url).pathname).sort())`);
+  assert.deepEqual(kept, ['/favicon.ico', '/fonts/kanit-400-latin.woff2', '/fonts/kanit-400-thai.woff2', '/fonts/kanit-700-latin.woff2', '/fonts/kanit-700-thai.woff2', '/tip', '/tip.js', '/tipqr.wasm']);
+  assert.equal(await page.eval(`navigator.serviceWorker.controller?.scriptURL.endsWith('/tip_sw.js') ?? false`), true, 'the reload went through the offline copy');
   assert.deepEqual(await page.eval(`window.__csp`), [], 'no CSP violations');
   assert.deepEqual(page.errors, []);
 }));
