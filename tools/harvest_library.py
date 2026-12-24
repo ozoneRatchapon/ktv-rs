@@ -72,6 +72,8 @@ def parse_artist_first(title):
     if " - " not in text:
         return None
     artist, song = split_dash(text)
+    # "นาฬิกาทราย (sign) | SPECIAL VERSION" -> "นาฬิกาทราย (sign) (Special Version)"
+    song = re.sub(r"\s*\|\s*(.+)$", lambda m: f" ({m.group(1).strip().title()})", song)
     return song, artist, ""
 
 
@@ -188,6 +190,29 @@ def parse_party_tyme(title):
     return (match.group(2).strip(), match.group(1).strip(), "") if match else None
 
 
+# MEAN: "MEAN - ผู้ชมที่ดี | Viewer [Karaoke]", "MEAN - ตัวแถม (Extra) l คาราโอเกะ คีย์ผู้หญิง" (a pipe or a lowercase L)
+MEAN_KARAOKE = re.compile(r"(MEAN)\s+-\s+(.+?)\s+[|l]\s+(.*?)\s*(?:\[Karaoke\])?", re.I)
+
+
+def parse_mean(title):
+    """MEAN band's own channel: `MEAN - ชื่อเพลง | English [Karaoke]`. Its female-key upload keeps "(คีย์ผู้หญิง)" in
+    the title, so it stays a song of its own beside the original key."""
+    match = MEAN_KARAOKE.fullmatch(title.strip())
+    if not match:
+        return None
+    artist, song, rest = match.groups()
+    alias = "" if re.search(r"karaoke|คาราโอเกะ", rest, re.I) else rest.strip()
+    if "คีย์ผู้หญิง" in rest:
+        song = f"{song} (คีย์ผู้หญิง)"
+    return song.strip(), artist, alias
+
+
+def parse_karaoke_version(title):
+    """Believe Records: `ศิลปิน - ชื่อเพลง Karaoke version`."""
+    match = re.fullmatch(r"(.+?)\s+-\s+(.+?)\s+Karaoke version", title.strip(), re.I)
+    return (match.group(2).strip(), match.group(1).strip(), "") if match else None
+
+
 def split_dash(text):
     left, right = text.split(" - ", 1)
     return left.strip(), right.strip()
@@ -197,7 +222,9 @@ def split_dash(text):
 CHANNELS = [
     {"name": "GMM Karaoke", "url": "https://www.youtube.com/channel/UCHmKRqvKPYVx23RJ8uF6AtA/videos",
      "codes": (30001, 49999), "intro_skip_secs": 18, "parse": parse_gmm},
+    # The playlist stopped being updated: newer "[Official Karaoke]" uploads on the channel are pinned (2026-12-24)
     {"name": "Whattheduck", "url": "https://www.youtube.com/playlist?list=PLGPdaIE_shQBC9qxgROu__RvAPIBIP0LN",
+     "videos": ["-6Cc-YRNrRQ", "-rP1pLP5a2U", "RORpei4KnC0", "xbJisx3QAMU"],
      "codes": (50001, 54999), "intro_skip_secs": 0, "parse": parse_artist_first},
     {"name": "Muzik Move Karaoke", "url": "https://www.youtube.com/@MuzikMoveKaraoke/videos",
      "codes": (55001, 59999), "intro_skip_secs": 0, "parse": parse_title_first},
@@ -224,12 +251,18 @@ CHANNELS = [
     # Single video picked by the owner (2026-12-24): pinned id, like one31 and TERO
     {"name": "Party Tyme Karaoke", "videos": ["sDJLTal3zbU"], "codes": (75001, 75999), "intro_skip_secs": 0,
      "parse": parse_party_tyme},
+    # Picked by the owner (2026-12-24): the band's and the label's own channels, every karaoke upload they had
+    {"name": "MEAN", "videos": ["XhEqhy6WJD4", "fRinThVP9QE", "_1qdhGwJTS8", "ftVjRBmrims"], "codes": (76001, 76999),
+     "intro_skip_secs": 0, "parse": parse_mean},
+    {"name": "Believe Records", "videos": ["MB9zV3vCJ0E"], "codes": (77001, 77999), "intro_skip_secs": 0,
+     "parse": parse_karaoke_version},
 ]
 
 
 def list_videos(channel):
-    """A channel's uploads or playlist (`url`), or pinned single videos (`videos`)."""
-    urls = [channel["url"]] if "url" in channel else [f"https://www.youtube.com/watch?v={vid}" for vid in channel["videos"]]
+    """A channel's uploads or playlist (`url`), and/or pinned single videos (`videos`)."""
+    urls = [channel["url"]] if "url" in channel else []
+    urls += [f"https://www.youtube.com/watch?v={vid}" for vid in channel.get("videos", [])]
     out = subprocess.run(["yt-dlp", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s", *urls],
                          capture_output=True, text=True, check=True).stdout
     rows = [line.split("\t", 2) for line in out.splitlines() if line.count("\t") >= 2]
