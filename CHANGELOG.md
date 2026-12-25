@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.64.0] - 2026-12-25
+## [0.64.0] - 2026-12-25 (`687ffe3f`)
 ### Added
 - **Tip summary by email** (plan 006 T1): the band's Apps Script now also mails its Gmail the night's tips every morning at 04:00 Bangkok time (time, amount, name, message, bank, total), only when there are new ones; `mail_summary` can be run by hand too. It reads `POST /api/tip_summary` with the screen key. A script pasted before this release does not mail: paste it again and Run **setup** once.
 

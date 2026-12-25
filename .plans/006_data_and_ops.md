@@ -50,6 +50,9 @@ live in about a minute, checked, without touching the app.
 - [ ] Apps Script: a nightly trigger (e.g. 04:00) fetches it and mails it to the script's own Gmail when there were
       tips since the last mail. The band re-pastes the script once (the page says so).
 
+### Open issue
+- [ ] Prod e2e, first run after a deploy: "the reload went through the offline copy" (tip service worker not controlling the page) failed on v0.60.0, v0.60.1 and v0.64.0, passes on the rerun. Waiting 10 s for `controller` (78aa68b) did not fix it, so it is not only a timing race. Next: log `registration.installing/waiting/active` states and `cache.addAll` failures in that test (a cold font fetch failing install is the main suspect).
+
 ### Later (not started)
 - Banks other than SCB (needs sample emails per bank).
 - Song requests with a tip, queued on the band's phone.
