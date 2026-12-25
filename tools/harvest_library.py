@@ -254,9 +254,10 @@ def parse_singthai(title):
 
 def parse_any_karaoke(title):
     """Single unofficial uploads picked by the owner, any of: `ชื่อ - ศิลปิน | คาราโอเกะ`, `ชื่อ (คาราโอเกะ)-ศิลปิน`,
-    `ศิลปิน - ชื่อ |【KARAOKE】`, `ชื่อ - ศิลปิน (คาราโอเกะ)`. Names are checked by hand when picked."""
+    `ศิลปิน - ชื่อ |【KARAOKE】`, `ชื่อ - ศิลปิน (คาราโอเกะ)`, `ชื่อ - ศิลปิน คาราโอเกะ`. Names are checked by hand when picked."""
     text = re.sub(r"[\[(【]\s*(karaoke|คาราโอเกะ)\s*[\])】]", " ", title, flags=re.I)
     text = re.sub(r"\s*\|\s*(จอฟ้าคาราโอเกะ|คาราโอเกะ)?\s*$", "", text).strip(" |")
+    text = re.sub(r"\s+(karaoke|คาราโอเกะ)\s*$", "", text, flags=re.I)
     text = re.sub(r"\s*\|\s*", " ", text)
     text = re.sub(r"\s*-\s*", " - ", text, count=1)
     if " - " not in text:
@@ -334,7 +335,7 @@ CHANNELS = [
     # Unofficial uploads (owner's call, 2026-12-25): fan and MIDI karaoke channels, marked "Unofficial" in the app and
     # kept only for songs no official channel above has (`song_core`). Single picks first, then whole channels.
     {"name": "Unofficial picks", "unofficial": True, "codes": (79001, 79499), "intro_skip_secs": 0,
-     "videos": ["wcCTpNJAqHQ", "2OQYdJlokNo", "15wU4UD-PTY", "H3yH6SU8AqI"], "parse": parse_any_karaoke},
+     "videos": ["wcCTpNJAqHQ", "2OQYdJlokNo", "15wU4UD-PTY", "H3yH6SU8AqI", "vK87M5uE9mg"], "parse": parse_any_karaoke},
     {"name": "Like Music Studio", "unofficial": True, "codes": (79501, 79999), "intro_skip_secs": 0,
      "videos": ["q-qU8FuS93M"], "parse": parse_artist_first_karaoke},
     {"name": "SINGTHAI", "unofficial": True, "url": "https://www.youtube.com/@singthaisong/videos", "codes": (80001, 81999),

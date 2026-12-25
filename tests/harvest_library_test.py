@@ -46,6 +46,8 @@ class Unofficial(unittest.TestCase):
         self.assertEqual(parse_any_karaoke("ลบไม่ได้ช่วยให้ลืม(คาราโอเกะ)-INK WARUNTORN X BILLKIN"),
                          ("ลบไม่ได้ช่วยให้ลืม", "INK WARUNTORN X BILLKIN", ""))
         self.assertEqual(parse_any_karaoke("ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ"), ("ฉันต้องคู่กับเธอ", "Room 39", ""))
+        self.assertEqual(parse_any_karaoke("ตกหลุมรักรอบที่ล้าน (love u 1m) -  Kinkaworn x Bell Warisara  คาราโอเกะ"),
+                         ("ตกหลุมรักรอบที่ล้าน (love u 1m)", "Kinkaworn x Bell Warisara", ""))
         self.assertEqual(parse_artist_first_karaoke("BOWKYLION Ft. Jeff Satur - ลามปาม (circus) |【KARAOKE】"),
                          ("ลามปาม (circus)", "BOWKYLION Ft. Jeff Satur", ""))
 
