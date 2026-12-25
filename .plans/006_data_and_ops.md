@@ -45,7 +45,7 @@ live in about a minute, checked, without touching the app.
       to the library in R2 at once (same checks as D2); Reject drops it.
 - [ ] A later harvest keeps approved picks (they join the harvester's pick list via a PR).
 
-### T1. Tip summary emailed to the band after the show
+### T1. Tip summary emailed to the band after the show (done, v0.64.0)
 - [ ] `POST /api/tip_summary {key}` (same key rule as `/api/tip`): the room's summary.
 - [ ] Apps Script: a nightly trigger (e.g. 04:00) fetches it and mails it to the script's own Gmail when there were
       tips since the last mail. The band re-pastes the script once (the page says so).

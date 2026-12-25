@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { MAX_TIP_REQUEST, parse_bank_email, parse_tip_request } from '../worker/tip.js';
+import { MAX_TIP_REQUEST, parse_bank_email, parse_summary_request, parse_tip_request } from '../worker/tip.js';
 import { room_of as worker_room_of } from '../worker/protocol.js';
 
 const require = createRequire(import.meta.url);
@@ -72,6 +72,17 @@ test('the Apps Script posts to this site with this screen key and only SCB email
     assert.ok(script.includes(`const KTV_KEY = '${key}';`));
     assert.ok(script.includes(`from:scbeasynet@scb.co.th`));
     for (const name of ['function setup()', 'function check_tips()', 'everyMinutes(1)', 'getPlainBody()']) assert.ok(script.includes(name), name);
+    // and mails the night's summary each morning
+    assert.ok(script.includes(`const KTV_SUMMARY_URL = 'https://ktv.example/api/tip_summary';`));
+    for (const name of ['function mail_summary()', "atHour(MAIL_HOUR)", "inTimezone('Asia/Bangkok')", 'GmailApp.sendEmail', 'mailed_until']) assert.ok(script.includes(name), name);
     // It must parse as JavaScript (Apps Script runs V8)
     assert.doesNotThrow(() => new Function(script));
+});
+
+test('the nightly summary request carries only a well-formed key', () => {
+    const key = 'K'.repeat(43);
+    assert.deepEqual(parse_summary_request(JSON.stringify({ key, extra: 1 })), { key });
+    for (const bad of ['', '{', 'null', '[]', JSON.stringify({ key: 'short' }), JSON.stringify({ key: 5 }), 'x'.repeat(MAX_TIP_REQUEST + 1)]) {
+        assert.equal(parse_summary_request(bad), null, bad.slice(0, 20));
+    }
 });

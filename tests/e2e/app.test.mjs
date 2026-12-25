@@ -1707,6 +1707,13 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   const listed = await page.eval(`document.getElementById('summary_list').textContent`);
   assert.ok(listed.includes('คุณเอ') && listed.includes('สุขสันต์วันคริสต์มาส') && listed.includes('บี'), listed);
   assert.match(await page.eval(`document.getElementById('summary_total').textContent`), /฿200 \(2 tips\)/);
+  // The Apps Script's nightly email reads the same summary with the key; without it, nothing
+  const by_key = (body) => fetch(new URL('/api/tip_summary', app_url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const mailed = await (await by_key({ key })).json();
+  assert.deepEqual(mailed.tips.map((t) => t.name).sort(), ['คุณเอ', 'บี'].sort());
+  assert.equal(mailed.total, 20000);
+  assert.equal((await by_key({ key: 'short' })).status, 400);
+  assert.deepEqual((await (await by_key({ key: 'Q'.repeat(43) })).json()).tips, [], 'another key: another (empty) room');
   // One press only arms it (the summary goes too)
   await page.eval(`document.getElementById('clear_tips').click()`);
   await sleep(300);

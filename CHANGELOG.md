@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.64.0] - 2026-12-25
+### Added
+- **Tip summary by email** (plan 006 T1): the band's Apps Script now also mails its Gmail the night's tips every morning at 04:00 Bangkok time (time, amount, name, message, bank, total), only when there are new ones; `mail_summary` can be run by hand too. It reads `POST /api/tip_summary` with the screen key. A script pasted before this release does not mail: paste it again and Run **setup** once.
+
 ## [0.63.0] - 2026-12-25 (`61f3670f`)
 ### Added
 - **Songs without an app deploy** (plan 006 D1): the songbook, its original-vocal guides and the phone page's song index are also served from R2 (`/api/data/…`). The app reads that copy first and falls back to the one bundled in its build when it is missing or unreadable, so a bad upload never empties the songbook. `tools/publish_data.sh` checks the data, uploads it and reads it back: a song added is live about a minute later. Every deploy publishes its own copy first.

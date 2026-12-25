@@ -164,24 +164,56 @@ function spoken_thanks(tip, with_message) {
 
 /** The Google Apps Script the owner pastes at script.google.com, signed in as the Gmail that gets the bank's emails:
  *  every minute it sends new money-received emails (at most 15 minutes old) to this site, which shows a thank-you
- *  on the backdrop. */
+ *  on the backdrop; every morning at MAIL_HOUR (Bangkok) it mails the band the night's tips with names and messages
+ *  (`/api/tip_summary`), when there were new ones. */
 function apps_script(origin, key) {
     return `// KTV-RS tip thank-you: when SCB Easy emails "you received money" (PromptPay),
 // the band backdrop at ${origin}/tip shows "thank you" with the amount.
 // Setup: paste this into a new project at https://script.google.com (signed in as the Gmail that gets the
 // SCB emails), choose "setup" at the top and press Run, then allow access. It checks every minute.
+// Every morning at 04:00 it also emails this Gmail the night's tips (time, amount, name, message, total).
 // The key below lets this script post to your screen: keep it private. Make a new one on the page to revoke it.
 const KTV_URL = '${origin}/api/tip';
+const KTV_SUMMARY_URL = '${origin}/api/tip_summary';
+const MAIL_HOUR = 4;
 const KTV_KEY = '${key}';
 const QUERY = 'from:scbeasynet@scb.co.th newer_than:1d';
 const MAX_AGE_MS = 15 * 60 * 1000;
 
 function setup() {
   for (const trigger of ScriptApp.getProjectTriggers()) {
-    if (trigger.getHandlerFunction() === 'check_tips') ScriptApp.deleteTrigger(trigger);
+    const handler = trigger.getHandlerFunction();
+    if (handler === 'check_tips' || handler === 'mail_summary') ScriptApp.deleteTrigger(trigger);
   }
   ScriptApp.newTrigger('check_tips').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('mail_summary').timeBased().atHour(MAIL_HOUR).everyDays(1).inTimezone('Asia/Bangkok').create();
   check_tips();
+}
+
+// The tips since the last email (the site keeps 3 days of them), mailed to this Gmail. Run it by hand any time.
+function mail_summary() {
+  const props = PropertiesService.getScriptProperties();
+  const since = Number(props.getProperty('mailed_until') || 0);
+  const answer = UrlFetchApp.fetch(KTV_SUMMARY_URL, {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    payload: JSON.stringify({ key: KTV_KEY }),
+  });
+  if (answer.getResponseCode() !== 200) return console.log('summary -> ' + answer.getResponseCode());
+  const tips = JSON.parse(answer.getContentText()).tips.filter(function (t) { return t.at > since; }).reverse();
+  if (tips.length === 0) return console.log('no new tips');
+  let total = 0;
+  const lines = tips.map(function (t) {
+    total += Math.round(Number(String(t.amount).replace(/,/g, '')) * 100);
+    const when = Utilities.formatDate(new Date(t.at), 'Asia/Bangkok', 'd MMM HH:mm');
+    return [when, '฿' + t.amount, t.name || '-', t.message ? '"' + t.message + '"' : '', t.from].join('  ');
+  });
+  const sum = '฿' + (total / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const body = 'รวม · Total ' + sum + ' (' + tips.length + ' tips)\\n\\n' + lines.join('\\n') +
+    '\\n\\nFrom the SCB emails the screen got: check the total against your bank app.';
+  GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'สรุปทิป · Tips ' + sum, body);
+  props.setProperty('mailed_until', String(tips[tips.length - 1].at));
 }
 
 function check_tips() {

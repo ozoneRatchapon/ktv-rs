@@ -2,7 +2,7 @@
 // only `/api/*` reaches it (`run_worker_first` in wrangler.jsonc). Two APIs: the phone remote's room socket, and the
 // band backdrop's tip thank-you (a bank email posted by the owner's Apps Script, shown on their /tip screen).
 import { MAX_NOTE_REQUEST, ROOM_ID, parse_note, room_of } from './protocol.js';
-import { MAX_TIP_REQUEST, parse_bank_email, parse_tip_request } from './tip.js';
+import { MAX_TIP_REQUEST, parse_bank_email, parse_summary_request, parse_tip_request } from './tip.js';
 
 import { get_data } from './data.js';
 
@@ -28,6 +28,16 @@ async function post_tip(request, env) {
         body: JSON.stringify({ t: 'tip', id: msg.id, amount: tip.amount, from: tip.from }),
     }));
     return json(await answer.json());
+}
+
+/** `POST /api/tip_summary` `{key}`: the band's tip summary (worker/room.js), for the Apps Script's nightly email.
+ *  Same rule as `/api/tip`: only the screen key's holder gets it. */
+async function post_summary(request, env) {
+    if (Number(request.headers.get('content-length') ?? 0) > MAX_TIP_REQUEST) return text('Too large', 413);
+    const msg = parse_summary_request(await request.text());
+    if (!msg) return text('Bad request', 400);
+    const room = await room_of(msg.key);
+    return env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/api/room/${room}`, { method: 'POST', body: '{"t":"summary"}' }));
 }
 
 /** `POST /api/tip_note` `{room, name, message, amount}` from the payer's page (public/tipnote.html) on this site:
@@ -62,6 +72,7 @@ export default {
     fetch(request, env) {
         const url = new URL(request.url);
         if (url.pathname === '/api/tip') return request.method === 'POST' ? post_tip(request, env) : text('Use POST', 405);
+        if (url.pathname === '/api/tip_summary') return request.method === 'POST' ? post_summary(request, env) : text('Use POST', 405);
         if (url.pathname === '/api/tip_note') {
             if (request.method === 'POST') return post_note(request, env);
             return request.method === 'GET' ? get_note_status(url, env) : text('Use POST or GET', 405);
