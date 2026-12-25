@@ -4,6 +4,8 @@
 import { MAX_NOTE_REQUEST, ROOM_ID, parse_note, room_of } from './protocol.js';
 import { MAX_TIP_REQUEST, parse_bank_email, parse_tip_request } from './tip.js';
 
+import { get_data } from './data.js';
+
 export { Room } from './room.js';
 
 const text = (body, status) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -64,6 +66,8 @@ export default {
             if (request.method === 'POST') return post_note(request, env);
             return request.method === 'GET' ? get_note_status(url, env) : text('Use POST or GET', 405);
         }
+        const data = url.pathname.match(/^\/api\/data\/([a-z_.]+)$/)?.[1];
+        if (data) return get_data(request, env, data);
         const room = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1];
         if (!room || !ROOM_ID.test(room)) return text('Not found', 404);
         if (request.headers.get('Upgrade') !== 'websocket') return text('Expected a WebSocket', 426);

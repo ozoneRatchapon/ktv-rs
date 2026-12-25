@@ -58,4 +58,4 @@ live in about a minute, checked, without touching the app.
 - Male / female / duet voice table (waiting for the owner).
 
 ## Status
-- 2026-12-25: plan written.
+- 2026-12-25: plan written. D0 done (warm-up; deploy also runs unit tests). D1 done in v0.63.0 (R2 `ktv-data`, `/api/data/`, `tools/publish_data.sh`). D2: existing library tests + new shipped-data check (no unofficial copy of an official song).

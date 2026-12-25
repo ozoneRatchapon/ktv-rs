@@ -302,3 +302,24 @@ class OfficialAudioMerge(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShippedData(unittest.TestCase):
+    """The library as published (assets/library.json): the same rules the harvester applies hold for it, so a
+    hand edit or a pick cannot slip an unofficial copy of an official song in."""
+
+    def test_no_unofficial_song_an_official_upload_has(self):
+        import copy
+        import json
+        import harvest_library
+        with open(harvest_library.LIBRARY, encoding="utf-8") as f:
+            library = json.load(f)
+        with open(harvest_library.CATALOG, encoding="utf-8") as f:
+            curated = json.load(f)
+        for ch in library["channels"]:
+            ch.setdefault("unofficial", False)
+        before = {ch["name"]: [row[0] for row in ch["songs"]] for ch in library["channels"]}
+        checked = copy.deepcopy(library)
+        drop_covered(checked, curated)
+        after = {ch["name"]: [row[0] for row in ch["songs"]] for ch in checked["channels"]}
+        self.assertEqual(after, before)

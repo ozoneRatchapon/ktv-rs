@@ -564,6 +564,9 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   const total = `parseInt(document.querySelector('.catalog-meta-row .count-text').textContent.replace(/\\D/g, ''), 10)`;
   const cards = `document.querySelectorAll('.song-card').length`;
   await page.wait_for(`${total} > 5000`);
+  // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
+  const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
+  assert.deepEqual(asked, ['/api/data/library.json', '/api/data/mv_guides.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
