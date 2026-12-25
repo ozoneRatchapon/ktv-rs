@@ -3,7 +3,13 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.62.0] - 2026-12-25
+## [0.63.0] - 2026-12-25
+### Added
+- **Songs without an app deploy** (plan 006 D1): the songbook, its original-vocal guides and the phone page's song index are also served from R2 (`/api/data/…`). The app reads that copy first and falls back to the one bundled in its build when it is missing or unreadable, so a bad upload never empties the songbook. `tools/publish_data.sh` checks the data, uploads it and reads it back: a song added is live about a minute later. Every deploy publishes its own copy first.
+### Fixed
+- Release checks: the deploy run also runs the unit and songbook-data tests (v0.62.0 shipped with a stale unit test because only e2e ran there), and warms prod up before its e2e (first-run timeouts on a fresh deploy).
+
+## [0.62.0] - 2026-12-25 (`06eb02de`)
 ### Added
 - Band backdrop: the thank-you is **said out loud** in Thai through the screen's speakers: "ขอบคุณ คุณเอ สำหรับทิป 100 บาท", then the payer's message when messages are on; just the amount ("ขอบคุณสำหรับทิป 100 บาท") when there is no name. Satang are read too ("100 บาท 37 สตางค์"). The card stays up until the voice is done. Setting **Say the thank-you out loud** (on by default, carried by the share link). A screen opened by a reload shows "แตะจอหนึ่งครั้งเพื่อเปิดเสียงขอบคุณ" until someone taps it, since browsers may not speak before a tap.
 

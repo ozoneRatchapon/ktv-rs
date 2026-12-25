@@ -43,6 +43,12 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
+      # The fast checks CI runs on develop, again here: a release may be tagged before develop's CI has finished
+      - name: Unit tests (JS, songbook data)
+        run: |
+          node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs tests/tip_email.test.mjs tests/tip_note.test.mjs tests/data_route.test.mjs tests/tip_page.test.cjs
+          python3 -m unittest discover -s tests -p "*_test.py"
+          cargo test --quiet --locked --test library_test --test catalog_test
       - name: E2E (headless Chrome, real _headers)
         run: |
           $WRANGLER dev --port 8788 > wrangler-dev.log 2>&1 &
@@ -77,9 +83,28 @@ jobs:
       - run: '[ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment"; exit 1; }'
       - id: previous
         run: echo "version=$($WRANGLER deployments status --json | jq -r '.versions[0].version_id')" >> "$GITHUB_OUTPUT"
+      # Songbook data the app reads first (plan 006 D1, worker/data.js): this release's own copy, so the published
+      # data is never older than the live bundle. Before the deploy: if the token cannot write R2, nothing goes live.
+      - name: Publish songbook data to R2
+        run: |
+          $WRANGLER r2 object put ktv-data/library.json --file assets/library.json --content-type application/json --remote
+          $WRANGLER r2 object put ktv-data/mv_guides.json --file assets/mv_guides.json --content-type application/json --remote
+          $WRANGLER r2 object put ktv-data/songs.txt --file dist/songs.txt --content-type "text/plain; charset=utf-8" --remote
       - run: $WRANGLER deploy --tag "$GITHUB_REF_NAME" --message "$GITHUB_REF_NAME $(git rev-parse --short HEAD) (CI)"
       # Real prod state lives in Cloudflare, not git
       - run: $WRANGLER deployments list | tail -12
+      # A fresh version meets a cold edge: the first page load can outlast a test's wait. Load what the tests load
+      # first (app shell, its wasm and JS, the library, /tip) so the suite starts warm instead of rerunning
+      - name: Warm up prod
+        env:
+          KTV_URL: https://ktv-rs.solana-thailand.workers.dev/
+        run: |
+          paths="/ /tip /tip.js /tipqr.wasm $(cd dist && ls assets/*.wasm assets/*.js assets/*.css assets/*.json | sed 's|^|/|')"
+          for round in 1 2; do
+            for path in $paths; do
+              curl -fsS --max-time 60 -o /dev/null "${KTV_URL%/}$path" || echo "warm-up $round: $path failed"
+            done
+          done
       - name: E2E against prod
         id: prod_e2e
         env:

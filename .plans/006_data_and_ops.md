@@ -1,0 +1,61 @@
+# 006 Songs as data, faster releases, band tip follow-ups
+
+Owner's go-ahead 2026-12-25 (after the first live gig): "ทำตามที่คุณแนะนำได้เลย", R2 is fine for the data.
+
+Why: adding one song meant a full app deploy (~8 min, ~15 with the develop CI wait). Songs are data; they should go
+live in about a minute, checked, without touching the app.
+
+## Order
+
+### D0. Prod e2e warm-up (deploy speed, flake)
+- [ ] `deploy.yml`: before "E2E against prod", load the app shell, wasm, library and `/tip` a few times, so the first
+      test does not meet a cold edge (the "page shell" / "shortcut help" first-run timeouts; each cost a ~3 min rerun).
+- [ ] Also the tip service worker test waits for `controller` (done on develop, 78aa68b).
+
+### D1. Library and guides served from R2 (no deploy to add a song)
+- [ ] R2 bucket `ktv-data` (binding `DATA`). Objects: `library.json`, `mv_guides.json`.
+- [ ] Worker `GET /api/data/library.json`, `GET /api/data/mv_guides.json`: the R2 object with its ETag,
+      `Cache-Control: public, max-age=60, stale-while-revalidate=600`, 304 on `If-None-Match`; 404 when absent.
+- [ ] App: fetch `/api/data/...` first; on any failure (404, network, unreadable JSON) fall back to the bundled,
+      content-hashed asset (today's path), so a missing or broken upload never empties the songbook.
+- [ ] The bundled copy stays the baseline at every deploy (offline-safe, and the e2e suite runs against it).
+- [ ] `tools/publish_data.sh`: run the data checks (D2), then `wrangler r2 object put ktv-data/<file> --remote`,
+      then read it back from prod and compare. Song added → live within ~1 minute (the max-age).
+- [ ] Tests: worker unit test for the route (ETag/304/404), e2e: the app uses the R2 copy when present and the
+      bundled copy when not.
+- Risk: the CI deploy token may lack R2 permission for the new binding; the deploy then fails before going live
+  (old version stays). Fix by adding "Workers R2 Storage: Edit" to the token (owner, Cloudflare dashboard).
+
+### D2. Data checks before anything goes live
+- [ ] One `cargo test` target (`tests/data_test.rs`) over `assets/library.json` + `assets/mv_guides.json`:
+      parses; unique codes; unique video ids; codes inside their channel range; no unofficial song whose song core
+      an official channel has (except `KEEP_WITH_OFFICIAL`); every guide key is a library or catalog video.
+- [ ] Embed check stays in the harvester (network); publish runs the offline checks only, so it is fast.
+- [ ] CI runs it on every push (it is a normal cargo test).
+
+### D3. Weekly library refresh
+- [ ] Scheduled workflow: `tools/harvest_library.py` (metadata only) → data checks → pull request with the diff
+      summary (added / retired per channel). Merge = publish (D1) on main.
+- Risk: YouTube may challenge GitHub's runner IPs for `yt-dlp --flat-playlist`. Fallback: a local launchd job on the
+  owner's Mac doing the same and pushing the branch.
+
+### D4. Song requests → owner approves → live
+- [ ] The missing-song CTA also lets a singer send the YouTube link (stored in R2 `requests/`, rate-limited).
+- [ ] Owner page (key-protected, phone-sized): pending links with title/channel/official-or-not; Approve adds it
+      to the library in R2 at once (same checks as D2); Reject drops it.
+- [ ] A later harvest keeps approved picks (they join the harvester's pick list via a PR).
+
+### T1. Tip summary emailed to the band after the show
+- [ ] `POST /api/tip_summary {key}` (same key rule as `/api/tip`): the room's summary.
+- [ ] Apps Script: a nightly trigger (e.g. 04:00) fetches it and mails it to the script's own Gmail when there were
+      tips since the last mail. The band re-pastes the script once (the page says so).
+
+### Later (not started)
+- Banks other than SCB (needs sample emails per bank).
+- Song requests with a tip, queued on the band's phone.
+- Message approval / word filter before a message is shown or spoken.
+- Timing submitted from the curator tools straight to R2 (D4-style approve), not copied JSON.
+- Male / female / duet voice table (waiting for the owner).
+
+## Status
+- 2026-12-25: plan written. D0 done (warm-up; deploy also runs unit tests). D1 done in v0.63.0 (R2 `ktv-data`, `/api/data/`, `tools/publish_data.sh`). D2: existing library tests + new shipped-data check (no unofficial copy of an official song).

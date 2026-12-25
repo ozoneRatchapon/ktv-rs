@@ -10,6 +10,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Songbook data (library, original-vocal guides, phone song index): published without an app deploy (plan 006)
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "ktv-data" }],
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "Room" }]
   },

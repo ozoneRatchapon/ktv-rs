@@ -164,24 +164,24 @@ fn App() -> Element {
     });
     let mut search_query = use_signal(String::new);
 
-    // Full library: the curated catalog is usable at once; the rest joins when the fetch lands
+    // Full library: the curated catalog is usable at once; the rest joins when the fetch lands. The published copy
+    // (R2, no deploy needed to add a song) first, the bundled one when it is missing or unreadable.
     let mut song_library = use_signal(library::loaded);
     use_future(move || async move {
+        use app::data_source::{install_first, published_url};
         let (guides, json) = futures_util::future::join(
-            app::browser::fetch_text(&MV_GUIDES_JSON.to_string()),
-            app::browser::fetch_text(&LIBRARY_JSON.to_string()),
+            app::browser::fetch_text(&published_url("mv_guides.json")),
+            app::browser::fetch_text(&published_url("library.json")),
         )
         .await;
         // Guides first: library songs take their Vocal timing from them. Without them the library still works.
-        match guides.map(|guides| library::install_guides(&guides)) {
-            Some(Ok(())) => {}
-            Some(Err(err)) => dioxus::logger::tracing::warn!("assets/mv_guides.json unreadable: {err}"),
-            None => dioxus::logger::tracing::warn!("assets/mv_guides.json not fetched"),
+        let bundled_guides = MV_GUIDES_JSON.to_string();
+        if install_first("mv_guides.json", guides, &bundled_guides, library::install_guides).await.is_none() {
+            dioxus::logger::tracing::warn!("no original-vocal guides");
         }
-        let Some(json) = json else { return };
-        match library::install(&json) {
-            Ok(loaded) => song_library.set(loaded),
-            Err(err) => dioxus::logger::tracing::warn!("assets/library.json unreadable: {err}"),
+        let bundled_library = LIBRARY_JSON.to_string();
+        if let Some(loaded) = install_first("library.json", json, &bundled_library, library::install).await {
+            song_library.set(loaded);
         }
     });
 

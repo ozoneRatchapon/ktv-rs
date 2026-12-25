@@ -64,8 +64,15 @@ const KtvSongSearch = (() => {
         input.addEventListener('input', async () => {
             if (!songs) {
                 songs = [];
-                const response = await fetch('/songs.txt').catch(() => null);
-                songs = response?.ok ? parse_songs(await response.text()) : [];
+                // The published index (R2, plan 006) first, so a song added without a deploy is findable; then the bundled one
+                for (const url of ['/api/data/songs.txt', '/songs.txt']) {
+                    const response = await fetch(url).catch(() => null);
+                    const found = response?.ok ? parse_songs(await response.text()) : [];
+                    if (found.length > 0) {
+                        songs = found;
+                        break;
+                    }
+                }
             }
             show();
         });

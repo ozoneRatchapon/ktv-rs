@@ -3,6 +3,7 @@ pub mod browser;
 pub mod catalog;
 pub mod chords;
 pub mod components;
+pub mod data_source;
 pub mod js_bridge;
 pub mod keys;
 pub mod library;
