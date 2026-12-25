@@ -1685,6 +1685,15 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   assert.equal(await page.eval(`localStorage.getItem('ktv.tip_key')`), key, 'same key: the same thank-yous');
   assert.equal(await page.eval(`document.getElementById('board_band').textContent`), 'วงทดสอบ');
   assert.equal(await page.eval(`location.hash`), '', 'the key does not stay in the address bar');
+  // After the sound check: "Clear test tips" empties the thank-you names, here and after a reload
+  await page.wait_for(`!document.getElementById('wall').hidden && document.getElementById('live').hidden === false`, 10000);
+  await page.eval(`document.getElementById('edit').click()`);
+  await page.eval(`document.getElementById('clear_tips').click()`);
+  await page.wait_for(`document.getElementById('wall').hidden`, 5000);
+  await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
+  await page.wait_for(`!document.getElementById('board').hidden && document.getElementById('live').hidden === false`, 15000);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(await page.eval(`document.getElementById('wall').hidden`), true, 'the room forgot the names');
 }));
 
 test('booth PromptPay tip: a number in Settings shows a Thai QR under the player that scans to the PromptPay payload; a bad number shows none', () => with_page({ width: 1566, height: 900 }, async (page) => {

@@ -99,6 +99,8 @@ export function take_token(bucket, now, size = BUCKET_SIZE, refill_ms = REFILL_M
  *  public: it is in the "leave your name" QR on the screen). */
 export function parse_board(text) {
     const msg = parse(text, MAX_PHONE_MESSAGE);
+    // "Clear test tips" on the setup page (only from a screen that already proved the key)
+    if (msg?.t === 'clear') return { t: 'clear' };
     return msg?.t === 'hello' && typeof msg.key === 'string' && ROOM_KEY.test(msg.key) ? { t: 'hello', key: msg.key } : null;
 }
 

@@ -3,7 +3,14 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.60.0] - 2026-12-25
+## [0.60.1] - 2026-12-25
+### Added
+- Band backdrop (`/tip`) setup: **Clear test tips** empties the thank-you names on every screen and forgets payers' names still waiting for a tip, for a sound check before the show. (Unmatched names were already forgotten after 15 minutes; the names on screen stayed for a day.)
+- ลบไม่ได้ช่วยให้ลืม, the INK WARUNTORN X BILLKIN duet version (unofficial upload), next to the official solo karaoke: kept on purpose, the only song exempt from "official wins".
+### Changed
+- Library 9,548 → 9,549 songs.
+
+## [0.60.0] - 2026-12-25 (`91ba87a9`)
 ### Added
 - **Unofficial uploads** (the owner's call): fan and MIDI karaoke channels fill in songs no label has an official karaoke of. SINGTHAI +162 and KIA Midi +215, plus single picks from Karaoke ดนตรีต้นฉบับ, จอฟ้าคาราโอเกะ, พัชรมัย แมนเมือง and Like Music Studio. A song that any official channel (or the curated catalog) already has is never taken from them (38 skipped this time); key-shifted copies are skipped too. They carry a yellow **Unofficial** tag. Settings → **Unofficial uploads** turns them all off on a device, and they also appear in the label list as "(unofficial)".
 - **Lipta** (official channel): 4 karaoke songs.

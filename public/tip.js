@@ -354,6 +354,12 @@ function main() {
     });
     show_script();
     connect();
+    $('clear_tips').addEventListener('click', () => {
+        const open = socket?.readyState === WebSocket.OPEN;
+        if (open) socket.send(JSON.stringify({ t: 'clear' }));
+        $('clear_tips').textContent = open ? 'Cleared ✓' : 'Not connected: try again';
+        setTimeout(() => ($('clear_tips').textContent = 'Clear test tips'), 3000);
+    });
 
     // "Use on another screen": the same settings and key as a link and a QR (only for the band: it holds the key)
     const show_share = () => {
