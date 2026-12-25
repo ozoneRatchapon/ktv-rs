@@ -31,6 +31,17 @@ export function parse_bank_email(subject, body) {
     return null;
 }
 
+/** The Apps Script's nightly summary request (`{key}`, plan 006 T1), or null. */
+export function parse_summary_request(text) {
+    if (typeof text !== 'string' || text.length > MAX_TIP_REQUEST) return null;
+    try {
+        const msg = JSON.parse(text);
+        return msg && typeof msg.key === 'string' && ROOM_KEY.test(msg.key) ? { key: msg.key } : null;
+    } catch {
+        return null;
+    }
+}
+
 /** The Apps Script's request (`{key, id, subject, body}`), or null. */
 export function parse_tip_request(text) {
     if (typeof text !== 'string' || text.length > MAX_TIP_REQUEST) return null;

@@ -36,6 +36,7 @@ export class Room extends DurableObject {
         const url = new URL(request.url);
         if (request.method === 'POST') {
             const msg = await request.json();
+            if (msg.t === 'summary') return new Response(JSON.stringify(await this.summary()), { headers: JSON_HEADERS });
             return msg.t === 'note' ? this.note(msg, request.headers.get('x-ktv-from') ?? '') : this.tip(msg);
         }
         if (url.searchParams.has('claim')) return this.claim_status(url.searchParams.get('claim'));
@@ -105,7 +106,12 @@ export class Room extends DurableObject {
 
     /** "Tips tonight" on the setup page: every tip of the last 3 days, with names and messages, and the total. */
     async send_summary(ws) {
-        send(ws, JSON.stringify({ t: 'summary', ...tip_summary([...(await this.logs()).values()], Date.now(), cents_of) }));
+        send(ws, JSON.stringify({ t: 'summary', ...(await this.summary()) }));
+    }
+
+    /** `{tips, total}`: every tip of the last 3 days, newest first (for a screen or the nightly email). */
+    async summary() {
+        return tip_summary([...(await this.logs()).values()], Date.now(), cents_of);
     }
 
     async tips() {
