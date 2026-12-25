@@ -101,6 +101,8 @@ export function parse_board(text) {
     const msg = parse(text, MAX_PHONE_MESSAGE);
     // "Clear test tips" on the setup page (only from a screen that already proved the key)
     if (msg?.t === 'clear') return { t: 'clear' };
+    // "Tips tonight": the band's summary (same rule)
+    if (msg?.t === 'summary') return { t: 'summary' };
     return msg?.t === 'hello' && typeof msg.key === 'string' && ROOM_KEY.test(msg.key) ? { t: 'hello', key: msg.key } : null;
 }
 

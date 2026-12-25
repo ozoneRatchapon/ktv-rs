@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { MAX_NOTE_MESSAGE, MAX_NOTE_NAME, cents_of, clean_text, parse_board, parse_note, take_token } from '../worker/protocol.js';
-import { MAX_WALL, PAIR_MS, allocate_cents, claim_status, new_tip_state, on_claim, on_tip } from '../worker/tip_pairs.js';
+import { LOG_MS, MAX_WALL, PAIR_MS, allocate_cents, claim_status, new_tip_state, on_claim, on_tip, tip_summary } from '../worker/tip_pairs.js';
 
 const require = createRequire(import.meta.url);
 const tip = require('../public/tip.js');
@@ -43,6 +43,7 @@ test('a screen joins only with a key-shaped key', () => {
     assert.equal(parse_board(JSON.stringify({ t: 'hello', key: 'short' })), null);
     assert.equal(parse_board(JSON.stringify({ t: 'state' })), null);
     assert.deepEqual(parse_board(JSON.stringify({ t: 'clear', key: 'x' })), { t: 'clear' });
+    assert.deepEqual(parse_board(JSON.stringify({ t: 'summary' })), { t: 'summary' });
 });
 
 test('the note rate limit takes its own bucket size', () => {
@@ -137,4 +138,23 @@ test('the thank-you strip keeps the last names, newest first, once each', () => 
     assert.equal(state.wall.length, MAX_WALL);
     assert.equal(state.wall[0], 'n1');
     assert.equal(new Set(state.wall).size, MAX_WALL);
+});
+
+test('paid first, named later: the summary entry of that tip gets the name', () => {
+    const state = new_tip_state();
+    on_tip(state, { amount: '50.00', from: 'BBL', cents: 5000, log: 'log:m1' }, 0);
+    assert.equal(on_claim(state, { id: 'c', name: 'ซี', message: '', want: 5000 }, 1000).log, 'log:m1');
+    assert.equal(on_claim(state, { id: 'd', name: 'ดี', message: '', want: 5000 }, 2000).log, undefined, 'nothing left to name');
+});
+
+test('the band summary: newest first, the last 3 days only, with the total in satang', () => {
+    const entries = [
+        { at: 1000, amount: '100.00', from: 'SCB', name: 'เอ', message: 'สู้ๆ' },
+        { at: 3000, amount: '20.37', from: 'KBANK', name: '', message: '' },
+        { at: 2000, amount: '1,000.00', from: '', name: 'บี', message: '' },
+    ];
+    const summary = tip_summary(entries, 4000, cents_of);
+    assert.deepEqual(summary.tips.map((t) => t.at), [3000, 2000, 1000]);
+    assert.equal(summary.total, 112037);
+    assert.deepEqual(tip_summary(entries, 1000 + LOG_MS + 1, cents_of).tips.map((t) => t.at), [3000, 2000]);
 });

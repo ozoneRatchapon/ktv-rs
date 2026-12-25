@@ -1691,8 +1691,18 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   // After the sound check: "Clear test tips" empties the thank-you names, here and after a reload
   await page.wait_for(`!document.getElementById('wall').hidden && document.getElementById('live').hidden === false`, 10000);
   await page.eval(`document.getElementById('edit').click()`);
+  // After the show: the summary lists every tip with its payer's name and message, and the total
+  await page.eval(`(() => { const d = document.getElementById('summary'); d.open = true; d.dispatchEvent(new Event('toggle')); })()`);
+  await page.wait_for(`document.querySelectorAll('#summary_list li').length >= 2`, 5000);
+  const listed = await page.eval(`document.getElementById('summary_list').textContent`);
+  assert.ok(listed.includes('คุณเอ') && listed.includes('สุขสันต์วันคริสต์มาส') && listed.includes('บี'), listed);
+  assert.match(await page.eval(`document.getElementById('summary_total').textContent`), /฿200 \(2 tips\)/);
+  // One press only arms it (the summary goes too)
   await page.eval(`document.getElementById('clear_tips').click()`);
-  await page.wait_for(`document.getElementById('wall').hidden`, 5000);
+  await sleep(300);
+  assert.equal(await page.eval(`document.getElementById('wall').hidden`), false, 'one press clears nothing');
+  await page.eval(`document.getElementById('clear_tips').click()`);
+  await page.wait_for(`document.getElementById('wall').hidden && document.querySelectorAll('#summary_list li').length === 0`, 5000);
   await page.send('Page.navigate', { url: new URL('/tip.html', app_url).href });
   await page.wait_for(`!document.getElementById('board').hidden && document.getElementById('live').hidden === false`, 15000);
   await new Promise((resolve) => setTimeout(resolve, 500));
