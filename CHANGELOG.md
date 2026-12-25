@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.61.0] - 2026-12-25
+## [0.61.0] - 2026-12-25 (`91fb823d`)
 ### Added
 - Band backdrop (`/tip`) setup: **Tips (last 3 days)**, the after-show summary. Every tip the screens were told about, newest first, with time, amount, bank, and the payer's name and message when they left one, plus the total and **Copy the list** (tab-separated, pastes into a sheet). It updates live while open. Kept in the band's room for 3 days, then deleted; only screens holding the key can read it. The payer's page now says the band sees their name, message and tip, kept 3 days.
 ### Changed
