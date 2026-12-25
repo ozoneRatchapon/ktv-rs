@@ -1,7 +1,7 @@
 // The songbook data route (worker/data.js): R2 objects by an allow-list, with ETags, never anything else.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DATA_CACHE, get_data } from '../worker/data.js';
+import { DATA_CACHE, FRESH_CACHE, get_data } from '../worker/data.js';
 
 /** A stand-in for the R2 binding: `onlyIf` with a matching If-None-Match gives an object without a body. */
 function bucket(objects) {
@@ -14,7 +14,7 @@ function bucket(objects) {
         },
     };
 }
-const env = { DATA: bucket({ 'library.json': '{"channels":[]}', 'secret.json': 'no' }) };
+const env = { DATA: bucket({ 'library.json': '{"channels":[]}', 'extras.json': '{"channels":[]}', 'secret.json': 'no' }) };
 const get = (path, headers = {}) => new Request(`https://x.test/api/data/${path}`, { headers });
 
 test('a published file comes with its type, ETag and a short cache', async () => {
@@ -24,6 +24,8 @@ test('a published file comes with its type, ETag and a short cache', async () =>
     assert.equal(response.headers.get('etag'), '"library.json-v1"');
     assert.equal(response.headers.get('cache-control'), DATA_CACHE);
     assert.equal(await response.text(), '{"channels":[]}');
+    // Approved requests: rechecked on every load, so a reload right after approving shows the song
+    assert.equal((await get_data(get('extras.json'), env, 'extras.json')).headers.get('cache-control'), FRESH_CACHE);
 });
 
 test('the browser already has it: 304 without a body', async () => {

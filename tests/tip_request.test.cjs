@@ -56,3 +56,12 @@ test('phone search ranks like the booth and finds artist + title typed together'
     assert.deepEqual(codes('   '), []);
     assert.equal(find_songs(songs, 'รัก', 2).length, 2, 'limit');
 });
+
+test('approved requests (extras.json) are found on the phone page too; junk gives none', () => {
+    const { parse_extras } = require('../public/song_search.js');
+    const extras = parse_extras({ channels: [{ songs: [['dQw4w9WgXcQ', 85001, 0, 'เพลงขอ', 'วงขอ', ''], 'junk', [1]] }] });
+    assert.deepEqual(extras.map((s) => [s.code, s.title, s.artist]), [['85001', 'เพลงขอ', 'วงขอ']]);
+    assert.equal(find_songs(extras, 'เพลงขอ')[0].code, '85001');
+    assert.deepEqual(parse_extras(null), []);
+    assert.deepEqual(parse_extras({ channels: 'x' }), []);
+});

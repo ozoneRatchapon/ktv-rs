@@ -17,6 +17,7 @@ pub mod recommendation;
 pub mod room;
 pub mod score;
 pub mod search;
+pub mod song_request;
 pub mod storage;
 pub mod sync;
 pub mod tempo;

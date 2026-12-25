@@ -272,3 +272,18 @@ fn unofficial_channels_are_marked_and_can_be_left_out() {
     assert!(settings.hidden_labels().iter().any(|c| c == "SINGTHAI"));
     assert!(app::types::AppSettings::default().hidden_labels().is_empty());
 }
+
+#[test]
+fn approved_requests_join_after_the_library_once_and_bad_extras_are_ignored() {
+    let library = r#"{"channels":[{"name":"Label","intro_skip_secs":0,"songs":[["aaaaaaaaaaa",1001,200,"เพลงหนึ่ง","ศิลปิน",""]]}]}"#;
+    let extras = r#"{"channels":[
+        {"name":"Requested","intro_skip_secs":0,"songs":[["aaaaaaaaaaa",85001,0,"ซ้ำ","x",""]]},
+        {"name":"Requested (unofficial)","intro_skip_secs":0,"unofficial":true,"songs":[["bbbbbbbbbbb",85002,0,"เพลงขอ","วง",""]]}]}"#;
+    let songs = app::library::parse_with_extras(library, Some(extras)).unwrap();
+    let ids: Vec<(&str, &str)> = songs.iter().map(|s| (s.youtube_id.as_str(), s.code.as_str())).collect();
+    assert_eq!(ids, [("aaaaaaaaaaa", "1001"), ("bbbbbbbbbbb", "85002")], "the library's own copy wins; the request joins last");
+    assert_eq!(songs[1].channel, "Requested (unofficial)");
+    assert!(app::library::is_unofficial("Requested (unofficial)"));
+    assert_eq!(app::library::parse_with_extras(library, Some("{oops")).unwrap().len(), 1);
+    assert_eq!(app::library::parse_with_extras(library, None).unwrap().len(), 1);
+}

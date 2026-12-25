@@ -7,9 +7,14 @@ export const DATA_FILES = {
     'library.json': 'application/json',
     'mv_guides.json': 'application/json',
     'songs.txt': 'text/plain; charset=utf-8',
+    // Songs the owner approved from requests (worker/requests.js): written by the Worker, never by a deploy
+    'extras.json': 'application/json',
 };
 /** Browsers recheck after a minute (a 304 when nothing changed), and may show the old copy meanwhile. */
 export const DATA_CACHE = 'public, max-age=60, stale-while-revalidate=600';
+/** The approved requests are small and the owner expects a reload to show one at once: recheck every time. */
+export const FRESH_CACHE = 'no-cache';
+const FRESH = new Set(['extras.json']);
 
 /** `GET /api/data/<name>` from R2: 200 with an ETag, 304 when the browser's copy is current, 404 otherwise. */
 export async function get_data(request, env, name) {
@@ -18,7 +23,7 @@ export async function get_data(request, env, name) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Use GET', { status: 405 });
     const object = await env.DATA.get(name, { onlyIf: request.headers });
     if (!object) return new Response('Not found', { status: 404 });
-    const headers = { 'content-type': type, 'cache-control': DATA_CACHE, etag: object.httpEtag };
+    const headers = { 'content-type': type, 'cache-control': FRESH.has(name) ? FRESH_CACHE : DATA_CACHE, etag: object.httpEtag };
     // `onlyIf` matched the browser's ETag: R2 sent no body
     if (!('body' in object) || object.body === null) return new Response(null, { status: 304, headers });
     return new Response(request.method === 'HEAD' ? null : object.body, { headers });
