@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.61.1] - 2026-12-25
+## [0.61.1] - 2026-12-25 (`d596e1f2`)
 ### Added
 - ตกหลุมรักรอบที่ล้าน (love u 1m) - Kinkaworn x Bell Warisara (unofficial upload, KaraROCK Project; no label karaoke of it yet), with its official MV as an original-vocal suggestion (to be lined up by ear).
 ### Changed
