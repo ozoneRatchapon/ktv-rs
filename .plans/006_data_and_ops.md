@@ -33,17 +33,19 @@ live in about a minute, checked, without touching the app.
 - [ ] Embed check stays in the harvester (network); publish runs the offline checks only, so it is fast.
 - [ ] CI runs it on every push (it is a normal cargo test).
 
-### D3. Weekly library refresh
+### D3. Weekly library refresh (workflow in v0.65.0)
 - [ ] Scheduled workflow: `tools/harvest_library.py` (metadata only) → data checks → pull request with the diff
       summary (added / retired per channel). Merge = publish (D1) on main.
+- Found 2026-12-26: channel and playlist listings work from the runner; single watch pages (pinned videos) get "Sign in to confirm you're not a bot". The harvester keeps those rows from the previous library, stops when a channel shrinks >20%, and drops guides of songs that left.
 - Risk: YouTube may challenge GitHub's runner IPs for `yt-dlp --flat-playlist`. Fallback: a local launchd job on the
   owner's Mac doing the same and pushing the branch.
 
-### D4. Song requests → owner approves → live
+### D4. Song requests → owner approves → live (done, v0.65.0)
 - [ ] The missing-song CTA also lets a singer send the YouTube link (stored in R2 `requests/`, rate-limited).
 - [ ] Owner page (key-protected, phone-sized): pending links with title/channel/official-or-not; Approve adds it
       to the library in R2 at once (same checks as D2); Reject drops it.
-- [ ] A later harvest keeps approved picks (they join the harvester's pick list via a PR).
+- [ ] A later harvest keeps approved picks (they join the harvester's pick list via a PR); the app already skips an extras row whose video joined library.json.
+- Owner key: Worker secret ADMIN_KEY; the owner's copy is in ~/.config/ktv-rs/admin_key on the dev Mac (never in git).
 
 ### T1. Tip summary emailed to the band after the show (done, v0.64.0)
 - [ ] `POST /api/tip_summary {key}` (same key rule as `/api/tip`): the room's summary.
