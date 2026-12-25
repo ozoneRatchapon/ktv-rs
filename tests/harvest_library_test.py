@@ -323,3 +323,29 @@ class ShippedData(unittest.TestCase):
         drop_covered(checked, curated)
         after = {ch["name"]: [row[0] for row in ch["songs"]] for ch in checked["channels"]}
         self.assertEqual(after, before)
+
+
+class FailedListings(unittest.TestCase):
+    """A listing yt-dlp could not finish never turns into retired songs."""
+
+    def test_a_channel_that_lost_much_of_its_songs_stops_the_run(self):
+        from harvest_library import check_shrink
+        check_shrink("Small", 10, 2)  # small channels may change freely
+        check_shrink("Label", 100, 85)
+        with self.assertRaises(SystemExit):
+            check_shrink("Label", 100, 79)
+
+    def test_a_pinned_video_not_read_now_keeps_its_previous_row(self):
+        import harvest_library
+        channel = {"name": "Picks", "codes": (79001, 79499), "intro_skip_secs": 0, "videos": ["aaaaaaaaaaa", "bbbbbbbbbbb"],
+                   "parse": harvest_library.parse_any_karaoke}
+        listed = [("bbbbbbbbbbb", 200, "เพลงบี - ศิลปินบี | คาราโอเกะ")]
+        old = {"aaaaaaaaaaa": ["aaaaaaaaaaa", 79001, 250, "เพลงเอ", "ศิลปินเอ", ""]}
+        real = harvest_library.list_videos
+        harvest_library.list_videos = lambda ch: listed
+        try:
+            out = harvest_library.harvest(channel, set(), {"aaaaaaaaaaa": 79001}, False, old)
+        finally:
+            harvest_library.list_videos = real
+        self.assertEqual(out["songs"], [["aaaaaaaaaaa", 79001, 250, "เพลงเอ", "ศิลปินเอ", ""],
+                                        ["bbbbbbbbbbb", 79002, 200, "เพลงบี", "ศิลปินบี", ""]])
