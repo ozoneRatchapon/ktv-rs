@@ -137,6 +137,59 @@ test('search with nothing close: offers a YouTube search for the words and the A
   await page.wait_for(`!!document.getElementById('custom_url')`);
 }));
 
+test('song requests: a singer sends a link, the owner approves it on /approve, the booth finds it after a reload', () => with_page({}, async (page) => {
+  const admin = (method, body, key = process.env.KTV_ADMIN_KEY) => fetch(new URL('/api/admin/requests', app_url), {
+    method, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  assert.equal((await admin('GET', null, 'not-the-key')).status, 401, 'the queue is the owner\'s only');
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  const search = (text) => page.eval(`(() => { const i = document.getElementById('song_search'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const ask = (link) => page.eval(`(() => { const i = document.getElementById('song_request_link'); i.value = ${JSON.stringify(link)}; i.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.song-request button[type=submit]').click(); })()`);
+  const note = `document.querySelector('.song-request-note')?.textContent ?? ''`;
+  await search('qxzvqxzv');
+  await page.wait_for(`!!document.getElementById('song_request_link')`);
+  // A song the songbook has: it says where, nothing is sent
+  await ask('https://youtu.be/vK87M5uE9mg');
+  await page.wait_for(`(${note}).startsWith('Already in the songbook: #79005')`);
+  await ask('not a link');
+  await page.wait_for(`(${note}) === 'That is not a YouTube video link.'`);
+  // Prod: no owner key here, and no test links in the real queue
+  if (!process.env.KTV_ADMIN_KEY) return;
+  const video = 'dQw4w9WgXcQ';
+  await admin('POST', { action: 'remove', id: video });
+  await admin('POST', { action: 'reject', id: video });
+  // A run that stopped half-way may have left it approved: load the songbook again without it
+  await page.goto();
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  await search('qxzvqxzv');
+  await page.wait_for(`!!document.getElementById('song_request_link')`);
+  await ask(`https://www.youtube.com/watch?v=${video}`);
+  await page.wait_for(`(${note}).startsWith('✓ Sent:')`, 20000);
+  // The owner's page: the key from the link, kept in the browser, gone from the address bar
+  await page.send('Page.navigate', { url: new URL(`/approve#key=${process.env.KTV_ADMIN_KEY}`, app_url).href });
+  await page.wait_for(`!!document.querySelector('.request[data-id="${video}"]')`, 15000);
+  assert.equal(await page.eval(`location.hash`), '');
+  await page.eval(`(() => { const li = document.querySelector('.request[data-id="${video}"]'); li.querySelector('input[name^=title]').value = 'เพลงขอทดสอบ';
+    li.querySelector('input[name^=artist]').value = 'วงทดสอบ'; li.querySelector('.approve').click(); })()`);
+  await page.wait_for(`document.getElementById('status').textContent.startsWith('Approved: เพลงขอทดสอบ #')`, 10000);
+  const code = await page.eval(`document.getElementById('status').textContent.match(/#(\\d+)/)[1]`);
+  assert.ok(Number(code) >= 85001 && Number(code) <= 89999, code);
+  await page.wait_for(`!!document.querySelector('.approved li[data-id="${video}"]')`);
+  // The booth, after a reload: in the songbook with its code, marked unofficial
+  await page.goto();
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  await search('เพลงขอทดสอบ');
+  const card = `[...document.querySelectorAll('.song-card')].find((c) => c.querySelector('.song-title').textContent === 'เพลงขอทดสอบ')`;
+  await page.wait_for(`!!${card}`, 10000);
+  assert.equal(await page.eval(`${card}.querySelector('.song-code-tag').textContent`), `#${code}`);
+  assert.equal(await page.eval(`!!${card}.querySelector('.unofficial-badge')`), true);
+  await search('qxzvqxzv');
+  await page.wait_for(`!!document.getElementById('song_request_link')`);
+  await ask(`https://youtu.be/${video}`);
+  await page.wait_for(`(${note}).startsWith('Already in the songbook: #${code}')`);
+  assert.equal((await admin('POST', { action: 'remove', id: video })).status, 200);
+}));
+
 /** Seed a device-saved guide timing for the current song (optionally turning it into an Add URL song). */
 const seed_saved_timing = (custom) => `(() => {
   const settings = JSON.parse(localStorage.getItem('ktv.settings.v1'));
@@ -566,7 +619,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/library.json', '/api/data/mv_guides.json']);
+  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/library.json', '/api/data/mv_guides.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);

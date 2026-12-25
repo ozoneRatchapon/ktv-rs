@@ -138,7 +138,8 @@ pub fn CatalogView(
                         "Find it on YouTube ↗"
                     }
                     button { class: "ctrl-btn", onclick: move |_| on_add_url.call(()), "Add URL" }
-                    span { class: "shelf-hint", "Copy the video's link, then paste it in Add URL." }
+                    span { class: "shelf-hint", "Copy the video's link, then paste it in Add URL to sing it now." }
+                    crate::components::song_request::SongRequest { catalog: catalog.clone(), library }
                 }
             }
 

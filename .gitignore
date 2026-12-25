@@ -11,3 +11,6 @@
 .wrangler
 __pycache__/
 tools/mv_candidates.json
+
+# Local Worker secrets for wrangler dev (ADMIN_KEY for /approve)
+.dev.vars

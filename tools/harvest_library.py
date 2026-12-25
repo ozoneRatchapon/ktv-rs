@@ -346,22 +346,45 @@ CHANNELS = [
 
 
 def list_videos(channel):
-    """A channel's uploads or playlist (`url`), and/or pinned single videos (`videos`)."""
+    """A channel's uploads or playlist (`url`), and/or pinned single videos (`videos`). A video yt-dlp cannot read
+    (a single watch page is often refused to a datacenter address) is left out, not fatal: `harvest` keeps a
+    pinned video's previous row, and `check_shrink` stops a run that lost much of a channel."""
     urls = [channel["url"]] if "url" in channel else []
     urls += [f"https://www.youtube.com/watch?v={vid}" for vid in channel.get("videos", [])]
-    out = subprocess.run(["yt-dlp", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s", *urls],
-                         capture_output=True, text=True, check=True).stdout
-    rows = [line.split("\t", 2) for line in out.splitlines() if line.count("\t") >= 2]
+    done = subprocess.run(["yt-dlp", "--ignore-errors", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s", *urls],
+                          capture_output=True, text=True)
+    for line in done.stderr.splitlines():
+        if line.startswith("ERROR"):
+            print(f"  {line[:200]}", file=sys.stderr)
+    rows = [line.split("\t", 2) for line in done.stdout.splitlines() if line.count("\t") >= 2]
     return [(vid, int(float(secs)), title) for vid, secs, title in rows if secs not in ("NA", "None")]
+
+
+# A channel that comes back with fewer than this share of its songs is a failed listing, not a label deleting them
+MIN_KEPT_SHARE = 0.8
+
+
+def check_shrink(name, before, after):
+    """Stop the run when a channel lost much of its songs (a refused or cut-short listing would otherwise retire
+    them all); small channels (20 songs or fewer) may change freely."""
+    if before > 20 and after < before * MIN_KEPT_SHARE:
+        raise SystemExit(f"{name}: {after} songs, was {before}: the listing looks cut short, nothing written")
 
 
 def song_key(title, artist):
     return re.sub(r"\W+", "", f"{title}|{artist}".lower())
 
 
-def harvest(channel, curated_ids, old_codes, check_embed):
+def harvest(channel, curated_ids, old_codes, check_embed, old_rows=None):
+    """`old_rows`: the channel's rows in the previous library (video id -> row), for pinned videos not read now."""
     songs, skipped = [], 0
-    for vid, secs, raw in list_videos(channel):
+    listed = list_videos(channel)
+    seen = {vid for vid, _, _ in listed}
+    for vid in (v for v in channel.get("videos", []) if v not in seen and v in (old_rows or {})):
+        row = old_rows[vid]
+        print(f"  {vid}: not read now, kept from the previous library", file=sys.stderr)
+        songs.append({"vid": vid, "secs": row[2], "title": row[3], "artist": row[4], "alias": row[5]})
+    for vid, secs, raw in listed:
         parsed = None if SKIP_WORDS.search(raw) or not MIN_SECS <= secs <= MAX_SECS else channel["parse"](raw)
         if vid in curated_ids or parsed is None or not parsed[0] or not parsed[1]:
             skipped += 1
@@ -474,7 +497,10 @@ def main():
         old_codes.update({row[0]: row[1] for ch in previous for row in ch["songs"]})
         old_genres = {ch["name"]: ch.get("genres", {}) for ch in previous}
     check_embed = "--skip-embed-check" not in sys.argv
-    library = {"channels": [harvest(ch, curated_ids, old_codes, check_embed) for ch in CHANNELS]}
+    old_rows = {ch["name"]: {row[0]: row for row in ch["songs"]} for ch in previous} if os.path.exists(LIBRARY) else {}
+    library = {"channels": [harvest(ch, curated_ids, old_codes, check_embed, old_rows.get(ch["name"])) for ch in CHANNELS]}
+    for ch in library["channels"]:
+        check_shrink(ch["name"], len(old_rows.get(ch["name"], {})), len(ch["songs"]))
     drop_covered(library, curated)
     # Per-song genres come from tools/match_mv.py; keep them for the songs still listed
     for ch in library["channels"]:

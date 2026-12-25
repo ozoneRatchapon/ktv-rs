@@ -23,7 +23,29 @@ pub fn unofficial_channels() -> Vec<String> {
 
 /// Songs from `assets/library.json`, in file order (channel, then code).
 pub fn parse(json: &str) -> Result<Vec<Song>, serde_json::Error> {
-    let file: LibraryFile = serde_json::from_str(json)?;
+    Ok(songs_of(serde_json::from_str(json)?))
+}
+
+/// The library plus the songs the owner approved from requests (`extras.json`, same format, plan 006 D4): their
+/// channels come last, and a request that has since joined the library itself is left out. Unreadable extras are
+/// skipped (the library alone still loads).
+pub fn parse_with_extras(json: &str, extras: Option<&str>) -> Result<Vec<Song>, serde_json::Error> {
+    let mut file: LibraryFile = serde_json::from_str(json)?;
+    let extra: Option<LibraryFile> = extras.and_then(|text| serde_json::from_str(text).ok());
+    if let Some(extra) = extra {
+        let known: std::collections::HashSet<String> =
+            file.channels.iter().flat_map(|c| c.songs.iter().map(|LibraryRow(id, ..)| id.clone())).collect();
+        for mut channel in extra.channels {
+            channel.songs.retain(|LibraryRow(id, ..)| !known.contains(id));
+            if !channel.songs.is_empty() {
+                file.channels.push(channel);
+            }
+        }
+    }
+    Ok(songs_of(file))
+}
+
+fn songs_of(file: LibraryFile) -> Vec<Song> {
     if let Ok(mut names) = UNOFFICIAL.lock() {
         for channel in file.channels.iter().filter(|c| c.unofficial) {
             if !names.contains(&channel.name) {
@@ -50,12 +72,17 @@ pub fn parse(json: &str) -> Result<Vec<Song>, serde_json::Error> {
             is_favorite: false,
         })
     });
-    Ok(songs.collect())
+    songs.collect()
 }
 
 /// Parse and keep the library for the rest of the page's life; a second call is ignored.
 pub fn install(json: &str) -> Result<Library, serde_json::Error> {
-    let book = Songbook::new(parse(json)?);
+    install_with_extras(json, None)
+}
+
+/// [`install`] with the approved requests (see [`parse_with_extras`]).
+pub fn install_with_extras(json: &str, extras: Option<&str>) -> Result<Library, serde_json::Error> {
+    let book = Songbook::new(parse_with_extras(json, extras)?);
     Ok(Library::new(LIBRARY.get_or_init(|| book)))
 }
 

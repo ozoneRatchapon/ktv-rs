@@ -196,6 +196,32 @@ pub async fn post_json(url: &str, body: &str, timeout_ms: u32) -> Option<String>
     }
 }
 
+/// POST a JSON body and read the answer whatever its status: `(status, text)`, or `None` on a network error or a
+/// timeout. Always `None` on the host.
+pub async fn post_json_status(url: &str, body: &str, timeout_ms: u32) -> Option<(u16, String)> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        use wasm_bindgen_futures::JsFuture;
+        let init = web_sys::RequestInit::new();
+        init.set_method("POST");
+        init.set_body(&wasm_bindgen::JsValue::from_str(body));
+        let headers = web_sys::Headers::new().ok()?;
+        headers.set("content-type", "application/json").ok()?;
+        init.set_headers(&headers);
+        init.set_signal(Some(&web_sys::AbortSignal::timeout_with_u32(timeout_ms)));
+        let request = web_sys::window()?.fetch_with_str_and_init(url, &init);
+        let response: web_sys::Response = JsFuture::from(request).await.ok()?.dyn_into().ok()?;
+        let text = JsFuture::from(response.text().ok()?).await.ok()?.as_string().unwrap_or_default();
+        Some((response.status(), text))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (url, body, timeout_ms);
+        None
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 async fn response_text(request: js_sys::Promise) -> Option<String> {
     use wasm_bindgen::JsCast;

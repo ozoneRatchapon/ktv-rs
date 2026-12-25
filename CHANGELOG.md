@@ -3,7 +3,14 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.64.0] - 2026-12-25
+## [0.65.0] - 2026-12-26
+### Added
+- **Song requests** (plan 006 D4): under "Not in the songbook?" a singer pastes a YouTube link and sends it to the owner (a song the songbook already has says where it is instead; a video that cannot be embedded is refused at once). The owner approves on **/approve** (phone-sized, owner key): edit the title and artist, mark it unofficial or not, Approve. It joins the songbook at once with a code from 85001 (a reload on the booth shows it, the phone request page finds it too), no deploy. Reject drops a link; Remove takes an approved song out again. Approved songs live in R2 `extras.json`, which deploys never overwrite.
+- **Weekly library refresh** workflow (plan 006 D3): lists the label channels every Monday 03:00, runs the songbook data checks, and pushes a branch for develop with the changes.
+### Changed
+- The harvester keeps a pinned video it cannot read right now, and stops without writing when a channel comes back much smaller than before (a cut-short listing no longer retires songs).
+
+## [0.64.0] - 2026-12-25 (`687ffe3f`)
 ### Added
 - **Tip summary by email** (plan 006 T1): the band's Apps Script now also mails its Gmail the night's tips every morning at 04:00 Bangkok time (time, amount, name, message, bank, total), only when there are new ones; `mail_summary` can be run by hand too. It reads `POST /api/tip_summary` with the screen key. A script pasted before this release does not mail: paste it again and Run **setup** once.
 

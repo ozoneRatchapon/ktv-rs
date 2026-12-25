@@ -15,6 +15,7 @@ pub mod remote;
 pub mod score_card;
 pub mod settings;
 pub mod shortcuts;
+pub mod song_request;
 pub mod tempo;
 pub mod tip_qr;
 pub mod tip_toast;

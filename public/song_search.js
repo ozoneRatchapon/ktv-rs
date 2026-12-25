@@ -10,6 +10,15 @@ const KtvSongSearch = (() => {
     }
 
     /** `/songs.txt` lines (`code \t title \t artist \t aliases`) → songs with a search key per field. */
+    /** Songs the owner approved from requests (`/api/data/extras.json`, the library's format: rows
+     *  `[video id, code, length, title, artist, alias]`), as index entries. Anything unreadable gives none. */
+    function parse_extras(data) {
+        const channels = Array.isArray(data?.channels) ? data.channels : [];
+        const rows = channels.flatMap((c) => (Array.isArray(c?.songs) ? c.songs : []));
+        return rows.filter((row) => Array.isArray(row) && row.length >= 5)
+            .map(([, code, , title, artist, alias = '']) => parse_songs([code, title, artist, alias].map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t'))[0]);
+    }
+
     function parse_songs(text) {
         return text.split('\n').filter(Boolean).map((line) => {
             const [code, title = '', artist = '', aliases = ''] = line.split('\t');
@@ -73,12 +82,14 @@ const KtvSongSearch = (() => {
                         break;
                     }
                 }
+                const extras = await fetch('/api/data/extras.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+                songs = [...songs, ...parse_extras(extras)];
             }
             show();
         });
     }
 
-    return { attach_search, find_songs, normalize, parse_songs };
+    return { attach_search, find_songs, normalize, parse_extras, parse_songs };
 })();
 
 if (typeof module !== 'undefined') module.exports = KtvSongSearch;

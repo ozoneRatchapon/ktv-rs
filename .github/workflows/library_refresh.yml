@@ -1,0 +1,68 @@
+name: Library refresh
+
+# Weekly (plan 006 D3): list every label channel again (metadata only, `yt-dlp --flat-playlist`, as
+# tools/harvest_library.py always did; nothing is downloaded), keep the songbook data checks green, and open a pull
+# request into develop with what changed. Merging it, then tools/publish_data.sh (or the next release), puts the new
+# songs live. Nothing here touches prod.
+on:
+  schedule:
+    - cron: "0 20 * * 0" # Monday 03:00 Bangkok
+  workflow_dispatch:
+
+concurrency:
+  group: library-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    name: Harvest the label channels
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+      - run: python3 -m pip install --quiet --upgrade yt-dlp
+      - name: Harvest
+        run: python3 tools/harvest_library.py 2> harvest.log || { cat harvest.log; exit 1; }
+      - run: cat harvest.log
+      - name: Songbook data checks
+        run: python3 -m unittest discover -s tests -p "*_test.py"
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: cargo test --quiet --locked --test library_test --test catalog_test
+      - name: Pull request when the library changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- assets/library.json tools/retired_codes.json; then echo "no change"; exit 0; fi
+          branch="chore/library-refresh-$(date -u +%Y%m%d)"
+          added=$(git diff -U0 -- assets/library.json | grep -c '^+    \[' || true)
+          removed=$(git diff -U0 -- assets/library.json | grep -c '^-    \[' || true)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add assets/library.json tools/retired_codes.json
+          git commit -q -m "chore: weekly library refresh (+$added / -$removed rows)"
+          git push -q --force origin "$branch"
+          {
+            echo "Weekly library refresh (plan 006 D3): +$added / -$removed song rows (a changed row counts in both)."
+            echo
+            echo "Songbook data checks passed. After merging: \`tools/publish_data.sh\` puts it live (or the next release)."
+            echo
+            echo '```'
+            cat harvest.log
+            echo '```'
+          } > pr.md
+          cat pr.md >> "$GITHUB_STEP_SUMMARY"
+          # Opening the pull request needs the repo setting "Allow GitHub Actions to create ... pull requests"; without
+          # it the branch is pushed and the summary links to it
+          gh pr create --base develop --head "$branch" --title "chore: weekly library refresh $(date -u +%Y-%m-%d)" --body-file pr.md \
+            || gh pr edit "$branch" --body-file pr.md \
+            || echo "Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/develop...$branch?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"

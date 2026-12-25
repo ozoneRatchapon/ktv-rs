@@ -5,6 +5,7 @@ import { MAX_NOTE_REQUEST, ROOM_ID, parse_note, room_of } from './protocol.js';
 import { MAX_TIP_REQUEST, parse_bank_email, parse_summary_request, parse_tip_request } from './tip.js';
 
 import { get_data } from './data.js';
+import { admin_requests, post_request } from './requests.js';
 
 export { Room } from './room.js';
 
@@ -77,6 +78,8 @@ export default {
             if (request.method === 'POST') return post_note(request, env);
             return request.method === 'GET' ? get_note_status(url, env) : text('Use POST or GET', 405);
         }
+        if (url.pathname === '/api/song_request') return request.method === 'POST' ? post_request(request, env) : text('Use POST', 405);
+        if (url.pathname === '/api/admin/requests') return admin_requests(request, env);
         const data = url.pathname.match(/^\/api\/data\/([a-z_.]+)$/)?.[1];
         if (data) return get_data(request, env, data);
         const room = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1];
