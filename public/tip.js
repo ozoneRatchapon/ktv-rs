@@ -53,15 +53,16 @@ function masked(number) {
 }
 
 /** Saved settings, or the empty ones when there are none or they cannot be read. `names`: show the "leave your
- *  name" QR (on unless turned off). */
+ *  name" QR (on unless turned off); `voice`: say the thank-you out loud (on unless turned off). */
 function parse_settings(text) {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true };
     try {
         const saved = JSON.parse(text ?? 'null');
         if (!saved || typeof saved !== 'object') return empty;
         const pick = (key) => (typeof saved[key] === 'string' ? saved[key] : empty[key]);
         return {
             number: pick('number'), band: pick('band'), message: pick('message'), names: saved.names !== false, messages: saved.messages !== false,
+            voice: saved.voice !== false,
         };
     } catch {
         return empty;
@@ -74,6 +75,8 @@ const KEY_STORE = 'ktv.tip_key';
 const KEY = /^[A-Za-z0-9_-]{43}$/;
 /** How long one thank-you stays on screen; tips that arrive meanwhile wait their turn. */
 const THANKS_MS = 9000;
+/** A spoken thank-you that never ends (a stuck voice) stops holding the queue after this. */
+const SPEAK_MAX_MS = 30000;
 /** Reconnect delays for the tip socket, longest last (stage Wi-Fi comes and goes). */
 const RETRY_MS = [1000, 3000, 10000, 30000];
 
@@ -93,7 +96,7 @@ async function room_of(key) {
 /** Link that sets up another screen the same way, key included (so it gets the thank-yous too): `/tip#setup=…`.
  *  A fragment never reaches the server. */
 function share_link(origin, settings, key) {
-    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, w: settings.messages, k: key };
+    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, w: settings.messages, v: settings.voice, k: key };
     return `${origin}/tip#setup=${base64url(new TextEncoder().encode(JSON.stringify(data)))}`;
 }
 
@@ -106,7 +109,7 @@ function parse_share(hash) {
         const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         if (!data || typeof data.n !== 'string' || typeof data.k !== 'string' || !KEY.test(data.k)) return null;
         const text = (value) => (typeof value === 'string' ? value : '');
-        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false, messages: data.w !== false }, key: data.k };
+        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false, messages: data.w !== false, voice: data.v !== false }, key: data.k };
     } catch {
         return null;
     }
@@ -141,6 +144,22 @@ function summary_text(summary, time_of) {
 /** Satang as "฿1,234.50" ("฿1,234" when whole). */
 function baht_total(cents) {
     return `฿${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
+}
+
+/** An amount as the bank wrote it ("1,000.00", "100.37") read out in Thai: "1000 บาท", "100 บาท 37 สตางค์". */
+function spoken_amount(amount) {
+    const [whole, satang = ''] = String(amount).replace(/,/g, '').split('.');
+    const cents = Number(satang.padEnd(2, '0').slice(0, 2));
+    return cents ? `${Number(whole)} บาท ${cents} สตางค์` : `${Number(whole)} บาท`;
+}
+
+/** What the backdrop says for a tip: the name and message when the payer left them (`with_message` off: the name
+ *  only), else just the amount. */
+function spoken_thanks(tip, with_message) {
+    const amount = spoken_amount(tip.amount);
+    if (!tip.name) return `ขอบคุณสำหรับทิป ${amount}`;
+    const said = with_message && tip.message ? ` ${tip.name} บอกว่า ${tip.message}` : '';
+    return `ขอบคุณ ${tip.name} สำหรับทิป ${amount}${said}`;
 }
 
 /** The Google Apps Script the owner pastes at script.google.com, signed in as the Gmail that gets the bank's emails:
@@ -217,6 +236,7 @@ function main() {
         $('message').value = settings.message;
         $('names').checked = settings.names;
         $('messages').checked = settings.messages;
+        $('voice').checked = settings.voice;
         board.hidden = true;
         setup.hidden = false;
         document.body.classList.remove('idle');
@@ -239,6 +259,8 @@ function main() {
         });
         setup.hidden = true;
         board.hidden = false;
+        // Opened by a reload (no tap yet): the browser may not let it speak until someone taps
+        $('sound_hint').hidden = !(settings.voice && 'speechSynthesis' in window && navigator.userActivation && !navigator.userActivation.hasBeenActive);
         poke();
         keep_awake();
         return '';
@@ -246,7 +268,7 @@ function main() {
 
     const form_settings = () => ({
         number: $('number').value.trim(), band: $('band').value.trim(), message: $('message').value.trim(), names: $('names').checked,
-        messages: $('messages').checked,
+        messages: $('messages').checked, voice: $('voice').checked,
     });
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -280,6 +302,30 @@ function main() {
     }
     const thanks = [];
     const seen = new Set();
+    // Spoken thank-you (speechSynthesis, a Thai voice when the device has one). A browser that opened the backdrop
+    // without a tap (a reload) may refuse to speak until someone taps the screen: a hint says so.
+    const thai_voice = () => speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('th'));
+    const speak = (text) => new Promise((resolve) => {
+        if (!('speechSynthesis' in window)) return resolve();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'th-TH';
+        utterance.rate = 0.95;
+        const voice = thai_voice();
+        if (voice) utterance.voice = voice;
+        const done = setTimeout(resolve, SPEAK_MAX_MS);
+        utterance.onend = () => (clearTimeout(done), resolve());
+        utterance.onerror = (event) => {
+            if (event.error === 'not-allowed') $('sound_hint').hidden = false;
+            clearTimeout(done);
+            resolve();
+        };
+        speechSynthesis.speak(utterance);
+    });
+    window.addEventListener('pointerdown', () => {
+        if ($('sound_hint').hidden) return;
+        $('sound_hint').hidden = true;
+        speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+    });
     let thanking = false;
     // "ขอบคุณ: เอ · บี": the last names thanked (the room keeps them, so a reloaded screen gets them back)
     const show_wall = (names) => {
@@ -305,11 +351,13 @@ function main() {
         }
         $('thanks_from').textContent = tip.from ? `จาก ${tip.from}` : '';
         $('thanks').hidden = false;
-        setTimeout(() => {
+        // The card stays up for THANKS_MS, or until the voice has finished when it talks longer
+        const spoken = parse_settings(localStorage.getItem(STORE)).voice ? speak(spoken_thanks({ ...tip, message }, true)) : null;
+        Promise.all([new Promise((resolve) => setTimeout(resolve, THANKS_MS)), spoken]).then(() => {
             $('thanks').hidden = true;
             thanking = false;
             setTimeout(next_thanks, 500);
-        }, THANKS_MS);
+        });
     };
     let socket = null;
     let tries = 0;
@@ -460,7 +508,7 @@ function main() {
 
 if (typeof module !== 'undefined') {
     module.exports = {
-        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, baht_total, masked, new_key, note_link, parse_settings, parse_share, room_of, share_link,
+        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, baht_total, masked, new_key, spoken_amount, spoken_thanks, note_link, parse_settings, parse_share, room_of, share_link,
         summary_text, thanks_title, wasm_promptpay, wasm_svg, wasm_text_qr,
     };
 } else if (document.getElementById('board')) {
