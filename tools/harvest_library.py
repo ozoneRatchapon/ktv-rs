@@ -266,7 +266,9 @@ def parse_any_karaoke(title):
 
 
 # Picked titles no layout reads: written out by hand
-PICKED_NAMES = {"ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ": ("ฉันต้องคู่กับเธอ", "Room 39", "")}
+PICKED_NAMES = {"ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ": ("ฉันต้องคู่กับเธอ", "Room 39", ""),
+                "ตกหลุมรักรอบที่ล้าน (love u 1m) -  Kinkaworn x Bell Warisara  คาราโอเกะ":
+                    ("ตกหลุมรักรอบที่ล้าน (love u 1m)", "Kinkaworn x Bell Warisara", "")}
 
 
 def parse_artist_first_karaoke(title):
@@ -334,7 +336,7 @@ CHANNELS = [
     # Unofficial uploads (owner's call, 2026-12-25): fan and MIDI karaoke channels, marked "Unofficial" in the app and
     # kept only for songs no official channel above has (`song_core`). Single picks first, then whole channels.
     {"name": "Unofficial picks", "unofficial": True, "codes": (79001, 79499), "intro_skip_secs": 0,
-     "videos": ["wcCTpNJAqHQ", "2OQYdJlokNo", "15wU4UD-PTY", "H3yH6SU8AqI"], "parse": parse_any_karaoke},
+     "videos": ["wcCTpNJAqHQ", "2OQYdJlokNo", "15wU4UD-PTY", "H3yH6SU8AqI", "vK87M5uE9mg"], "parse": parse_any_karaoke},
     {"name": "Like Music Studio", "unofficial": True, "codes": (79501, 79999), "intro_skip_secs": 0,
      "videos": ["q-qU8FuS93M"], "parse": parse_artist_first_karaoke},
     {"name": "SINGTHAI", "unofficial": True, "url": "https://www.youtube.com/@singthaisong/videos", "codes": (80001, 81999),
