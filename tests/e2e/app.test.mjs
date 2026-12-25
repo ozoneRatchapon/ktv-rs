@@ -1576,7 +1576,10 @@ test('band tip backdrop: a PromptPay number shows a full-screen QR with the band
   await page.wait_for(`!document.getElementById('offline').hidden`, 15000);
   const kept = await page.eval(`caches.open('ktv-tip-v1').then((c) => c.keys()).then((k) => k.map((r) => new URL(r.url).pathname).sort())`);
   assert.deepEqual(kept, ['/favicon.ico', '/fonts/kanit-400-latin.woff2', '/fonts/kanit-400-thai.woff2', '/fonts/kanit-700-latin.woff2', '/fonts/kanit-700-thai.woff2', '/tip', '/tip.js', '/tipqr.wasm']);
-  assert.equal(await page.eval(`navigator.serviceWorker.controller?.scriptURL.endsWith('/tip_sw.js') ?? false`), true, 'the reload went through the offline copy');
+  // `ready` (the "Saved on this device" line) comes while the worker activates; it takes the page over just after
+  // (`clients.claim()`), which on a fresh deploy can lag the line by a moment
+  await page.wait_for(`navigator.serviceWorker.controller?.scriptURL.endsWith('/tip_sw.js') ?? false`, 10000)
+    .catch(() => assert.fail('the reload went through the offline copy'));
   assert.deepEqual(await page.eval(`window.__csp`), [], 'no CSP violations');
   assert.deepEqual(page.errors, []);
 }));
