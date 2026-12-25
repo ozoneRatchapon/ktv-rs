@@ -82,6 +82,11 @@
         .steps a { color: #00f5d4; }
         textarea { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 8px; border-radius: 10px; border: 1px solid #2a3142; background: #0b0e16; color: #cbd5e1; resize: vertical; }
         .row { display: flex; gap: 8px; margin: 8px 0; }
+        .summary-list { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; }
+        .summary-list li { border-bottom: 1px solid #2a3142; padding: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-weight: 400; }
+        .summary-list .amount { font-weight: 700; color: #00f5d4; }
+        .summary-list .said { flex-basis: 100%; }
+        #summary_total { font-size: 20px; font-weight: 700; margin: 8px 0 0; }
 
         /* Tip thank-you: pops over the backdrop, the QR stays visible beside it */
         /* Over the band name, never over the QR: people may be scanning right then */
@@ -147,9 +152,16 @@
                 <div class="row"><button id="copy_share" type="button">Copy the link</button></div>
                 <p class="muted warn">The link holds this screen's private key: give it only to the band. "New key" above makes old links stop working.</p>
             </details>
+            <details id="summary">
+                <summary>สรุปทิป · Tips (last 3 days)</summary>
+                <p class="muted">Every tip the screens were told about (SCB emails), newest first, with the payer's name and message when they left one. Kept 3 days, then deleted. Check the total against your bank app: a tip whose email never came is missing here.</p>
+                <p id="summary_total"></p>
+                <ol id="summary_list" class="summary-list"></ol>
+                <div class="row"><button id="copy_summary" type="button">Copy the list</button></div>
+            </details>
             <div class="row">
                 <button id="clear_tips" type="button">Clear test tips</button>
-                <span class="muted">After a sound check: empties the thank-you names on every screen and forgets names still waiting for a tip. (Unmatched names are forgotten by themselves after 15 minutes; the names on screen stay until cleared.)</span>
+                <span class="muted">After a sound check: empties the thank-you names on every screen, the tip summary, and names still waiting for a tip. Press twice. (Unmatched names are forgotten by themselves after 15 minutes; the rest stays until cleared.)</span>
             </div>
             <p id="offline" class="muted" hidden>✓ Saved on this device: it opens even without internet.</p>
             <p id="setup_error" role="alert"></p>

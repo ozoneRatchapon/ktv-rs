@@ -7,6 +7,9 @@
 //   a PromptPay QR with that amount filled in, and waits until the tip arrives and their name is on the screen.
 // - paid first: the tip was thanked without a name; a name for the same amount within PAIR_MS names it then.
 // A name alone never shows: only a payment puts text on the screen.
+//
+// Every tip also goes into the band's summary (worker/room.js keeps one entry per tip under `log:<email id>`, LOG_MS
+// long), named when its payer's name comes: `log` here is that entry's storage key.
 
 /** Names and unnamed tips meet within this long. */
 export const PAIR_MS = 15 * 60 * 1000;
@@ -14,6 +17,17 @@ export const PAIR_MS = 15 * 60 * 1000;
 export const MAX_CLAIMS = 200;
 /** Names kept for the "thank you" strip on the screens. */
 export const MAX_WALL = 8;
+
+/** The band's after-show summary keeps each tip this long. */
+export const LOG_MS = 3 * 24 * 60 * 60 * 1000;
+export const LOG_PREFIX = 'log:';
+
+/** Summary entries (`{at, amount, from, name, message}`) newest first, those still within LOG_MS, and their total in
+ *  satang (`cents` turns an amount into satang). */
+export function tip_summary(entries, now, cents) {
+    const tips = entries.filter((e) => now - e.at <= LOG_MS).sort((a, b) => b.at - a.at);
+    return { tips, total: tips.reduce((sum, e) => sum + cents(e.amount), 0) };
+}
 
 export const new_tip_state = () => ({ claims: [], unnamed: [], wall: [] });
 
@@ -48,7 +62,7 @@ export function on_tip(state, tip, now) {
         remember(state, claim.name);
         return { amount: tip.amount, from: tip.from, name: claim.name, message: claim.message };
     }
-    state.unnamed.push({ amount: tip.amount, from: tip.from, cents: tip.cents, at: now });
+    state.unnamed.push({ amount: tip.amount, from: tip.from, cents: tip.cents, at: now, log: tip.log ?? '' });
     return { amount: tip.amount, from: tip.from, name: '', message: '' };
 }
 
@@ -65,7 +79,7 @@ export function on_claim(state, { id, name, message, want, replaces = '' }, now,
         const claim = { id, name, message, cents: want, at: now, state: 'shown' };
         state.claims.push(claim);
         remember(state, name);
-        return { claim, show: { amount: tip.amount, from: tip.from, name, message } };
+        return { claim, show: { amount: tip.amount, from: tip.from, name, message }, log: tip.log ?? '' };
     }
     const waiting = state.claims.filter((c) => c.state === 'waiting');
     if (waiting.length >= MAX_CLAIMS) return { claim: null, show: null };

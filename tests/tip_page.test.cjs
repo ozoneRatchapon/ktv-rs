@@ -94,3 +94,11 @@ test('the offline copy answers only the backdrop and its files', () => {
     assert.equal(sw.cache_key(`${ORIGIN}/api/room`, ORIGIN, 'cors'), null);
     assert.equal(sw.cache_key(`https://other.example/tip.js`, ORIGIN, 'no-cors'), null);
 });
+
+test('the tip summary copies as one tab-separated line per tip, then the total', () => {
+    const { baht_total, summary_text } = require('../public/tip.js');
+    const summary = { tips: [{ at: 2, amount: '20.37', from: 'KBANK', name: '', message: '' }, { at: 1, amount: '100.00', from: 'SCB', name: 'เอ', message: 'สู้ๆ' }], total: 12037 };
+    assert.equal(summary_text(summary, (at) => `t${at}`), 't2\t฿20.37\t\t\tKBANK\nt1\t฿100\tเอ\tสู้ๆ\tSCB\nรวม · Total\t฿120.37\t2 tips');
+    assert.equal(baht_total(123400), '฿1,234');
+    assert.equal(baht_total(0), '฿0');
+});

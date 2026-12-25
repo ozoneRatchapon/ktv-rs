@@ -2,18 +2,24 @@
 // WebSocket Hibernation API: the object sleeps between messages, so an idle room costs nothing. Per-socket data
 // lives in attachments (they survive hibernation); the only stored value is the last booth state, deleted by an
 // alarm a day after the booth was last heard from. No names, no history. A band backdrop room (/tip) also keeps
-// its payers' names for 15 minutes to pair them with tips (worker/tip_pairs.js), deleted by the same alarm.
+// its payers' names for 15 minutes to pair them with tips (worker/tip_pairs.js), deleted by the same alarm, and the
+// band's tip summary (amount, bank, name, message per tip) for 3 days (LOG_MS), which only key holders can read.
 import { DurableObject } from 'cloudflare:workers';
 import {
     CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
     cents_of, room_of, take_token,
 } from './protocol.js';
-import { claim_status, new_tip_state, on_claim, on_tip } from './tip_pairs.js';
+import { LOG_MS, LOG_PREFIX, claim_status, new_tip_state, on_claim, on_tip, tip_summary } from './tip_pairs.js';
 
 const STATE_KEY = 'state';
 const TIPS_KEY = 'tips';
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const OPEN = 1;
+/** Keys per storage `put` / `delete` call (the Durable Object limit). */
+const STORAGE_BATCH = 128;
+
+/** `items` in runs of STORAGE_BATCH. */
+const batches = (items) => Array.from({ length: Math.ceil(items.length / STORAGE_BATCH) }, (_, i) => items.slice(i * STORAGE_BATCH, (i + 1) * STORAGE_BATCH));
 
 /** Send if the socket is still open: `getWebSockets()` also lists sockets that are closing, and sending to one throws. */
 function send(ws, text) {
@@ -70,7 +76,11 @@ export class Room extends DurableObject {
     /** A backdrop screen proves it holds the tip key, then listens (and may clear the test tips). */
     async from_board(ws, meta, text) {
         const msg = parse_board(text);
-        if (meta.authed) return msg?.t === 'clear' ? this.clear_tips() : undefined;
+        if (meta.authed) {
+            if (msg?.t === 'clear') return this.clear_tips();
+            if (msg?.t === 'summary') return this.send_summary(ws);
+            return;
+        }
         if (msg?.t !== 'hello' || (await room_of(msg.key)) !== meta.room) return ws.close(CLOSE.bad_key, 'wrong tip key');
         if (this.boards().length >= MAX_BOARDS) return ws.close(CLOSE.full, 'too many screens');
         ws.serializeAttachment({ ...meta, authed: true });
@@ -78,11 +88,24 @@ export class Room extends DurableObject {
         send(ws, JSON.stringify({ t: 'wall', names: wall }));
     }
 
-    /** Forget every name, waiting claim and thank-you (a sound check before the show): screens empty their wall. */
+    /** Forget every name, waiting claim, thank-you and the summary (a sound check before the show): screens empty theirs. */
     async clear_tips() {
+        for (const keys of batches([...(await this.logs()).keys()])) await this.ctx.storage.delete(keys);
         await this.save_tips(new_tip_state());
+        const empty = JSON.stringify({ t: 'summary', ...tip_summary([], Date.now(), cents_of) });
+        for (const screen of this.boards()) send(screen, empty);
         const text = JSON.stringify({ t: 'wall', names: [] });
         for (const screen of this.boards()) send(screen, text);
+    }
+
+    /** The band's tip summary entries (`log:<email id>` → `{at, amount, from, name, message}`). */
+    logs() {
+        return this.ctx.storage.list({ prefix: LOG_PREFIX });
+    }
+
+    /** "Tips tonight" on the setup page: every tip of the last 3 days, with names and messages, and the total. */
+    async send_summary(ws) {
+        send(ws, JSON.stringify({ t: 'summary', ...tip_summary([...(await this.logs()).values()], Date.now(), cents_of) }));
     }
 
     async tips() {
@@ -110,8 +133,13 @@ export class Room extends DurableObject {
     /** A bank tip from `POST /api/tip` (`{id, amount, from}`): thanked on the screens, with the name of the payer who
      *  asked to pay exactly that amount. */
     async tip(msg) {
+        const now = Date.now();
+        const log = LOG_PREFIX + msg.id;
+        // The same bank email posted twice (a second copy of the script) counts once in the summary
+        const again = (await this.ctx.storage.get(log)) !== undefined;
         const state = await this.tips();
-        const thanks = on_tip(state, { amount: msg.amount, from: msg.from, cents: cents_of(msg.amount) }, Date.now());
+        const thanks = on_tip(state, { amount: msg.amount, from: msg.from, cents: cents_of(msg.amount), log }, now);
+        if (!again) await this.ctx.storage.put(log, { at: now, amount: thanks.amount, from: thanks.from, name: thanks.name, message: thanks.message });
         await this.save_tips(state);
         return new Response(JSON.stringify({ shown: this.show(msg.id, thanks) }), { headers: JSON_HEADERS });
     }
@@ -137,10 +165,12 @@ export class Room extends DurableObject {
         // 96 random bits: the payer's page polls with it, nobody else can guess it
         const id = [...crypto.getRandomValues(new Uint32Array(3))].map((n) => n.toString(36)).join('');
         const state = await this.tips();
-        const { claim, show } = on_claim(state, { id, name: msg.name, message: msg.message, want: msg.cents, replaces: msg.replaces }, now);
+        const { claim, show, log } = on_claim(state, { id, name: msg.name, message: msg.message, want: msg.cents, replaces: msg.replaces }, now);
         if (!claim) return new Response(JSON.stringify({ reason: 'busy' }), { status: 429, headers: JSON_HEADERS });
         await this.save_tips(state);
         if (show) this.show(`n${id}`, show);
+        const entry = log ? await this.ctx.storage.get(log) : undefined;
+        if (entry) await this.ctx.storage.put(log, { ...entry, name: msg.name, message: msg.message });
         return new Response(JSON.stringify({ id, cents: claim.cents, state: claim.state }), { headers: JSON_HEADERS });
     }
 
@@ -212,7 +242,13 @@ export class Room extends DurableObject {
             await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
             return;
         }
+        // The band's summary outlives the rest by up to 3 days: keep the entries still within LOG_MS
+        const now = Date.now();
+        const kept = [...(await this.logs())].filter(([, e]) => now - e.at <= LOG_MS);
         await this.ctx.storage.deleteAll();
+        if (kept.length === 0) return;
+        for (const run of batches(kept)) await this.ctx.storage.put(Object.fromEntries(run));
+        await this.ctx.storage.setAlarm(Math.min(...kept.map(([, e]) => e.at)) + LOG_MS + 1000);
     }
 
     /** The authenticated, open booth socket, ignoring `closing` (a socket that is closing is still listed). */

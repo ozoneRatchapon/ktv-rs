@@ -131,6 +131,18 @@ function baht(amount) {
     return `฿${String(amount).replace(/\.00$/, '')}`;
 }
 
+/** The tip summary (`{tips: [{at, amount, from, name, message}], total}` from the room, total in satang) as text to
+ *  paste in a chat or a sheet: one tip per line, tab-separated, then the total. `time_of` formats a timestamp. */
+function summary_text(summary, time_of) {
+    const lines = summary.tips.map((t) => [time_of(t.at), baht(t.amount), t.name, t.message, t.from].join('\t'));
+    return [...lines, `รวม · Total\t${baht_total(summary.total)}\t${summary.tips.length} tips`].join('\n');
+}
+
+/** Satang as "฿1,234.50" ("฿1,234" when whole). */
+function baht_total(cents) {
+    return `฿${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
+}
+
 /** The Google Apps Script the owner pastes at script.google.com, signed in as the Gmail that gets the bank's emails:
  *  every minute it sends new money-received emails (at most 15 minutes old) to this site, which shows a thank-you
  *  on the backdrop. */
@@ -275,6 +287,9 @@ function main() {
         $('wall').hidden = names.length === 0;
     };
     let wall = [];
+    // Set up with the summary panel below (the socket's messages reach it through these)
+    let show_summary = () => {};
+    let ask_more = () => {};
     const next_thanks = () => {
         if (thanking || thanks.length === 0) return;
         const tip = thanks.shift();
@@ -320,10 +335,15 @@ function main() {
                 show_wall(wall);
                 return;
             }
+            if (msg?.t === 'summary' && Array.isArray(msg.tips) && Number.isFinite(msg.total)) {
+                show_summary({ tips: msg.tips.filter((t) => t && typeof t.amount === 'string' && Number.isFinite(t.at)), total: msg.total });
+                return;
+            }
             if (msg?.t !== 'tip' || typeof msg.id !== 'string' || typeof msg.amount !== 'string' || seen.has(msg.id)) return;
             seen.add(msg.id);
             const text = (value) => (typeof value === 'string' ? value : '');
             // The room paired the tip with its payer's name (worker/tip_pairs.js)
+            ask_more();
             thanks.push({ amount: msg.amount, from: text(msg.from), name: text(msg.name), message: text(msg.message) });
             next_thanks();
         });
@@ -354,11 +374,52 @@ function main() {
     });
     show_script();
     connect();
+    // Two presses: the summary goes too, and after a show that is the band's only list of who gave what
+    let clear_armed = false;
+    let clear_reset = 0;
     $('clear_tips').addEventListener('click', () => {
-        const open = socket?.readyState === WebSocket.OPEN;
-        if (open) socket.send(JSON.stringify({ t: 'clear' }));
-        $('clear_tips').textContent = open ? 'Cleared ✓' : 'Not connected: try again';
-        setTimeout(() => ($('clear_tips').textContent = 'Clear test tips'), 3000);
+        clearTimeout(clear_reset);
+        let text = 'Press again: clears the summary too';
+        if (clear_armed) {
+            const open = socket?.readyState === WebSocket.OPEN;
+            if (open) socket.send(JSON.stringify({ t: 'clear' }));
+            text = open ? 'Cleared ✓' : 'Not connected: try again';
+        }
+        clear_armed = !clear_armed;
+        $('clear_tips').textContent = text;
+        clear_reset = setTimeout(() => {
+            clear_armed = false;
+            $('clear_tips').textContent = 'Clear test tips';
+        }, 4000);
+    });
+    // "Tips (last 3 days)": asked from the room when opened, and again whenever a tip comes in while it is open
+    let summary = { tips: [], total: 0 };
+    const time_of = (at) => new Date(at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const ask_summary = () => {
+        if ($('summary').open && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'summary' }));
+    };
+    show_summary = (next) => {
+        summary = next;
+        $('summary_total').textContent = `รวม · Total ${baht_total(summary.total)} (${summary.tips.length} tips)`;
+        $('summary_list').replaceChildren(...summary.tips.map((t) => {
+            const li = document.createElement('li');
+            const part = (cls, text) => {
+                const span = document.createElement('span');
+                span.className = cls;
+                span.textContent = text;
+                return span;
+            };
+            li.append(part('muted', time_of(t.at)), part('amount', baht(t.amount)), part('name', t.name || '—'), part('muted', t.from));
+            if (t.message) li.append(part('said', `“${t.message}”`));
+            return li;
+        }));
+    };
+    ask_more = ask_summary;
+    $('summary').addEventListener('toggle', ask_summary);
+    $('copy_summary').addEventListener('click', async () => {
+        const text = summary_text(summary, time_of);
+        const done = await navigator.clipboard?.writeText(text).then(() => true, () => false);
+        $('copy_summary').textContent = done ? 'Copied ✓' : 'Copy blocked: select the list';
     });
 
     // "Use on another screen": the same settings and key as a link and a QR (only for the band: it holds the key)
@@ -399,8 +460,8 @@ function main() {
 
 if (typeof module !== 'undefined') {
     module.exports = {
-        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, masked, new_key, note_link, parse_settings, parse_share, room_of, share_link,
-        thanks_title, wasm_promptpay, wasm_svg, wasm_text_qr,
+        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, baht_total, masked, new_key, note_link, parse_settings, parse_share, room_of, share_link,
+        summary_text, thanks_title, wasm_promptpay, wasm_svg, wasm_text_qr,
     };
 } else if (document.getElementById('board')) {
     // The payer's page (public/tipnote.html) loads this file too, for the QR glue only
