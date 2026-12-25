@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.60.1] - 2026-12-25
+## [0.60.1] - 2026-12-25 (`50ccc006`)
 ### Added
 - Band backdrop (`/tip`) setup: **Clear test tips** empties the thank-you names on every screen and forgets payers' names still waiting for a tip, for a sound check before the show. (Unmatched names were already forgotten after 15 minutes; the names on screen stayed for a day.)
 - ลบไม่ได้ช่วยให้ลืม, the INK WARUNTORN X BILLKIN duet version (unofficial upload), next to the official solo karaoke: kept on purpose, the only song exempt from "official wins".
