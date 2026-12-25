@@ -275,6 +275,10 @@ def parse_artist_first_karaoke(title):
     return (parsed[1], parsed[0], "") if parsed else None
 
 
+# Unofficial uploads kept next to the official one: another version people ask for (the duet, not the solo)
+KEEP_WITH_OFFICIAL = {"15wU4UD-PTY"}  # ลบไม่ได้ช่วยให้ลืม, INK WARUNTORN X BILLKIN
+
+
 def song_core(title, artist):
     """Same song across labels: the title without brackets, and the first artist without guests."""
     plain = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", title)
@@ -418,14 +422,14 @@ def retire_codes(old_codes, library, retired):
 
 def drop_covered(library, curated):
     """Unofficial channels keep only songs that no official channel (or the curated catalog) has, and no earlier
-    unofficial channel has: an official upload always wins."""
+    unofficial channel has: an official upload always wins (except a version listed in KEEP_WITH_OFFICIAL)."""
     seen = {song_core(s["title"], s["artist"]) for s in curated}
     seen |= {song_core(row[3], row[4]) for ch in library["channels"] if not ch["unofficial"] for row in ch["songs"]}
     for ch in (ch for ch in library["channels"] if ch["unofficial"]):
         kept = []
         for row in ch["songs"]:
             core = song_core(row[3], row[4])
-            if core not in seen:
+            if core not in seen or row[0] in KEEP_WITH_OFFICIAL:
                 seen.add(core)
                 kept.append(row)
         print(f"{ch['name']}: {len(kept)} kept, {len(ch['songs']) - len(kept)} have an official upload", file=sys.stderr)

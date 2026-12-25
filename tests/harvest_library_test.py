@@ -60,6 +60,14 @@ class Unofficial(unittest.TestCase):
         drop_covered(library, [])
         self.assertEqual([row[0] for ch in library["channels"] for row in ch["songs"]], ["a", "c"])
 
+    def test_a_kept_version_stays_next_to_the_official_one(self):
+        library = {"channels": [
+            {"name": "Label", "unofficial": False, "songs": [["a", 1, 200, "ลบไม่ได้ช่วยให้ลืม", "INK WARUNTORN", ""]]},
+            {"name": "Fan", "unofficial": True, "songs": [["15wU4UD-PTY", 2, 281, "ลบไม่ได้ช่วยให้ลืม", "INK WARUNTORN X BILLKIN", ""]]},
+        ]}
+        drop_covered(library, [])
+        self.assertEqual([row[0] for ch in library["channels"] for row in ch["songs"]], ["a", "15wU4UD-PTY"])
+
 
 class ParseGmm(unittest.TestCase):
     def test_stray_mark_before_the_karaoke_prefix(self):

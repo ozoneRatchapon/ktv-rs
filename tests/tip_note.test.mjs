@@ -42,6 +42,7 @@ test('a screen joins only with a key-shaped key', () => {
     assert.deepEqual(parse_board(JSON.stringify({ t: 'hello', key: 'A'.repeat(43) })), { t: 'hello', key: 'A'.repeat(43) });
     assert.equal(parse_board(JSON.stringify({ t: 'hello', key: 'short' })), null);
     assert.equal(parse_board(JSON.stringify({ t: 'state' })), null);
+    assert.deepEqual(parse_board(JSON.stringify({ t: 'clear', key: 'x' })), { t: 'clear' });
 });
 
 test('the note rate limit takes its own bucket size', () => {

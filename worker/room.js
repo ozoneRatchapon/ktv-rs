@@ -67,15 +67,22 @@ export class Room extends DurableObject {
         if (meta.role === 'board') return this.from_board(ws, meta, message);
     }
 
-    /** A backdrop screen proves it holds the tip key, then only listens. */
+    /** A backdrop screen proves it holds the tip key, then listens (and may clear the test tips). */
     async from_board(ws, meta, text) {
-        if (meta.authed) return;
         const msg = parse_board(text);
-        if (!msg || (await room_of(msg.key)) !== meta.room) return ws.close(CLOSE.bad_key, 'wrong tip key');
+        if (meta.authed) return msg?.t === 'clear' ? this.clear_tips() : undefined;
+        if (msg?.t !== 'hello' || (await room_of(msg.key)) !== meta.room) return ws.close(CLOSE.bad_key, 'wrong tip key');
         if (this.boards().length >= MAX_BOARDS) return ws.close(CLOSE.full, 'too many screens');
         ws.serializeAttachment({ ...meta, authed: true });
         const { wall } = await this.tips();
         send(ws, JSON.stringify({ t: 'wall', names: wall }));
+    }
+
+    /** Forget every name, waiting claim and thank-you (a sound check before the show): screens empty their wall. */
+    async clear_tips() {
+        await this.save_tips(new_tip_state());
+        const text = JSON.stringify({ t: 'wall', names: [] });
+        for (const screen of this.boards()) send(screen, text);
     }
 
     async tips() {
