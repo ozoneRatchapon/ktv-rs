@@ -62,11 +62,11 @@ test('only the last 4 digits are shown', () => {
 });
 
 test('settings survive bad or missing storage', () => {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true };
     assert.deepEqual(parse_settings(null), empty);
     assert.deepEqual(parse_settings('{oops'), empty);
     assert.deepEqual(parse_settings('[1]'), { ...empty });
-    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true, messages: true });
+    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true, messages: true, voice: true });
     assert.equal(parse_settings('{"number":"1","names":false}').names, false);
     assert.deepEqual(parse_settings('{"number":5}'), empty);
 });
@@ -101,4 +101,18 @@ test('the tip summary copies as one tab-separated line per tip, then the total',
     assert.equal(summary_text(summary, (at) => `t${at}`), 't2\t฿20.37\t\t\tKBANK\nt1\t฿100\tเอ\tสู้ๆ\tSCB\nรวม · Total\t฿120.37\t2 tips');
     assert.equal(baht_total(123400), '฿1,234');
     assert.equal(baht_total(0), '฿0');
+});
+
+test('the spoken thank-you: name and message when left, else just the amount, in baht and satang', () => {
+    const { parse_settings, parse_share, share_link, spoken_amount, spoken_thanks } = require('../public/tip.js');
+    assert.equal(spoken_amount('1,000.00'), '1000 บาท');
+    assert.equal(spoken_amount('100.37'), '100 บาท 37 สตางค์');
+    assert.equal(spoken_amount('20.5'), '20 บาท 50 สตางค์');
+    assert.equal(spoken_thanks({ amount: '100.00', name: '', message: '' }, true), 'ขอบคุณสำหรับทิป 100 บาท');
+    assert.equal(spoken_thanks({ amount: '100.00', name: 'คุณเอ', message: 'สู้ๆ' }, true), 'ขอบคุณ คุณเอ สำหรับทิป 100 บาท คุณเอ บอกว่า สู้ๆ');
+    assert.equal(spoken_thanks({ amount: '100.00', name: 'คุณเอ', message: 'สู้ๆ' }, false), 'ขอบคุณ คุณเอ สำหรับทิป 100 บาท');
+    assert.equal(parse_settings('{"number":"1"}').voice, true);
+    assert.equal(parse_settings('{"number":"1","voice":false}').voice, false);
+    const settings = { number: '0812345678', band: 'วง', message: '', names: true, messages: true, voice: false };
+    assert.equal(parse_share(new URL(share_link('https://x.test', settings, 'A'.repeat(43))).hash).settings.voice, false);
 });

@@ -1637,6 +1637,8 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   assert.equal(eavesdrop, 4003, 'a wrong key is closed');
   const note = (fields) => page.eval(`fetch('/api/tip_note', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(${JSON.stringify({ room, message: '', ...fields })}) }).then((r) => r.status)`);
+  // The spoken thank-you: what the screen says (a headless browser has no voice to hear)
+  await page.eval(`(() => { window.__said = []; speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 10); }; })()`);
   assert.equal(await note({ name: '', amount: '100' }), 400);
   assert.equal(await note({ name: 'คุณเอ', amount: '100', message: 'สุขสันต์วันคริสต์มาส' }), 200);
   await sleep(1500);
@@ -1651,6 +1653,11 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   assert.equal(await page.eval(`document.getElementById('thanks_message').textContent`), '“สุขสันต์วันคริสต์มาส”');
   assert.equal(await page.eval(`document.getElementById('thanks_amount').textContent`), '฿100');
   assert.match(await page.eval(`document.getElementById('wall').hidden ? '' : document.getElementById('wall_names').textContent`), /คุณเอ/, 'the thank-you strip');
+  assert.deepEqual(await page.eval(`window.__said`), ['ขอบคุณ คุณเอ สำหรับทิป 100 บาท คุณเอ บอกว่า สุขสันต์วันคริสต์มาส']);
+  // A scripted click is no real tap, so the hint asks for one; a tap anywhere takes it away
+  assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), false, 'no tap yet: the hint shows');
+  await page.eval(`window.dispatchEvent(new PointerEvent('pointerdown'))`);
+  assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), true, 'tapped: no hint');
   // The payer's page, from the small QR: name and amount, then the amount to pay with a QR that has it filled in,
   // and a status that turns to "on the screen" when the tip arrives
   const note_link = await page.eval(`note_link(location.origin, ${JSON.stringify(room)}, { number: '0812345678', band: 'วงทดสอบ' })`);

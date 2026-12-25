@@ -99,6 +99,7 @@
         .thanks-sub { font-size: clamp(16px, 3.4vmin, 50px); }
         @keyframes pop { from { transform: scale(0.4) translateY(-20vmin); opacity: 0; } to { transform: none; opacity: 1; } }
         @media (prefers-reduced-motion: reduce) { .thanks-card { animation: none; } }
+        .sound-hint { position: fixed; left: 16px; bottom: 16px; margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(11, 14, 22, 0.85); color: #fbbf24; font-size: 14px; font-weight: 700; z-index: 5; }
         .live { align-self: center; color: #4ade80; font-weight: 700; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 
         .controls { position: fixed; top: 16px; right: 16px; z-index: 2; display: flex; gap: 8px; transition: opacity 0.4s; }
@@ -128,6 +129,9 @@
             </label>
             <label class="check"><input id="messages" type="checkbox" checked />
                 <span>Show payers' messages too<span class="muted">Off: names only (nobody checks the messages before they show).</span></span>
+            </label>
+            <label class="check"><input id="voice" type="checkbox" checked />
+                <span>Say the thank-you out loud<span class="muted">The screen's speakers read it in Thai: "ขอบคุณ คุณเอ สำหรับทิป 100 บาท", with the message when messages are on, or just the amount when there is no name. Plug the screen into the PA. After a reload, tap the screen once if it says so.</span></span>
             </label>
             <details id="alerts">
                 <summary>Thank-you on screen when a tip arrives (SCB email alerts)</summary>
@@ -193,6 +197,7 @@
                 <div class="thanks-sub">Thank you for the tip! <span id="thanks_from"></span></div>
             </div>
         </div>
+        <p id="sound_hint" class="sound-hint" hidden>🔈 แตะจอหนึ่งครั้งเพื่อเปิดเสียงขอบคุณ · Tap once to turn on the spoken thank-you</p>
         <div class="controls">
             <span id="live" class="live" hidden title="Tip thank-yous will show here">● Tips live</span>
             <button id="fullscreen" type="button">Full screen</button>
