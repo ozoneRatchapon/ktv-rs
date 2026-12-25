@@ -27,6 +27,7 @@ from oembed import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CATALOG = os.path.join(ROOT, "assets", "catalog.json")
 LIBRARY = os.path.join(ROOT, "assets", "library.json")
+GUIDES = os.path.join(ROOT, "assets", "mv_guides.json")  # karaoke video id -> original-vocal guide (tools/match_mv.py)
 RETIRED = os.path.join(ROOT, "tools", "retired_codes.json")  # {"code": "youtube id it belonged to"}
 
 MIN_SECS, MAX_SECS = 60, 600  # shorter: teasers/Shorts; longer: longplays and medleys
@@ -444,6 +445,14 @@ def retire_codes(old_codes, library, retired):
         del retired[code]
 
 
+def prune_guides(guides, library, curated):
+    """Guides of songs that left the songbook (a label took the upload down): they would point at nothing. Returns
+    the guides kept, in the same order, and how many went."""
+    known = {row[0] for ch in library["channels"] for row in ch["songs"]} | {s["youtube_id"] for s in curated}
+    kept = {vid: g for vid, g in guides.items() if vid in known}
+    return kept, len(guides) - len(kept)
+
+
 def drop_covered(library, curated):
     """Unofficial channels keep only songs that no official channel (or the curated catalog) has, and no earlier
     unofficial channel has: an official upload always wins (except a version listed in KEEP_WITH_OFFICIAL)."""
@@ -508,6 +517,16 @@ def main():
         ch["genres"] = {vid: g for vid, g in old_genres.get(ch["name"], {}).items() if vid in kept}
     with open(LIBRARY, "w", encoding="utf-8") as f:
         f.write(to_json(library))
+    # Guides for songs that are gone go too (written like tools/match_mv.py: one song per line)
+    if os.path.exists(GUIDES):
+        with open(GUIDES, encoding="utf-8") as f:
+            guides = json.load(f)
+        kept, gone = prune_guides(guides, library, curated)
+        if gone:
+            from match_mv import guides_json
+            with open(GUIDES, "w", encoding="utf-8") as f:
+                f.write(guides_json(kept))
+            print(f"assets/mv_guides.json: {gone} guides of songs no longer listed dropped", file=sys.stderr)
     retire_codes(old_codes, library, retired)
     with open(RETIRED, "w", encoding="utf-8") as f:
         f.write(json.dumps({str(code): retired[code] for code in sorted(retired)}, indent=0) + "\n")

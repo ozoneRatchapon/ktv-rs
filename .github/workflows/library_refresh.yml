@@ -41,14 +41,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- assets/library.json tools/retired_codes.json; then echo "no change"; exit 0; fi
+          if git diff --quiet -- assets/library.json assets/mv_guides.json tools/retired_codes.json; then echo "no change"; exit 0; fi
           branch="chore/library-refresh-$(date -u +%Y%m%d)"
           added=$(git diff -U0 -- assets/library.json | grep -c '^+    \[' || true)
           removed=$(git diff -U0 -- assets/library.json | grep -c '^-    \[' || true)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add assets/library.json tools/retired_codes.json
+          git add assets/library.json assets/mv_guides.json tools/retired_codes.json
           git commit -q -m "chore: weekly library refresh (+$added / -$removed rows)"
           git push -q --force origin "$branch"
           {
