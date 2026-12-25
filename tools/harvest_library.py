@@ -254,9 +254,10 @@ def parse_singthai(title):
 
 def parse_any_karaoke(title):
     """Single unofficial uploads picked by the owner, any of: `ชื่อ - ศิลปิน | คาราโอเกะ`, `ชื่อ (คาราโอเกะ)-ศิลปิน`,
-    `ศิลปิน - ชื่อ |【KARAOKE】`, `ชื่อ - ศิลปิน (คาราโอเกะ)`. Names are checked by hand when picked."""
+    `ศิลปิน - ชื่อ |【KARAOKE】`, `ชื่อ - ศิลปิน (คาราโอเกะ)`, `ชื่อ - ศิลปิน คาราโอเกะ`. Names are checked by hand when picked."""
     text = re.sub(r"[\[(【]\s*(karaoke|คาราโอเกะ)\s*[\])】]", " ", title, flags=re.I)
     text = re.sub(r"\s*\|\s*(จอฟ้าคาราโอเกะ|คาราโอเกะ)?\s*$", "", text).strip(" |")
+    text = re.sub(r"\s+(karaoke|คาราโอเกะ)\s*$", "", text, flags=re.I)
     text = re.sub(r"\s*\|\s*", " ", text)
     text = re.sub(r"\s*-\s*", " - ", text, count=1)
     if " - " not in text:
@@ -266,9 +267,7 @@ def parse_any_karaoke(title):
 
 
 # Picked titles no layout reads: written out by hand
-PICKED_NAMES = {"ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ": ("ฉันต้องคู่กับเธอ", "Room 39", ""),
-                "ตกหลุมรักรอบที่ล้าน (love u 1m) -  Kinkaworn x Bell Warisara  คาราโอเกะ":
-                    ("ตกหลุมรักรอบที่ล้าน (love u 1m)", "Kinkaworn x Bell Warisara", "")}
+PICKED_NAMES = {"ฉันต้องคู่กับเธอ Room 39  | คาราโอเกะ": ("ฉันต้องคู่กับเธอ", "Room 39", "")}
 
 
 def parse_artist_first_karaoke(title):
