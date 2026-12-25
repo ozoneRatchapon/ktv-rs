@@ -1659,7 +1659,7 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   assert.deepEqual(await page.eval(`window.__said`), ['ขอบคุณ คุณเอ สำหรับทิป 100 บาท คุณเอ บอกว่า สุขสันต์วันคริสต์มาส']);
   // A scripted click is no real tap, so the hint asks for one; a tap anywhere takes it away
   assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), false, 'no tap yet: the hint shows');
-  await page.eval(`window.dispatchEvent(new PointerEvent('pointerdown'))`);
+  await page.eval(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
   assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), true, 'tapped: no hint');
   // The payer's page, from the small QR: name and amount, then the amount to pay with a QR that has it filled in,
   // and a status that turns to "on the screen" when the tip arrives

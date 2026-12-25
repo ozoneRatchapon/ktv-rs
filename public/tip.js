@@ -260,7 +260,7 @@ function main() {
         setup.hidden = true;
         board.hidden = false;
         // Opened by a reload (no tap yet): the browser may not let it speak until someone taps
-        $('sound_hint').hidden = !(settings.voice && 'speechSynthesis' in window && navigator.userActivation && !navigator.userActivation.hasBeenActive);
+        $('sound_hint').hidden = !(settings.voice && 'speechSynthesis' in globalThis && navigator.userActivation && !navigator.userActivation.hasBeenActive);
         poke();
         keep_awake();
         return '';
@@ -306,7 +306,7 @@ function main() {
     // without a tap (a reload) may refuse to speak until someone taps the screen: a hint says so.
     const thai_voice = () => speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('th'));
     const speak = (text) => new Promise((resolve) => {
-        if (!('speechSynthesis' in window)) return resolve();
+        if (!('speechSynthesis' in globalThis)) return resolve();
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'th-TH';
         utterance.rate = 0.95;
@@ -321,7 +321,7 @@ function main() {
         };
         speechSynthesis.speak(utterance);
     });
-    window.addEventListener('pointerdown', () => {
+    document.addEventListener('pointerdown', () => {
         if ($('sound_hint').hidden) return;
         $('sound_hint').hidden = true;
         speechSynthesis.speak(new SpeechSynthesisUtterance(''));
