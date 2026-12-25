@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.62.0] - 2026-12-25
+## [0.62.0] - 2026-12-25 (`06eb02de`)
 ### Added
 - Band backdrop: the thank-you is **said out loud** in Thai through the screen's speakers: "ขอบคุณ คุณเอ สำหรับทิป 100 บาท", then the payer's message when messages are on; just the amount ("ขอบคุณสำหรับทิป 100 บาท") when there is no name. Satang are read too ("100 บาท 37 สตางค์"). The card stays up until the voice is done. Setting **Say the thank-you out loud** (on by default, carried by the share link). A screen opened by a reload shows "แตะจอหนึ่งครั้งเพื่อเปิดเสียงขอบคุณ" until someone taps it, since browsers may not speak before a tap.
 
