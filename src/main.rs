@@ -170,15 +170,17 @@ fn App() -> Element {
     use_future(move || async move {
         use app::data_source::{install_first, published_url};
         // With the songs the owner approved from requests (extras.json: R2 only, never bundled)
-        let (guides, json, extras) = futures_util::future::join3(
+        let (guides, json, extras, timings) = futures_util::future::join4(
             app::browser::fetch_text(&published_url("mv_guides.json")),
             app::browser::fetch_text(&published_url("library.json")),
             app::browser::fetch_text(&published_url("extras.json")),
+            app::browser::fetch_text(&published_url("timings.json")),
         )
         .await;
         // Guides first: library songs take their Vocal timing from them. Without them the library still works.
         let bundled_guides = MV_GUIDES_JSON.to_string();
-        if install_first("mv_guides.json", guides, &bundled_guides, library::install_guides).await.is_none() {
+        let install_guides = |text: &str| library::install_guides(text, timings.as_deref());
+        if install_first("mv_guides.json", guides, &bundled_guides, install_guides).await.is_none() {
             dioxus::logger::tracing::warn!("no original-vocal guides");
         }
         let bundled_library = LIBRARY_JSON.to_string();

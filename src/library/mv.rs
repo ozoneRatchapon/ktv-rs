@@ -20,10 +20,20 @@ pub struct MvGuide {
 /// the karaoke video id. ≈115 KB gzip (mostly incompressible video ids), so fetched with the library, not compiled in.
 static MV_GUIDES: OnceLock<HashMap<String, MvGuide>> = OnceLock::new();
 
+/// The guides with the owner's approved timings (`timings.json`, worker/timings.js) laid over them; unreadable
+/// timings are left out.
+pub fn parse_guides(json: &str, timings: Option<&str>) -> Result<HashMap<String, MvGuide>, serde_json::Error> {
+    let mut guides: HashMap<String, MvGuide> = serde_json::from_str(json)?;
+    if let Some(timed) = timings.and_then(|t| serde_json::from_str::<HashMap<String, MvGuide>>(t).ok()) {
+        guides.extend(timed);
+    }
+    Ok(guides)
+}
+
 /// Parse and keep the guides for the rest of the page's life; a second call is ignored. Install before the library,
 /// whose songs take their timed guide from here.
-pub fn install_guides(json: &str) -> Result<(), serde_json::Error> {
-    let guides = serde_json::from_str(json)?;
+pub fn install_guides(json: &str, timings: Option<&str>) -> Result<(), serde_json::Error> {
+    let guides = parse_guides(json, timings)?;
     MV_GUIDES.get_or_init(|| guides);
     Ok(())
 }

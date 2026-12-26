@@ -3,8 +3,9 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [Unreleased]
+## [0.67.0] - 2026-12-26
 ### Added
+- **Send this timing** (plan 007): after nudging a library song's original vocal until it lines up, one tap sends the timing to the owner. **/approve** lists the fixes with a link to each video at the same moment; Approve gives the timing to every screen (after a reload), no deploy. Approved timings are backed up to git like approved songs.
 - **303 more GMM songs have the Vocal button** (2,773 → 3,076, auto-timed from official audio, not checked by ear) and 73 more have a suggested MV to line up. Published to prod as data on 2026-12-26, no app release.
 ### Changed
 - The songbook tools are Rust now (`tools/ktv-tools`: `harvest_library`, `match_mv`); the Python versions are gone.

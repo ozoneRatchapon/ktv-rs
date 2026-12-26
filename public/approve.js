@@ -4,6 +4,9 @@
 'use strict';
 
 const KEY_STORE = 'ktv.admin_key';
+const TIMINGS_PATH = '/api/admin/timings';
+/** Well into the first verse: where the owner compares the two videos */
+const KARAOKE_SECS = 45;
 
 /** The key from `#key=...`, or null. */
 function key_of_hash(hash) {
@@ -22,7 +25,7 @@ function main() {
         $('status').textContent = text;
         $('status').classList.toggle('error', error);
     };
-    const call = (method, body) => fetch('/api/admin/requests', {
+    const call = (method, body, path = '/api/admin/requests') => fetch(path, {
         method,
         headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
@@ -72,6 +75,46 @@ function main() {
             remove);
     };
 
+    const act_timing = async (body, done_text) => {
+        say('…');
+        const { status, data } = await call('POST', body, TIMINGS_PATH);
+        if (status === 200) say(done_text);
+        else say(`Did not work (${data.error ?? status}).`, true);
+        load();
+    };
+
+    // The same moment in both videos: the karaoke at KARAOKE_SECS, the original where the timing says it is then
+    const listen = (t) => {
+        const link = (id, secs, label) => element('a', { href: `https://www.youtube.com/watch?v=${id}&t=${Math.max(0, Math.round(secs))}s`, target: '_blank', rel: 'noopener', textContent: label });
+        return element('p', { className: 'muted' },
+            link(t.id, KARAOKE_SECS, 'Karaoke ↗'), ' · ', link(t.guide, t.offset_secs + t.rate * KARAOKE_SECS, 'Vocal at the same moment ↗'));
+    };
+
+    const timing_item = (t, approved) => {
+        const name = t.title ? `${t.title} · ${t.artist}` : t.id;
+        const button = (action, label, className, done) => {
+            const node = element('button', { type: 'button', className, textContent: label });
+            node.addEventListener('click', () => act_timing({ action, id: t.id }, done));
+            return node;
+        };
+        return element('li', { className: 'request', dataset: { id: t.id } },
+            element('p', { className: 'video', textContent: name }),
+            element('p', { className: 'muted', textContent: `offset ${t.offset_secs.toFixed(2)} s · speed ${t.rate.toFixed(4)}` }),
+            listen(t),
+            element('div', { className: 'row' }, ...(approved
+                ? [button('remove', 'Remove', 'secondary', 'Removed.')]
+                : [button('approve', 'Approve', 'approve', 'Approved.'), button('reject', 'Reject', 'secondary reject', 'Rejected.')])));
+    };
+
+    const load_timings = async () => {
+        const { status, data } = await call('GET', null, TIMINGS_PATH);
+        if (status !== 200) return say(`Could not load the timing reports (${data.error ?? status}).`, true);
+        $('timings').replaceChildren(...data.pending.map((t) => timing_item(t, false)));
+        $('timed').replaceChildren(...[...data.approved].reverse().map((t) => timing_item(t, true)));
+        $('timings_count').textContent = `(${data.pending.length})`;
+        $('timed_count').textContent = `(${data.approved.length})`;
+    };
+
     const load = async () => {
         if (!key) {
             $('key_form').hidden = false;
@@ -93,7 +136,8 @@ function main() {
         $('approved').replaceChildren(...[...data.approved].reverse().map(approved_item));
         $('pending_count').textContent = `(${data.pending.length})`;
         $('approved_count').textContent = `(${data.approved.length})`;
-        if (data.pending.length === 0 && $('status').textContent === '') say('Nothing waiting.');
+        if (data.pending.length === 0 && $('status').textContent === '') say('No songs waiting.');
+        await load_timings();
     };
 
     $('key_form').addEventListener('submit', (event) => {

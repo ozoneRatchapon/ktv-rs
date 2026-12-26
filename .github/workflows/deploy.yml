@@ -46,7 +46,7 @@ jobs:
       # The fast checks CI runs on develop, again here: a release may be tagged before develop's CI has finished
       - name: Unit tests (JS, songbook data)
         run: |
-          node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs tests/tip_email.test.mjs tests/tip_note.test.mjs tests/data_route.test.mjs tests/song_requests.test.mjs tests/tip_page.test.cjs
+          node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs tests/tip_email.test.mjs tests/tip_note.test.mjs tests/data_route.test.mjs tests/song_requests.test.mjs tests/timing_reports.test.mjs tests/tip_page.test.cjs
           cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
           cargo test --quiet --locked --test library_test --test catalog_test
       - name: E2E (headless Chrome, real _headers)
@@ -93,11 +93,14 @@ jobs:
           $WRANGLER r2 object put ktv-data/library.json --file assets/library.json --content-type application/json --remote
           $WRANGLER r2 object put ktv-data/mv_guides.json --file assets/mv_guides.json --content-type application/json --remote
           $WRANGLER r2 object put ktv-data/songs.txt --file dist/songs.txt --content-type "text/plain; charset=utf-8" --remote
-          # Approved requests are the Worker's, never overwritten; only restored from git's weekly copy when R2 lost them
-          if [ -s tools/extras_backup.json ] && ! curl -fsS --max-time 30 -o /dev/null https://ktv-rs.solana-thailand.workers.dev/api/data/extras.json; then
-            echo "::warning::R2 had no extras.json: restoring the approved requests from tools/extras_backup.json"
-            $WRANGLER r2 object put ktv-data/extras.json --file tools/extras_backup.json --content-type application/json --remote
-          fi
+          # Approved requests and timings are the Worker's, never overwritten; only restored from git's weekly copy when
+          # R2 lost them
+          for name in extras timings; do
+            if [ -s "tools/${name}_backup.json" ] && ! curl -fsS --max-time 30 -o /dev/null "https://ktv-rs.solana-thailand.workers.dev/api/data/$name.json"; then
+              echo "::warning::R2 had no $name.json: restoring it from tools/${name}_backup.json"
+              $WRANGLER r2 object put "ktv-data/$name.json" --file "tools/${name}_backup.json" --content-type application/json --remote
+            fi
+          done
       - run: $WRANGLER deploy --tag "$GITHUB_REF_NAME" --message "$GITHUB_REF_NAME $(git rev-parse --short HEAD) (CI)"
       # Real prod state lives in Cloudflare, not git
       - run: $WRANGLER deployments list | tail -12

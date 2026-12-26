@@ -48,13 +48,15 @@ jobs:
           retention-days: 30
       # The songs the owner approved from requests live in R2 only (worker/requests.js): keep a copy in git, so a lost
       # or damaged object can be restored (the deploy puts it back when R2 has none)
-      - name: Back up approved requests
+      - name: Back up approved requests and timings
         run: |
-          if curl -fsS --max-time 30 -o extras.json https://ktv-rs.solana-thailand.workers.dev/api/data/extras.json && python3 -m json.tool extras.json > /dev/null; then
-            mv extras.json tools/extras_backup.json
-          else
-            echo "no approved requests published yet"
-          fi
+          for name in extras timings; do
+            if curl -fsS --max-time 30 -o "$RUNNER_TEMP/$name.json" "https://ktv-rs.solana-thailand.workers.dev/api/data/$name.json" && jq empty "$RUNNER_TEMP/$name.json"; then
+              mv "$RUNNER_TEMP/$name.json" "tools/${name}_backup.json"
+            else
+              echo "no approved $name published yet"
+            fi
+          done
       - name: Songbook data checks
         run: |
           cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
@@ -63,8 +65,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -N tools/extras_backup.json 2>/dev/null || true
-          if git diff --quiet -- assets/library.json assets/mv_guides.json tools/retired_codes.json tools/extras_backup.json; then echo "no change"; exit 0; fi
+          git add -N tools/*_backup.json 2>/dev/null || true
+          if [ -z "$(git status --porcelain -- assets/library.json assets/mv_guides.json tools)" ]; then echo "no change"; exit 0; fi
           branch="chore/library-refresh-$(date -u +%Y%m%d)"
           added=$(git diff -U0 -- assets/library.json | grep -c '^+    \[' || true)
           removed=$(git diff -U0 -- assets/library.json | grep -c '^-    \[' || true)
@@ -72,7 +74,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add assets/library.json assets/mv_guides.json tools/retired_codes.json
-          [ -f tools/extras_backup.json ] && git add tools/extras_backup.json
+          for backup in tools/*_backup.json; do [ -f "$backup" ] && git add "$backup"; done
           git commit -q -m "chore: weekly library refresh (+$added / -$removed rows)"
           git push -q --force origin "$branch"
           {
