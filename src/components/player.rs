@@ -345,7 +345,10 @@ pub fn Player(
                                                 onclick: move |_| on_revert_guide.call(()),
                                                 "Reset timing"
                                             }
-                                            // Lined up by ear: the owner can give it to every screen
+                                        }
+                                        // Lined up by ear (a nudge, or timed here for the first time): the owner can
+                                        // give it to every screen
+                                        if saved_timing != SavedTiming::None {
                                             SendTiming { song: song.clone() }
                                         }
                                     }

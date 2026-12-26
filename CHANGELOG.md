@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.67.1] - 2026-12-26
+## [0.68.0] - 2026-12-26
+### Changed
+- **Send this timing** also shows for a song timed on this device for the first time (the Guide Timing Tools with the suggested MV), not only for nudges of an existing Vocal. One person timing it gives every screen the Vocal button, after the owner approves.
+
+## [0.67.1] - 2026-12-26 (`2b9d030a`)
 ### Fixed
 - 0.67.0 was rolled back automatically: its new test sent a report on prod, where the test has no owner key. Same app as 0.67.0.
 

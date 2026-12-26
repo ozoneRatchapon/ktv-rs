@@ -14,4 +14,4 @@ device, so the owner never learns which songs are off.
 - [x] App
 - [x] /approve
 - [x] e2e
-- [ ] release
+- [x] release: v0.67.1 `2b9d030a` (v0.67.0 rolled back: its test sent a report on prod; prod tests must send nothing without an owner key)
