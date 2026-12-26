@@ -710,6 +710,20 @@ test('library MV: timing tools offer the found official video; the timed guide s
   await page.eval(`document.querySelector('.clear-search-btn')?.click()`);
   await play_code();
   await page.wait_for(vocal);
+  // Timed here for the first time (no Vocal before): it can be sent to the owner too
+  await page.eval(`[...document.querySelectorAll('.player-main-controls-row button')].find((b) => b.textContent.startsWith('Vocal:')).click()`);
+  const send = `[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Send this timing')`;
+  await page.wait_for(`!!${send}`);
+  // Prod: no owner key here, so nothing is sent
+  if (!process.env.KTV_ADMIN_KEY) return;
+  const admin = (method, body) => fetch(new URL('/api/admin/timings', app_url), {
+    method, headers: { authorization: `Bearer ${process.env.KTV_ADMIN_KEY}` }, body: body ? JSON.stringify(body) : undefined,
+  });
+  await page.eval(`${send}.click()`);
+  await page.wait_for(`[...document.querySelectorAll('.vocal-nudge-label')].some((e) => e.textContent === '✓ Sent to the owner')`);
+  const { pending } = await (await admin('GET')).json();
+  assert.equal(pending.find((p) => p.id === '-x4Urp1Qrrk')?.guide, 'wv-G-kM9pUs');
+  await admin('POST', { action: 'reject', id: '-x4Urp1Qrrk' });
 }));
 
 test('practice: A then B loops the part, a new song clears it; Chords opens a web search for the song', () => with_page({}, async (page) => {
