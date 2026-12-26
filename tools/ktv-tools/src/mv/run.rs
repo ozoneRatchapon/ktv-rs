@@ -4,7 +4,7 @@
 //! An MV's timing (offset / rate) is not measured (that needs the audio, which YouTube's terms rule out), so MV
 //! candidates start unchecked: a curator lines each one up by ear in the app's Guide Timing Tools.
 use super::audio::{self, Found, Song};
-use super::guides::merge;
+use super::guides::{merge, Checked};
 use super::listing::listing;
 use super::matching::{kind_of, Pool, Video, Wanted};
 use crate::harvest::channels::CHANNELS;
@@ -14,7 +14,7 @@ use crate::pool::par_map;
 use crate::types::LinkStatus;
 use serde::Serialize;
 use serde_json::{ser::PrettyFormatter, Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// A karaoke channel and the official channels of the labels whose songs it carries
@@ -122,20 +122,21 @@ fn originals(source: &Source, cache: Option<&Path>) -> Result<Pool, String> {
     Ok(Pool::new(videos))
 }
 
-fn embeddable(ids: &[&str], check: bool) -> Vec<bool> {
+/// Whether each video still plays in the app (`Unreachable` = network trouble: unknown)
+fn statuses(ids: &[&str], check: bool) -> Vec<LinkStatus> {
     match check {
-        true => par_map(ids, 16, |id| crate::oembed::status(id) == LinkStatus::Ok),
-        false => vec![true; ids.len()],
+        true => par_map(ids, 16, |id| crate::oembed::status(id)),
+        false => vec![LinkStatus::Ok; ids.len()],
     }
 }
 
-/// One source channel: its candidates, stats and (where it applies) official-audio results
+/// One source channel: its candidates, stats and what it checked
 fn match_channel(
     source: &Source,
     channel: &LibraryChannel,
     pool: &Pool,
     options: &Options,
-) -> Result<(Vec<Candidate>, Stats, Found), String> {
+) -> Result<(Vec<Candidate>, Stats, Checked), String> {
     let cache = options.cache.as_deref();
     let views: HashMap<String, u64> = listing(source.karaoke.0, source.karaoke.1, cache)?
         .into_iter()
@@ -150,10 +151,17 @@ fn match_channel(
         .filter_map(|row| pool.best(&wanted(row)).map(|video| (*row, video)))
         .collect();
     let ids: Vec<&str> = matched.iter().map(|(_, v)| v.id.as_str()).collect();
+    let playable = statuses(&ids, options.check_embed);
+    let mut checked: BTreeSet<String> = picked.iter().map(|row| row.vid.clone()).collect();
+    for ((row, _), status) in matched.iter().zip(&playable) {
+        if *status == LinkStatus::Unreachable {
+            checked.remove(&row.vid);
+        }
+    }
     let candidates: Vec<Candidate> = matched
         .iter()
-        .zip(embeddable(&ids, options.check_embed))
-        .filter(|(_, ok)| *ok)
+        .zip(&playable)
+        .filter(|(_, status)| **status == LinkStatus::Ok)
         .map(|((row, video), _)| Candidate {
             karaoke_id: row.vid.clone(),
             code: row.code,
@@ -199,22 +207,38 @@ fn match_channel(
             audio::MAX_FAILED_IN_A_ROW,
             &audio::find,
         )?;
-        // a track that no longer embeds counts as no track
         let tracks: Vec<&str> = found.values().flatten().map(String::as_str).collect();
-        let dead: Vec<String> = tracks
+        let status: HashMap<String, LinkStatus> = tracks
             .iter()
-            .zip(embeddable(&tracks, options.check_embed))
-            .filter(|(_, ok)| !ok)
-            .map(|(id, _)| (*id).to_owned())
+            .map(|id| (*id).to_owned())
+            .zip(statuses(&tracks, options.check_embed))
             .collect();
+        // a track that could not be checked stays undecided; one that no longer embeds counts as no track
+        found.retain(|_, track| {
+            track
+                .as_ref()
+                .is_none_or(|id| status[id] != LinkStatus::Unreachable)
+        });
         for track in found.values_mut() {
-            if track.as_ref().is_some_and(|id| dead.contains(id)) {
+            if track
+                .as_ref()
+                .is_some_and(|id| status[id] != LinkStatus::Ok)
+            {
                 *track = None;
             }
         }
     }
     let stats = stats(&found);
-    Ok((candidates, stats, found))
+    let suggestions = candidates
+        .iter()
+        .map(|c| (c.karaoke_id.clone(), c.video_id.clone()))
+        .collect();
+    let decided = Checked {
+        songs: checked,
+        suggestions,
+        audio: found,
+    };
+    Ok((candidates, stats, decided))
 }
 
 fn report_json(report: &Report) -> Result<String, String> {
@@ -235,20 +259,22 @@ pub fn run(root: &Path, options: &Options) -> Result<(), String> {
         stats: Map::new(),
         candidates: Vec::new(),
     };
-    let mut audio_found = Found::new();
+    let mut checked = Checked::default();
     let mut pools: Vec<(&str, Pool)> = Vec::new();
     for channel in &library {
         let Some(source) = SOURCES.iter().find(|s| s.name == channel.name) else {
             continue;
         };
         let pool = originals(source, options.cache.as_deref())?;
-        let (candidates, stats, found) = match_channel(source, channel, &pool, options)?;
+        let (candidates, stats, decided) = match_channel(source, channel, &pool, options)?;
         report.stats.insert(
             channel.name.clone(),
             serde_json::to_value(stats).map_err(|e| e.to_string())?,
         );
         report.candidates.extend(candidates);
-        audio_found.extend(found);
+        checked.songs.extend(decided.songs);
+        checked.suggestions.extend(decided.suggestions);
+        checked.audio.extend(decided.audio);
         pools.push((source.name, pool));
     }
     store::write(
@@ -280,12 +306,7 @@ pub fn run(root: &Path, options: &Options) -> Result<(), String> {
         true => store::read_guides(&paths.guides)?,
         false => Vec::new(),
     };
-    let suggestions: Vec<(String, String)> = report
-        .candidates
-        .iter()
-        .map(|c| (c.karaoke_id.clone(), c.video_id.clone()))
-        .collect();
-    let merged = merge(&guides, &suggestions, &audio_found);
+    let merged = merge(&guides, &checked);
     store::write(&paths.guides, &store::guides_json(&merged))?;
     let auto = merged
         .iter()

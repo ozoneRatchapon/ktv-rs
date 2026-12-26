@@ -4,7 +4,7 @@ use ktv_tools::harvest::store::Paths;
 use ktv_tools::mv::audio::{
     base, find_all, is_other_version, quote, Found, LookupFailed, Song, OFFSET_SECS,
 };
-use ktv_tools::mv::guides::merge;
+use ktv_tools::mv::guides::{merge, Checked};
 use ktv_tools::mv::matching::{artist_keys, kind_of, normalize, Kind, Pool, Video, Wanted};
 use ktv_tools::mv::run::{run, Options};
 use serde_json::{json, Value};
@@ -152,7 +152,12 @@ fn merge_keeps_timed_entries_and_adds_suggestions() {
         ("timed".to_owned(), "CCCCCCCCCCC".to_owned()),
         ("new".to_owned(), "DDDDDDDDDDD".to_owned()),
     ];
-    let merged = merge(&guides, &suggestions, &Found::new());
+    let checked = Checked {
+        songs: ["timed", "stale", "new"].map(String::from).into(),
+        suggestions: suggestions.into(),
+        audio: Found::new(),
+    };
+    let merged = merge(&guides, &checked);
     assert_eq!(
         get(&merged, "timed").map(|g| &g["video_id"]),
         Some(&json!("AAAAAAAAAAA")),
@@ -191,7 +196,14 @@ fn audio_timing_beats_suggestions_but_never_hand_timing() {
         ("hand".into(), Some("BBBBBBBBBBB".into())),
         ("lost_auto".into(), None),
     ]);
-    let merged = merge(&guides, &suggestions, &audio);
+    let checked = Checked {
+        songs: ["new", "hand", "old_auto", "lost_auto"]
+            .map(String::from)
+            .into(),
+        suggestions: suggestions.into(),
+        audio,
+    };
+    let merged = merge(&guides, &checked);
     assert_eq!(
         get(&merged, "hand").map(|g| &g["video_id"]),
         Some(&json!("HHHHHHHHHHH")),
@@ -209,6 +221,23 @@ fn audio_timing_beats_suggestions_but_never_hand_timing() {
         get(&merged, "lost_auto"),
         None,
         "re-checked and no longer found: dropped"
+    );
+}
+
+#[test]
+fn a_song_not_checked_keeps_its_suggestion() {
+    let guides = [
+        ("outside".to_owned(), json!({"video_id": "BBBBBBBBBBB"})),
+        ("gone".to_owned(), json!({"video_id": "GGGGGGGGGGG"})),
+    ];
+    let checked = Checked {
+        songs: ["gone".to_owned()].into(),
+        ..Checked::default()
+    };
+    assert_eq!(
+        merge(&guides, &checked),
+        [guides[0].clone()],
+        "a top-N run keeps the rest"
     );
 }
 
