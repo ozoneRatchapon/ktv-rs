@@ -1057,10 +1057,14 @@ test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes 
     await admin('POST', { action: 'remove', id: karaoke });
     await admin('POST', { action: 'reject', id: karaoke });
   };
+  // Prod: no owner key here, so nothing is sent (no test reports in the real queue)
+  const owner = !!process.env.KTV_ADMIN_KEY;
   // A run that stopped half-way may have left it approved: load the songbook again without it
-  await forget();
-  await page.reload();
-  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  if (owner) {
+    await forget();
+    await page.reload();
+    await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  }
   // ผิดตรงไหน - เบิร์ด ธงไชย (GMM Karaoke 34201): official audio StGwcpcGP7E at -18.2 s
   await page.eval(`document.activeElement?.blur()`);
   for (const key of '34201') await page.key(key);
@@ -1076,14 +1080,18 @@ test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes 
   await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Out of step?'`);
   // Lined up: send it to the owner
   const send = `[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Send this timing')`;
-  await page.eval(`${send}.click()`);
-  await page.wait_for(`[...document.querySelectorAll('.vocal-nudge-label')].some((e) => e.textContent === '✓ Sent to the owner')`);
+  await page.wait_for(`!!${send}`);
+  if (owner) {
+    await page.eval(`${send}.click()`);
+    await page.wait_for(`[...document.querySelectorAll('.vocal-nudge-label')].some((e) => e.textContent === '✓ Sent to the owner')`);
+  }
   // Nudged by mistake: Reset timing goes back to the song's own timing and forgets the saved one
   await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Vocal ahead').click()`);
   await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Reset timing').click()`);
   await page.wait_for(`!('yt_4W_T9DPufmQ' in JSON.parse(localStorage.getItem('ktv.guides.v1') ?? '{}'))`);
   await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Auto-timed. Out of step?' && Math.abs(window.KtvSync.debug().guide_offset - -18.2) < 0.001`);
   assert.equal(await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].some((b) => b.textContent === 'Reset timing')`), false, 'nothing saved: no Reset');
+  if (!owner) return;
   // The owner sees it on /approve and approves it there
   await page.send('Page.navigate', { url: new URL(`/approve#key=${process.env.KTV_ADMIN_KEY}`, app_url).href });
   const item = `document.querySelector('#timings li[data-id="${karaoke}"]')`;
