@@ -51,7 +51,7 @@ dependencies = [
  "futures-util",
  "js-sys",
  "ktv_tipqr",
- "qrcode",
+ "qrcode 0.15.0",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2796,7 +2796,7 @@ checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
 name = "ktv_tipqr"
 version = "0.1.0"
 dependencies = [
- "qrcode",
+ "qrcode 0.14.1",
 ]
 
 [[package]]
@@ -4037,6 +4037,12 @@ name = "qrcode"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-error"
