@@ -84,7 +84,7 @@ $$\text{bottleneck\_penalty} = \begin{cases} -\infty & \text{if dwell} \le 20s \
 * **Curated catalog** (`assets/catalog.json`, `src/catalog.rs`): ~40 hand-checked songs with genres and guide
   timings, compiled into the wasm (`include_str!`), so the booth works on first paint.
 * **Full library** (`assets/library.json`, `src/library/`): every official karaoke upload of each label
-  (GMM Karaoke, Whattheduck, Muzik Move Karaoke, RS Music, Smallroom Karaoke, LIT Entertainment, one31, SCRUBB MUSIC TUBE, TERO MUSIC, Tata Young VEVO, Party Tyme Karaoke; ~8,500 songs), written by the harvester in `tools/ktv-tools` (`--bin harvest_library`, ported from `tools/harvest_library.py` with byte-identical output) from
+  (GMM Karaoke, Whattheduck, Muzik Move Karaoke, RS Music, Smallroom Karaoke, LIT Entertainment, one31, SCRUBB MUSIC TUBE, TERO MUSIC, Tata Young VEVO, Party Tyme Karaoke; ~8,500 songs), written by the harvester in `tools/ktv-tools` (`--bin harvest_library`) from
   channel metadata (no media downloaded; every video oEmbed-checked as embeddable). It is ~900 KB raw / ~300 KB
   gzip, so it is a content-hashed asset (`asset!`, cached `immutable`) fetched after the first paint
   (`browser::fetch_text`) and set once (`library::install`, a `OnceLock`). Until it lands, only the curated songs list.

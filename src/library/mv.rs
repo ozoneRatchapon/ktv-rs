@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::types::GuideTrack;
 
 /// One entry: only `video_id` while it is a suggestion; `offset_secs` (and `rate`) once lined up, by a curator or,
-/// with `auto`, from the official audio track's fixed offset (tools/official_audio.py).
+/// with `auto`, from the official audio track's fixed offset (tools/ktv-tools, src/mv/audio.rs).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct MvGuide {
     pub video_id: String,
@@ -16,7 +16,7 @@ pub struct MvGuide {
     pub auto: bool,
 }
 
-/// `assets/mv_guides.json` (from `tools/match_mv.py`): the official original-vocal video for library songs, keyed by
+/// `assets/mv_guides.json` (from `tools/ktv-tools`, `--bin match_mv`): the official original-vocal video for library songs, keyed by
 /// the karaoke video id. ≈115 KB gzip (mostly incompressible video ids), so fetched with the library, not compiled in.
 static MV_GUIDES: OnceLock<HashMap<String, MvGuide>> = OnceLock::new();
 

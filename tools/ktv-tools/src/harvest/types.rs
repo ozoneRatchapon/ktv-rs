@@ -80,7 +80,7 @@ pub struct LibraryChannel {
     pub intro_skip_secs: u64,
     pub genre: Option<String>,
     pub unofficial: bool,
-    /// Per-song genres from tools/match_mv.py: (video id, genre value)
+    /// Per-song genres from `match_mv`: (video id, genre value)
     pub genres: Vec<(String, Value)>,
     pub songs: Vec<Row>,
 }

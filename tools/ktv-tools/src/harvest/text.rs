@@ -1,4 +1,4 @@
-//! Python string semantics the harvester's names depend on (tools/harvest_library.py was the first version, and a
+//! Python string semantics the harvester's names depend on (the first version was written in Python, and a
 //! song's key, hence its keypad code, must come out the same).
 use regex::Regex;
 use std::sync::LazyLock;

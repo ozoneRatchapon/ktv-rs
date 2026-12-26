@@ -299,7 +299,7 @@ pub fn drop_covered(library: &mut [LibraryChannel], curated: &[Curated]) {
     }
 }
 
-/// Per-song genres (from tools/match_mv.py) kept for the songs still listed
+/// Per-song genres (from `match_mv`) kept for the songs still listed
 pub fn keep_genres(channel: &mut LibraryChannel, old: &[(String, Value)]) {
     let listed: HashSet<&str> = channel.songs.iter().map(|row| row.vid.as_str()).collect();
     channel.genres = old

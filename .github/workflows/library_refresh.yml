@@ -57,8 +57,7 @@ jobs:
           fi
       - name: Songbook data checks
         run: |
-          python3 -m unittest discover -s tests -p "*_test.py"
-          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test
+          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
           cargo test --quiet --locked --test library_test --test catalog_test
       - name: Pull request when the library changed
         env:

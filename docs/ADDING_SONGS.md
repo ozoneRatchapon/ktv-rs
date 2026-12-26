@@ -9,7 +9,7 @@ Two files:
   upload that already has a code stays). A code whose video leaves the library
   goes to [`tools/retired_codes.json`](../tools/retired_codes.json) and is never given to another song (commit it with
   the library). Add a label by adding a channel (URL, code range, intro skip, title parser) to `CHANNELS` in the tool.
-  Then `python3 -m unittest discover -s tests -p "*_test.py"` (title parsing) and `cargo test --test library_test`.
+  Then `cargo test --manifest-path tools/ktv-tools/Cargo.toml` (title parsing) and `cargo test --test library_test`.
 - [`assets/catalog.json`](../assets/catalog.json): the **curated catalog**, hand-picked songs with a genre, measured
   intro and optionally a guide timing, compiled into the app. A video in the catalog is left out of the library.
 
@@ -50,13 +50,13 @@ cargo test --test catalog_test           # unique ids/codes, known category, val
 ## Original-vocal video for library songs
 
 Library songs get their **Vocal** button from [`assets/mv_guides.json`](../assets/mv_guides.json), keyed by the karaoke
-video id. `python3 tools/match_mv.py [--top 200]` finds the official MV / lyric video for the most-watched GMM Karaoke
+video id. `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin match_mv -- [--top 200]` finds the official MV / lyric video for the most-watched GMM Karaoke
 songs on the labels' channels (GMM GRAMMY OFFICIAL, Genierock, GRAMMY GOLD): metadata only, title **and** artist must
 match, similar length, embeddable. It writes suggestions (`{"video_id": ...}`) and never touches a timed entry; every
 match is listed in `tools/mv_candidates.json` (not committed) for review.
 
 **Auto-timing (GMM Karaoke):** the same run looks for each song's **official audio track** on YouTube Music
-(`tools/official_audio.py`). A GMM karaoke video is an 18 s intro plus the studio recording, and the audio track is that
+(`tools/ktv-tools/src/mv/audio.rs`). A GMM karaoke video is an 18 s intro plus the studio recording, and the audio track is that
 recording, so it lines up at a fixed −18.2 s (checked against the hand-timed catalog: within 0.3 s for 11 of 12). Only
 the first search result is taken, and only if the title matches, it is a music track (not live / cover / another
 version) and it is 16–22 s shorter than the karaoke video. These entries carry `"auto": true`, reach singers at once,
@@ -74,5 +74,4 @@ Then `cargo test --test library_test` (entries must be library songs; timed ones
 
 The same run tags library songs with a **genre** where the label decides it (`GENRE_BY_CHANNEL` in the tool: GRAMMY
 GOLD → Luk Thung, Genierock → Rock) and writes it to `assets/library.json` (`genres` per channel; a label-wide
-`genre` such as Smallroom's Indie comes from `CHANNELS` in `tools/ktv-tools/src/harvest/channels.rs`, mirrored in `tools/harvest_library.py` while
-`tools/match_mv.py` still reads it). A re-harvest keeps them.
+`genre` such as Smallroom's Indie comes from `CHANNELS` in `tools/ktv-tools/src/harvest/channels.rs`). A re-harvest keeps them.

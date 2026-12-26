@@ -47,7 +47,7 @@ jobs:
       - name: Unit tests (JS, songbook data)
         run: |
           node --test tests/ktv_sync.test.cjs tests/ktv_keys.test.cjs tests/tip_request.test.cjs tests/room_protocol.test.mjs tests/stems_page.test.cjs tests/tip_email.test.mjs tests/tip_note.test.mjs tests/data_route.test.mjs tests/song_requests.test.mjs tests/tip_page.test.cjs
-          python3 -m unittest discover -s tests -p "*_test.py"
+          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
           cargo test --quiet --locked --test library_test --test catalog_test
       - name: E2E (headless Chrome, real _headers)
         run: |

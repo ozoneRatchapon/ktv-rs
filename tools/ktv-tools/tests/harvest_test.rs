@@ -1,5 +1,5 @@
 //! The harvester (src/harvest): title parsing, keypad-code rules, file layout, and a golden run whose expected
-//! output tools/harvest_library.py (the first version) wrote from the same listing.
+//! output the first (Python) version wrote from the same listing.
 use ktv_tools::harvest::channels::CHANNELS;
 use ktv_tools::harvest::parse;
 use ktv_tools::harvest::pipeline::{
@@ -575,7 +575,7 @@ fn guides_of_songs_that_left_are_dropped() {
     assert_eq!(
         store::guides_json(&kept),
         "{\n  \"aaaaaaaaaaa\": {\"video_id\":\"x\"},\n  \"curatedvid1\": {\"video_id\":\"z\",\"offset_secs\":-18.2,\"rate\":1.0,\"auto\":true}\n}\n",
-        "the layout tools/match_mv.py writes"
+        "the layout match_mv writes"
     );
 }
 
@@ -614,7 +614,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// tests/fixtures/harvest: a sample of every channel's real listing (2026-12-26), replayed from an empty songbook.
-/// expected/ is what tools/harvest_library.py wrote from it; the port must write the same bytes.
+/// expected/ is what the Python harvester wrote from it; the output must stay the same bytes.
 #[test]
 fn golden_run_matches_the_python_harvester() {
     let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

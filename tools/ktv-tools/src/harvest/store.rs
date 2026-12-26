@@ -21,7 +21,7 @@ pub fn root() -> PathBuf {
 pub struct Paths {
     pub catalog: PathBuf,
     pub library: PathBuf,
-    /// karaoke video id -> original-vocal guide (tools/match_mv.py)
+    /// karaoke video id -> original-vocal guide (`match_mv`)
     pub guides: PathBuf,
     /// {"code": "youtube id it belonged to"}
     pub retired: PathBuf,
@@ -197,7 +197,7 @@ pub fn library_json(library: &[LibraryChannel]) -> String {
     format!("{{\"channels\":[\n{}\n]}}\n", channels.join(",\n"))
 }
 
-/// assets/mv_guides.json (as tools/match_mv.py writes it): one song per line
+/// assets/mv_guides.json (`match_mv` writes the same layout): one song per line
 pub fn guides_json(guides: &[(String, Value)]) -> String {
     let rows: Vec<String> = guides
         .iter()

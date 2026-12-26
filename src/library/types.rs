@@ -17,7 +17,7 @@ pub struct LibraryChannel {
     /// Every song's genre, for a label that keeps to one (Smallroom: Indie).
     #[serde(default)]
     pub genre: Option<String>,
-    /// Per-song genre by karaoke video id, from the label channel its official video is on (tools/match_mv.py).
+    /// Per-song genre by karaoke video id, from the label channel its official video is on (tools/ktv-tools, --bin match_mv).
     #[serde(default)]
     pub genres: std::collections::HashMap<String, String>,
     /// A fan or MIDI karaoke channel, not the label's: shown as "Unofficial", only for songs no label has.

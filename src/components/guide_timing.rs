@@ -57,7 +57,7 @@ pub fn GuideTiming(
         Some(id) => set_video(&id),
         None => notice.set(Some("Not a YouTube video link or 11-character video ID".to_string())),
     };
-    // Library song without a guide: the official video tools/match_mv.py found for it, waiting to be timed
+    // Library song without a guide: the official video `match_mv` (tools/ktv-tools) found for it, waiting to be timed
     let suggested = if song.guide.is_none() { crate::library::suggested_video(&song.youtube_id) } else { None };
 
     let mark = move |_| {

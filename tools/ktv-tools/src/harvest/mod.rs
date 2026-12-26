@@ -1,5 +1,5 @@
 //! Songbook harvester: every official karaoke upload from the labels' own channels -> assets/library.json
-//! (ported from tools/harvest_library.py; same output byte for byte, checked by tests/harvest_parity_test.rs).
+//! (ported from the first, Python version with byte-identical output; tests/harvest_test.rs keeps a golden run).
 pub mod channels;
 pub mod listing;
 pub mod parse;
