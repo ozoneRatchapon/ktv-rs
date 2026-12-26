@@ -3,6 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.66.0] - 2026-12-26
+### Added
+- **Stage filter** on the band tip screen: a name or message with a swear word (Thai or English), a link, a LINE id, an @handle or a phone number is not shown on the backdrop or spoken; the tip amount still is. Settings has "Words to keep off the screen" for the band's own list (carried by the share link). The after-show summary still lists everything.
+- **Approved song requests are backed up into git**: the weekly refresh copies R2 `extras.json` into `tools/extras_backup.json`, and a deploy puts it back if the R2 copy is ever missing.
+
 ## [0.65.0] - 2026-12-26 (`e4d24921`)
 ### Added
 - **Song requests** (plan 006 D4): under "Not in the songbook?" a singer pastes a YouTube link and sends it to the owner (a song the songbook already has says where it is instead; a video that cannot be embedded is refused at once). The owner approves on **/approve** (phone-sized, owner key): edit the title and artist, mark it unofficial or not, Approve. It joins the songbook at once with a code from 85001 (a reload on the booth shows it, the phone request page finds it too), no deploy. Reject drops a link; Remove takes an approved song out again. Approved songs live in R2 `extras.json`, which deploys never overwrite.

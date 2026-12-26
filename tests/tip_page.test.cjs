@@ -62,11 +62,11 @@ test('only the last 4 digits are shown', () => {
 });
 
 test('settings survive bad or missing storage', () => {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true, blocked: '' };
     assert.deepEqual(parse_settings(null), empty);
     assert.deepEqual(parse_settings('{oops'), empty);
     assert.deepEqual(parse_settings('[1]'), { ...empty });
-    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true, messages: true, voice: true });
+    assert.deepEqual(parse_settings('{"number":"0812345678","band":"วง","message":"","x":1}'), { number: '0812345678', band: 'วง', message: '', names: true, messages: true, voice: true, blocked: '' });
     assert.equal(parse_settings('{"number":"1","names":false}').names, false);
     assert.deepEqual(parse_settings('{"number":5}'), empty);
 });
@@ -115,4 +115,12 @@ test('the spoken thank-you: name and message when left, else just the amount, in
     assert.equal(parse_settings('{"number":"1","voice":false}').voice, false);
     const settings = { number: '0812345678', band: 'วง', message: '', names: true, messages: true, voice: false };
     assert.equal(parse_share(new URL(share_link('https://x.test', settings, 'A'.repeat(43))).hash).settings.voice, false);
+});
+
+test('the stage filter: swear words, links and phone numbers stay off the screen; nicknames and everyday words do not', () => {
+    const { stage_ok } = require('../public/tip.js');
+    for (const ok of ['', 'คุณเอ', 'สุขสันต์วันคริสต์มาส', 'เพลงเพราะมาก!', 'จิ๋ม', 'หำน้อย', 'Ashita', 'Dickson', 'Essex', 'นายสัสดี', 'โทร 5 นาที', 'ปี 2026']) assert.equal(stage_ok(ok), true, ok);
+    for (const bad of ['ควย', 'ค ว ย', 'ค.ว.ย', 'ไอ้เหี้ย', 'fuck you', 'F.U.C.K', 'so shitty', 'line.me/ti/p/abc', 'https://x.example', 'www.spam', 'โทร 081-234-5678', 'follow @someone']) assert.equal(stage_ok(bad), false, bad);
+    assert.equal(stage_ok('ชื่อแฟนเก่า มาด้วย', 'แฟนเก่า, คู่แข่ง'), false, "the band's own words");
+    assert.equal(stage_ok('สวัสดีครับ', 'แฟนเก่า'), true);
 });

@@ -287,3 +287,17 @@ fn approved_requests_join_after_the_library_once_and_bad_extras_are_ignored() {
     assert_eq!(app::library::parse_with_extras(library, Some("{oops")).unwrap().len(), 1);
     assert_eq!(app::library::parse_with_extras(library, None).unwrap().len(), 1);
 }
+
+#[test]
+fn the_approved_requests_backup_keeps_to_its_codes() {
+    // tools/extras_backup.json: the weekly copy of R2 extras.json (absent until a request was approved)
+    let Ok(text) = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/extras_backup.json")) else { return };
+    let file: app::library::LibraryFile = serde_json::from_str(&text).expect("the backup parses as a library file");
+    let library_codes: HashSet<u32> = SONGS.iter().filter_map(|s| s.code.parse().ok()).collect();
+    for row in file.channels.iter().flat_map(|c| &c.songs) {
+        let app::library::LibraryRow(id, code, ..) = row;
+        assert!((85001..=89999).contains(code), "{id}: code {code} outside the requests range");
+        assert!(!library_codes.contains(code) || SONGS.iter().any(|s| s.youtube_id == *id), "{id}: code {code} taken by another song");
+        assert!(is_youtube_id(id), "{id}: bad video id");
+    }
+}
