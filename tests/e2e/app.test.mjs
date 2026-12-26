@@ -1714,6 +1714,15 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), false, 'no tap yet: the hint shows');
   await page.eval(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
   assert.equal(await page.eval(`document.getElementById('sound_hint').hidden`), true, 'tapped: no hint');
+  // A name and message the stage filter stops: the thank-you shows (and says) the amount only
+  assert.equal(await note({ name: 'ไอ้เหี้ย', amount: '30', message: 'แอดไลน์ line.me/ti/p/x' }), 200);
+  await fetch(new URL('/api/tip', app_url), { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key, id: `e2e-bad-${Date.now()}`, subject, body: 'จาก: KBANK / xxxxxx1234\nจำนวน (บาท): 30.00\n' }) });
+  await page.wait_for(`!document.getElementById('thanks').hidden && document.getElementById('thanks_amount').textContent === '฿30'`, 15000);
+  assert.equal(await page.eval(`document.getElementById('thanks_title').textContent`), 'ขอบคุณสำหรับทิป 🎉');
+  assert.equal(await page.eval(`document.getElementById('thanks_message').hidden`), true);
+  assert.equal(await page.eval(`window.__said.at(-1)`), 'ขอบคุณสำหรับทิป 30 บาท');
+  assert.doesNotMatch(await page.eval(`document.getElementById('wall_names').textContent`), /เหี้ย/);
   // The payer's page, from the small QR: name and amount, then the amount to pay with a QR that has it filled in,
   // and a status that turns to "on the screen" when the tip arrives
   const note_link = await page.eval(`note_link(location.origin, ${JSON.stringify(room)}, { number: '0812345678', band: 'วงทดสอบ' })`);
@@ -1759,12 +1768,13 @@ test('band tip names and share link: a payer\'s note names their tip by amount; 
   await page.wait_for(`document.querySelectorAll('#summary_list li').length >= 2`, 5000);
   const listed = await page.eval(`document.getElementById('summary_list').textContent`);
   assert.ok(listed.includes('คุณเอ') && listed.includes('สุขสันต์วันคริสต์มาส') && listed.includes('บี'), listed);
-  assert.match(await page.eval(`document.getElementById('summary_total').textContent`), /฿200 \(2 tips\)/);
+  assert.match(await page.eval(`document.getElementById('summary_total').textContent`), /฿230 \(3 tips\)/);
   // The Apps Script's nightly email reads the same summary with the key; without it, nothing
   const by_key = (body) => fetch(new URL('/api/tip_summary', app_url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const mailed = await (await by_key({ key })).json();
-  assert.deepEqual(mailed.tips.map((t) => t.name).sort(), ['คุณเอ', 'บี'].sort());
-  assert.equal(mailed.total, 20000);
+  // The summary keeps what the screen left out: the band decides
+  assert.deepEqual(mailed.tips.map((t) => t.name).sort(), ['คุณเอ', 'บี', 'ไอ้เหี้ย'].sort());
+  assert.equal(mailed.total, 23000);
   assert.equal((await by_key({ key: 'short' })).status, 400);
   assert.deepEqual((await (await by_key({ key: 'Q'.repeat(43) })).json()).tips, [], 'another key: another (empty) room');
   // One press only arms it (the summary goes too)

@@ -30,6 +30,15 @@ jobs:
       - name: Harvest
         run: python3 tools/harvest_library.py 2> harvest.log || { cat harvest.log; exit 1; }
       - run: cat harvest.log
+      # The songs the owner approved from requests live in R2 only (worker/requests.js): keep a copy in git, so a lost
+      # or damaged object can be restored (the deploy puts it back when R2 has none)
+      - name: Back up approved requests
+        run: |
+          if curl -fsS --max-time 30 -o extras.json https://ktv-rs.solana-thailand.workers.dev/api/data/extras.json && python3 -m json.tool extras.json > /dev/null; then
+            mv extras.json tools/extras_backup.json
+          else
+            echo "no approved requests published yet"
+          fi
       - name: Songbook data checks
         run: python3 -m unittest discover -s tests -p "*_test.py"
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
@@ -41,14 +50,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- assets/library.json tools/retired_codes.json; then echo "no change"; exit 0; fi
+          git add -N tools/extras_backup.json 2>/dev/null || true
+          if git diff --quiet -- assets/library.json assets/mv_guides.json tools/retired_codes.json tools/extras_backup.json; then echo "no change"; exit 0; fi
           branch="chore/library-refresh-$(date -u +%Y%m%d)"
           added=$(git diff -U0 -- assets/library.json | grep -c '^+    \[' || true)
           removed=$(git diff -U0 -- assets/library.json | grep -c '^-    \[' || true)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add assets/library.json tools/retired_codes.json
+          git add assets/library.json assets/mv_guides.json tools/retired_codes.json
+          [ -f tools/extras_backup.json ] && git add tools/extras_backup.json
           git commit -q -m "chore: weekly library refresh (+$added / -$removed rows)"
           git push -q --force origin "$branch"
           {

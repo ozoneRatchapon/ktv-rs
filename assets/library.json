@@ -983,7 +983,6 @@
     "X9nuyk68JVU":"Luk Thung",
     "XC2NkLVouy4":"Luk Thung",
     "XCFmbl-uGyk":"Luk Thung",
-    "XE8cnV0z5ks":"Luk Thung",
     "XEUp30qc6zs":"Luk Thung",
     "XIFwBh3bjGU":"Luk Thung",
     "XJOfENUcmBQ":"Luk Thung",
@@ -3796,7 +3795,6 @@
     ["vzjmeNY_pdg",31915,238,"แอ๊บ (Abb)","Zom & Atom",""],
     ["gIdVQzdDi0M",31916,251,"นิทรา","ว่าน ธนกฤต","Ni Tra"],
     ["hBvhTfb5GZ0",31917,241,"อยากมองตาเวลาพูดคำนั้น","เปาวลี พรพิมล","Yak Mong Ta Wae La Pood Kam Nun"],
-    ["XE8cnV0z5ks",31918,180,"ตั๊กแตนผูกโบว์","เปาวลี พรพิมล","Tak Ka Tan Pook Bow"],
     ["3PRQj5D6T14",31919,287,"ความเหงาบอกให้เราใกล้กัน","ก๊อท จักรพันธ์ feat ต่าย อรทัย","Kwam Ngao Bok Hai Rao Klai Kan"],
     ["u68QByf3fgQ",31920,281,"อย่าทำให้ฉันรักเธอ","บัวชมพู ฟอร์ด, กวาง ABnormal","Yar Tam Hai Chan Rak Ter"],
     ["XXznnX1pD5g",31921,293,"ความรัก","Sofa","Kwam Rak"],
@@ -10347,7 +10345,10 @@
     ["2Ved0wNJo9s",38475,261,"ฝากจันทร์","Peacemaker","Fak Chan"],
     ["le0RaxYfml8",38476,288,"คึดฮอดกอดบ่ได้","หนูนา หนึ่งธิดา feat กวาง กมลชนก","Kued Hod Kod Bor Dai"],
     ["m-K-Wg-kD9I",38477,256,"ผมรักพ่อ","พลพล","Phom Rak Pho"],
-    ["ZqZUjwRr9Xg",38478,331,"ไหนว่าจะไม่หลอกกัน","Silly Fools","Nai Wah Ja Mai Lauk Gun"]
+    ["ZqZUjwRr9Xg",38478,331,"ไหนว่าจะไม่หลอกกัน","Silly Fools","Nai Wah Ja Mai Lauk Gun"],
+    ["pfOnfh1tJY4",38479,213,"น้องคิดถึงพี่","อรวี สัจจานนท์","Nong Kid Tueng Pee"],
+    ["jvBubF7G6lo",38480,263,"สะเลเตอาบแสงจันทร์","ต่าย อรทัย","Sa Lae Tea Arb Sang Chan"],
+    ["ABDR8H9NjG4",38481,244,"Summer Love","KALIPSE",""]
   ]},
   {"name":"Whattheduck","intro_skip_secs":0,"songs":[
     ["LyYkZTX5vh8",50001,229,"Faded","2Ectasy",""],
@@ -10615,7 +10616,8 @@
     ["4ECKQVByI0M",55245,226,"ชอบเวลาที่...","Beam Voranan",""],
     ["mo_UBVI7LYc",55246,256,"ต้องทำอย่างไร","PORTRAIT",""],
     ["uAb6ZMTdtJA",55247,251,"คนเคยคุย Feat. Cutto Lipta","Playground",""],
-    ["YsWOMUx7lGk",55248,301,"แค่อีกครั้ง (out of orbit)","KRYPTONYTE",""]
+    ["YsWOMUx7lGk",55248,301,"แค่อีกครั้ง (out of orbit)","KRYPTONYTE",""],
+    ["cbGh2i_l964",55249,254,"ติด (Stuck)","ONEONE",""]
   ]},
   {"name":"RS Music","intro_skip_secs":0,"songs":[
     ["q9pn7yFn3ds",60001,274,"ใจเหลือเหลือ","Dr.fuu",""],
@@ -11038,7 +11040,6 @@
     ["ky9h5gW-l-w",74028,217,"เธอ (ไม่ธรรมดา)","Tata Young",""],
     ["h3PvDDDmzWc",74029,289,"บทเพลงในสายลม","Tata Young ft. ToR+ Saksit","Love Song In The Wind"],
     ["kaGkGxuko-k",74030,237,"เหตุผลไม่ต้องมี","Tata Young","Love Without A Cause"],
-    ["ON6pCwow9fM",74031,261,"Call Him Mine","Tata Young",""],
     ["hWY1DouLVwY",74032,267,"สิ่งมีชีวิต...ไม่มีหัวใจ","Tata Young",""],
     ["f-lP12lFacE",74033,243,"Super แฟน","Tata Young","Super Man"],
     ["Z4Wifj1g2fU",74034,223,"I Think of You","Tata Young",""],
@@ -11295,6 +11296,7 @@
     ["WB6QlmDfeOg",82044,256,"ฮู้สึกง่าย","น้ำแข็ง ทิพวรรณ",""],
     ["Twu5nlcKVng",82045,330,"ดีใจที่ตรงนั้นไม่ใช่เรา","Only Monday",""],
     ["TU0yKhjHg5s",82046,188,"แอ๊ดคาราบาว","GUNNER ft YOUNGGU",""],
+    ["CzEEwUdjeBU",82047,185,"คนไทยเป็นอะไรกับคนเก่า(EX)","DEXX",""],
     ["nGMHKt7VHbo",82048,298,"มาเฟียบ้านนอก","บุ๊ค ศุภกาญจน์",""],
     ["2t1Mz27ntik",82049,235,"ฮักหล่นข่วน","เงาะน้อย เพชรบ้านแพง",""],
     ["0cO3bj7Ve64",82050,208,"เขียว เหลือง แดง ( Get high)","PUN,THE TOYS",""],

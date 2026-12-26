@@ -55,14 +55,14 @@ function masked(number) {
 /** Saved settings, or the empty ones when there are none or they cannot be read. `names`: show the "leave your
  *  name" QR (on unless turned off); `voice`: say the thank-you out loud (on unless turned off). */
 function parse_settings(text) {
-    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true };
+    const empty = { number: '', band: '', message: DEFAULT_MESSAGE, names: true, messages: true, voice: true, blocked: '' };
     try {
         const saved = JSON.parse(text ?? 'null');
         if (!saved || typeof saved !== 'object') return empty;
         const pick = (key) => (typeof saved[key] === 'string' ? saved[key] : empty[key]);
         return {
             number: pick('number'), band: pick('band'), message: pick('message'), names: saved.names !== false, messages: saved.messages !== false,
-            voice: saved.voice !== false,
+            voice: saved.voice !== false, blocked: pick('blocked'),
         };
     } catch {
         return empty;
@@ -96,7 +96,7 @@ async function room_of(key) {
 /** Link that sets up another screen the same way, key included (so it gets the thank-yous too): `/tip#setup=…`.
  *  A fragment never reaches the server. */
 function share_link(origin, settings, key) {
-    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, w: settings.messages, v: settings.voice, k: key };
+    const data = { n: settings.number, b: settings.band, m: settings.message, q: settings.names, w: settings.messages, v: settings.voice, x: settings.blocked, k: key };
     return `${origin}/tip#setup=${base64url(new TextEncoder().encode(JSON.stringify(data)))}`;
 }
 
@@ -109,7 +109,7 @@ function parse_share(hash) {
         const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         if (!data || typeof data.n !== 'string' || typeof data.k !== 'string' || !KEY.test(data.k)) return null;
         const text = (value) => (typeof value === 'string' ? value : '');
-        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false, messages: data.w !== false, voice: data.v !== false }, key: data.k };
+        return { settings: { number: data.n, band: text(data.b), message: text(data.m), names: data.q !== false, messages: data.w !== false, voice: data.v !== false, blocked: text(data.x) }, key: data.k };
     } catch {
         return null;
     }
@@ -144,6 +144,36 @@ function summary_text(summary, time_of) {
 /** Satang as "฿1,234.50" ("฿1,234" when whole). */
 function baht_total(cents) {
     return `฿${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
+}
+
+// What a payer types goes on the stage screen and out of the PA unchecked, so the screen leaves out a name or a
+// message with a swear word, a link or a phone number (the band's summary still has everything). Thai has no
+// spaces, so Thai words are matched anywhere in the text (only words that are not also nicknames or parts of
+// everyday words); English words must start a word ("Ashita" is fine, "shitty" is not).
+const BLOCKED_TH = ['ควย', 'เหี้ย', 'เหี่ย', 'สัส', 'ไอ้สัด', 'ไอสัด', 'อีสัด', 'เย็ด', 'แตด', 'จัญไร', 'ระยำ', 'ชาติหมา', 'ส้นตีน', 'หน้าหี', 'อีดอก', 'ไอ้สัตว์', 'อีสัตว์', 'พ่อมึงตาย', 'แม่มึงตาย', 'กะหรี่', 'อีตัว', 'เงี่ยน', 'โคตรพ่อ', 'โคตรแม่'];
+const BLOCKED_EN = ['fuck', 'fck', 'shit', 'bitch', 'cunt', 'asshole', 'bastard', 'slut', 'whore', 'nigger', 'nigga', 'porn'];
+/** Everyday Thai words that contain a blocked one: taken out before matching. */
+const INNOCENT = ['สัสดี'];
+const SPAM = /https?:|www\.|\.(com|net|org|co|io|me|th|ly)\b|line\.me|@[a-z0-9_]{3,}|\d[\d\s-]{8,}\d/i;
+
+/** Thai text as the filter reads it: compatibility forms, no spaces, punctuation, symbols or zero-width marks (so
+ *  "ค ว ย" and "ค.ว.ย" are caught). */
+function thai_key(text) {
+    return String(text).normalize('NFKC').replace(/[\s\p{P}\p{S}\p{Cf}]+/gu, '');
+}
+
+/** True when `text` may go on the stage: no blocked word (built-in or the band's own, comma-separated
+ *  `extra`, matched like the Thai list), no link, no phone number. */
+function stage_ok(text, extra = '') {
+    if (!text) return true;
+    if (SPAM.test(text)) return false;
+    let key = thai_key(text);
+    for (const word of INNOCENT) key = key.replaceAll(word, ' ');
+    const own = String(extra).split(/[,\n]/).map((w) => thai_key(w.trim()).toLowerCase()).filter(Boolean);
+    if ([...BLOCKED_TH, ...own].some((word) => key.toLowerCase().includes(word))) return false;
+    // "f.u.c.k" → "fuck": marks between letters go, then a blocked word must start a word
+    const latin = String(text).normalize('NFKC').toLowerCase().replace(/(?<=\p{L})[.\-_*'’]+(?=\p{L})/gu, '');
+    return !BLOCKED_EN.some((word) => new RegExp(`(^|[^a-z])${word}`).test(latin));
 }
 
 /** An amount as the bank wrote it ("1,000.00", "100.37") read out in Thai: "1000 บาท", "100 บาท 37 สตางค์". */
@@ -269,6 +299,7 @@ function main() {
         $('names').checked = settings.names;
         $('messages').checked = settings.messages;
         $('voice').checked = settings.voice;
+        $('blocked').value = settings.blocked;
         board.hidden = true;
         setup.hidden = false;
         document.body.classList.remove('idle');
@@ -300,7 +331,7 @@ function main() {
 
     const form_settings = () => ({
         number: $('number').value.trim(), band: $('band').value.trim(), message: $('message').value.trim(), names: $('names').checked,
-        messages: $('messages').checked, voice: $('voice').checked,
+        messages: $('messages').checked, voice: $('voice').checked, blocked: $('blocked').value.trim(),
     });
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -360,7 +391,8 @@ function main() {
     });
     let thanking = false;
     // "ขอบคุณ: เอ · บี": the last names thanked (the room keeps them, so a reloaded screen gets them back)
-    const show_wall = (names) => {
+    const show_wall = (all) => {
+        const names = all.filter((name) => stage_ok(name, parse_settings(localStorage.getItem(STORE)).blocked));
         $('wall_names').textContent = names.join(' · ');
         $('wall').hidden = names.length === 0;
     };
@@ -370,11 +402,14 @@ function main() {
     let ask_more = () => {};
     const next_thanks = () => {
         if (thanking || thanks.length === 0) return;
-        const tip = thanks.shift();
+        const sent = thanks.shift();
         thanking = true;
+        const settings_now = parse_settings(localStorage.getItem(STORE));
+        // A name or message the filter stops is left out here and in the voice: the thank-you still shows the amount
+        const tip = { ...sent, name: stage_ok(sent.name, settings_now.blocked) ? sent.name : '' };
         $('thanks_title').textContent = thanks_title(tip.name);
         $('thanks_amount').textContent = baht(tip.amount);
-        const message = parse_settings(localStorage.getItem(STORE)).messages ? tip.message : '';
+        const message = settings_now.messages && stage_ok(tip.message, settings_now.blocked) ? tip.message : '';
         $('thanks_message').textContent = message ? `“${message}”` : '';
         $('thanks_message').hidden = !message;
         if (tip.name) {
@@ -384,7 +419,7 @@ function main() {
         $('thanks_from').textContent = tip.from ? `จาก ${tip.from}` : '';
         $('thanks').hidden = false;
         // The card stays up for THANKS_MS, or until the voice has finished when it talks longer
-        const spoken = parse_settings(localStorage.getItem(STORE)).voice ? speak(spoken_thanks({ ...tip, message }, true)) : null;
+        const spoken = settings_now.voice ? speak(spoken_thanks({ ...tip, message }, true)) : null;
         Promise.all([new Promise((resolve) => setTimeout(resolve, THANKS_MS)), spoken]).then(() => {
             $('thanks').hidden = true;
             thanking = false;
@@ -540,7 +575,7 @@ function main() {
 
 if (typeof module !== 'undefined') {
     module.exports = {
-        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, baht_total, masked, new_key, spoken_amount, spoken_thanks, note_link, parse_settings, parse_share, room_of, share_link,
+        DEFAULT_MESSAGE, ERRORS, KEY, STORE, apps_script, baht, baht_total, masked, new_key, spoken_amount, spoken_thanks, stage_ok, note_link, parse_settings, parse_share, room_of, share_link,
         summary_text, thanks_title, wasm_promptpay, wasm_svg, wasm_text_qr,
     };
 } else if (document.getElementById('board')) {

@@ -61,7 +61,7 @@ test('thank-you title: "คุณ" once, or the plain one', () => {
 });
 
 test('share link: another screen gets the settings and the key, nothing else', () => {
-    const settings = { number: '0812345678', band: 'วงสมมติ', message: 'ขอบคุณ', names: false, messages: false, voice: false };
+    const settings = { number: '0812345678', band: 'วงสมมติ', message: 'ขอบคุณ', names: false, messages: false, voice: false, blocked: 'คำ' };
     const link = tip.share_link('https://ktv.example', settings, 'A'.repeat(43));
     assert.ok(link.startsWith('https://ktv.example/tip#setup='), link);
     assert.deepEqual(tip.parse_share(new URL(link).hash), { settings, key: 'A'.repeat(43) });

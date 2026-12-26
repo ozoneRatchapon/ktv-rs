@@ -349,3 +349,13 @@ class FailedListings(unittest.TestCase):
             harvest_library.list_videos = real
         self.assertEqual(out["songs"], [["aaaaaaaaaaa", 79001, 250, "เพลงเอ", "ศิลปินเอ", ""],
                                         ["bbbbbbbbbbb", 79002, 200, "เพลงบี", "ศิลปินบี", ""]])
+
+
+class Guides(unittest.TestCase):
+    def test_guides_of_songs_that_left_are_dropped(self):
+        from harvest_library import prune_guides
+        library = {"channels": [{"songs": [["aaaaaaaaaaa", 1, 200, "t", "a", ""]]}]}
+        guides = {"aaaaaaaaaaa": {"video_id": "x"}, "gone_gone_1": {"video_id": "y"}, "curatedvid1": {"video_id": "z"}}
+        kept, gone = prune_guides(guides, library, [{"youtube_id": "curatedvid1"}])
+        self.assertEqual(list(kept), ["aaaaaaaaaaa", "curatedvid1"])
+        self.assertEqual(gone, 1)
