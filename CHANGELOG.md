@@ -3,7 +3,16 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.66.0] - 2026-12-26
+## [0.67.0] - 2026-12-26
+### Added
+- **Send this timing** (plan 007): after nudging a library song's original vocal until it lines up, one tap sends the timing to the owner. **/approve** lists the fixes with a link to each video at the same moment; Approve gives the timing to every screen (after a reload), no deploy. Approved timings are backed up to git like approved songs.
+- **303 more GMM songs have the Vocal button** (2,773 → 3,076, auto-timed from official audio, not checked by ear) and 73 more have a suggested MV to line up. Published to prod as data on 2026-12-26, no app release.
+### Changed
+- The songbook tools are Rust now (`tools/ktv-tools`: `harvest_library`, `match_mv`); the Python versions are gone.
+### Fixed
+- A `match_mv` run no longer drops the guides of songs it did not check.
+
+## [0.66.0] - 2026-12-26 (`e2d4de66`)
 ### Added
 - **Stage filter** on the band tip screen: a name or message with a swear word (Thai or English), a link, a LINE id, an @handle or a phone number is not shown on the backdrop or spoken; the tip amount still is. Settings has "Words to keep off the screen" for the band's own list (carried by the share link). The after-show summary still lists everything.
 - **Approved song requests are backed up into git**: the weekly refresh copies R2 `extras.json` into `tools/extras_backup.json`, and a deploy puts it back if the R2 copy is ever missing.

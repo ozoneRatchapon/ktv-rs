@@ -3,6 +3,7 @@ use futures_util::StreamExt;
 use crate::sync::{self, SyncCommand, SyncEvent, GUIDE_FRAME_ID, KARAOKE_FRAME_ID};
 use crate::components::guide_timing::GuideTiming;
 use crate::components::pitch_meter::PitchMeter;
+use crate::components::timing_report::SendTiming;
 use crate::components::tempo::click_in;
 use crate::components::volume::VolumeControl;
 use crate::browser;
@@ -344,6 +345,8 @@ pub fn Player(
                                                 onclick: move |_| on_revert_guide.call(()),
                                                 "Reset timing"
                                             }
+                                            // Lined up by ear: the owner can give it to every screen
+                                            SendTiming { song: song.clone() }
                                         }
                                     }
                                 }

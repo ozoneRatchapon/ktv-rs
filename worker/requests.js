@@ -13,10 +13,10 @@ export const EXTRA_CODES = { first: 85001, last: 89999 };
 export const EXTRA_CHANNELS = { official: 'Requested', unofficial: 'Requested (unofficial)' };
 const MAX_REQUEST = 2048;
 const MAX_TEXT = 120;
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
 /** The video id in a YouTube link (watch, youtu.be, shorts, embed, live, music) or a bare id; null otherwise. */
 export function video_id_of(text) {
@@ -103,7 +103,7 @@ export function remove_extra(extras, id) {
 }
 
 /** Read an R2 JSON object: `{value, etag}` (`make()` and no etag when absent or unreadable). */
-async function read(bucket, name, make) {
+export async function read(bucket, name, make) {
     const object = await bucket.get(name);
     if (!object) return { value: make(), etag: null };
     try {
@@ -116,7 +116,7 @@ async function read(bucket, name, make) {
 /** Change R2 objects together: `change(values)` mutates them and answers `{result, write}` (`write`: the names
  *  to save, in order, or none). Each is saved only if no one else wrote it in between (ETag precondition), else
  *  everything is read again and retried; order the writes so a retry after a half-done one still ends right. */
-async function update(bucket, files, change) {
+export async function update(bucket, files, change) {
     for (let attempt = 0; attempt < 4; attempt += 1) {
         const docs = await Promise.all(files.map(([name, make]) => read(bucket, name, make)));
         const answer = change(docs.map((d) => d.value));
@@ -148,7 +148,7 @@ async function oembed(id) {
     return data ? { title: clean(data.title), channel: clean(data.author_name) } : null;
 }
 
-async function body_of(request) {
+export async function body_of(request) {
     if (Number(request.headers.get('content-length') ?? 0) > MAX_REQUEST) return null;
     const text = await request.text();
     if (text.length > MAX_REQUEST) return null;
@@ -178,7 +178,7 @@ export async function post_request(request, env) {
 }
 
 /** The owner's key (`Authorization: Bearer <ADMIN_KEY>`), compared in constant time. */
-async function is_owner(request, env) {
+export async function is_owner(request, env) {
     const given = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
     if (!env.ADMIN_KEY || !given) return false;
     const digest = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));

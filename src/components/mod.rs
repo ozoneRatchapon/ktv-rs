@@ -17,6 +17,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod song_request;
 pub mod tempo;
+pub mod timing_report;
 pub mod tip_qr;
 pub mod tip_toast;
 pub mod booth_toast;

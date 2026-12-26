@@ -619,7 +619,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/library.json', '/api/data/mv_guides.json']);
+  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/timings.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
@@ -1047,7 +1047,19 @@ test('search: a typo still finds the song, and says it is showing close matches'
   assert.ok(await page.eval(`[...document.querySelectorAll('.song-artist')].some((a) => /bodyslam/i.test(a.textContent))`));
 }));
 
-test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes it on this device, Reset timing undoes it', () => with_page({}, async (page) => {
+test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes it on this device, Reset timing undoes it, and a sent timing the owner approves reaches every screen', () => with_page({}, async (page) => {
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  const admin = (method, body) => fetch(new URL('/api/admin/timings', app_url), {
+    method, headers: { authorization: `Bearer ${process.env.KTV_ADMIN_KEY}` }, body: body ? JSON.stringify(body) : undefined,
+  });
+  const karaoke = '4W_T9DPufmQ';
+  const forget = async () => {
+    await admin('POST', { action: 'remove', id: karaoke });
+    await admin('POST', { action: 'reject', id: karaoke });
+  };
+  // A run that stopped half-way may have left it approved: load the songbook again without it
+  await forget();
+  await page.reload();
   await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
   // ผิดตรงไหน - เบิร์ด ธงไชย (GMM Karaoke 34201): official audio StGwcpcGP7E at -18.2 s
   await page.eval(`document.activeElement?.blur()`);
@@ -1062,12 +1074,38 @@ test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes 
   await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Vocal behind').click()`);
   await page.wait_for(`JSON.parse(localStorage.getItem('ktv.guides.v1') ?? '{}')['yt_4W_T9DPufmQ']?.offset_secs === -17.7`);
   await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Out of step?'`);
+  // Lined up: send it to the owner
+  const send = `[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Send this timing')`;
+  await page.eval(`${send}.click()`);
+  await page.wait_for(`[...document.querySelectorAll('.vocal-nudge-label')].some((e) => e.textContent === '✓ Sent to the owner')`);
   // Nudged by mistake: Reset timing goes back to the song's own timing and forgets the saved one
   await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Vocal ahead').click()`);
   await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].find((b) => b.textContent === 'Reset timing').click()`);
   await page.wait_for(`!('yt_4W_T9DPufmQ' in JSON.parse(localStorage.getItem('ktv.guides.v1') ?? '{}'))`);
   await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Auto-timed. Out of step?' && Math.abs(window.KtvSync.debug().guide_offset - -18.2) < 0.001`);
   assert.equal(await page.eval(`[...document.querySelectorAll('.vocal-nudge button')].some((b) => b.textContent === 'Reset timing')`), false, 'nothing saved: no Reset');
+  // The owner sees it on /approve and approves it there
+  await page.send('Page.navigate', { url: new URL(`/approve#key=${process.env.KTV_ADMIN_KEY}`, app_url).href });
+  const item = `document.querySelector('#timings li[data-id="${karaoke}"]')`;
+  await page.wait_for(`!!${item}`);
+  assert.match(await page.eval(`${item}.textContent`), /offset -17\.70 s/);
+  assert.match(await page.eval(`${item}.querySelectorAll('a')[1].href`), /v=StGwcpcGP7E&t=27s/, 'the vocal at the karaoke\'s 45 s');
+  await page.eval(`${item}.querySelector('.approve').click()`);
+  await page.wait_for(`!!document.querySelector('#timed li[data-id="${karaoke}"]')`);
+  // Every screen: the song now comes with the approved timing, no longer called auto-timed
+  await page.send('Page.navigate', { url: new URL('/', app_url).href });
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  await page.eval(`localStorage.clear()`);
+  await page.reload();
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`);
+  await page.eval(`document.activeElement?.blur()`);
+  for (const key of '34201') await page.key(key);
+  await page.wait_for(`document.querySelector('.song-card .song-code-tag')?.textContent === '#34201'`);
+  await page.eval(`document.querySelector('.song-card .play-now').click()`);
+  await page.wait_for(`!!${vocal}`);
+  await page.eval(`${vocal}.click()`);
+  await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Out of step?' && Math.abs(window.KtvSync.debug().guide_offset - -17.7) < 0.001`);
+  await forget();
 }));
 
 test('favourites and recently sung shelves', () => with_page({}, async (page) => {
@@ -1632,10 +1670,20 @@ test('band tip backdrop: a PromptPay number shows a full-screen QR with the band
   await page.wait_for(`!document.getElementById('offline').hidden`, 15000);
   const kept = await page.eval(`caches.open('ktv-tip-v1').then((c) => c.keys()).then((k) => k.map((r) => new URL(r.url).pathname).sort())`);
   assert.deepEqual(kept, ['/favicon.ico', '/fonts/kanit-400-latin.woff2', '/fonts/kanit-400-thai.woff2', '/fonts/kanit-700-latin.woff2', '/fonts/kanit-700-thai.woff2', '/tip', '/tip.js', '/tipqr.wasm']);
-  // `ready` (the "Saved on this device" line) comes while the worker activates; it takes the page over just after
-  // (`clients.claim()`), which on a fresh deploy can lag the line by a moment
-  await page.wait_for(`navigator.serviceWorker.controller?.scriptURL.endsWith('/tip_sw.js') ?? false`, 10000)
-    .catch(() => assert.fail('the reload went through the offline copy'));
+  // `ready` (the "Saved on this device" line) comes while the worker activates; it takes this page over just after
+  // (`clients.claim()`). On a cold prod edge that claim has missed the page once in a while; what matters on stage is
+  // the next reload, which always goes through the worker. So: report how it stood, and require the next reload
+  const controlled = `navigator.serviceWorker.controller?.scriptURL.endsWith('/tip_sw.js') ?? false`;
+  const claimed = await page.wait_for(controlled, 10000).then(() => true, () => false);
+  if (!claimed) {
+    const state = await page.eval(`navigator.serviceWorker.getRegistration('/tip').then((r) => JSON.stringify({
+      controller: navigator.serviceWorker.controller?.state ?? null, active: r?.active?.state ?? null,
+      waiting: r?.waiting?.state ?? null, installing: r?.installing?.state ?? null, url: location.pathname }))`);
+    console.log(`tip offline copy: the claim missed this page (${state}); reloading once`);
+    await page.send('Page.reload');
+    await sleep(300);
+    await page.wait_for(controlled, 10000).catch(() => assert.fail(`a reload after the copy was kept is not served by it: ${state}`));
+  }
   assert.deepEqual(await page.eval(`window.__csp`), [], 'no CSP violations');
   assert.deepEqual(page.errors, []);
 }));

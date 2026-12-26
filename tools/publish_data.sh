@@ -21,7 +21,7 @@ git fetch -q origin develop
 git merge-base --is-ancestor HEAD origin/develop || { echo "push this commit to develop first (the next deploy republishes develop's data)" >&2; exit 1; }
 
 cargo test --quiet --locked --test library_test --test catalog_test
-python3 -m unittest -q tests/harvest_library_test.py
+cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

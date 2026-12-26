@@ -22,6 +22,7 @@ pub mod storage;
 pub mod sync;
 pub mod tempo;
 pub mod timing;
+pub mod timing_report;
 pub mod tip;
 pub mod types;
 pub mod youtube;

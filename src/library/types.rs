@@ -3,7 +3,7 @@ use serde::Deserialize;
 use crate::search::search_key;
 use crate::types::Song;
 
-/// `assets/library.json`, written by `tools/harvest_library.py`: every official karaoke upload of each label.
+/// `assets/library.json`, written by the harvester (`tools/ktv-tools`, `--bin harvest_library`): every official karaoke upload of each label.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LibraryFile {
     pub channels: Vec<LibraryChannel>,
@@ -17,7 +17,7 @@ pub struct LibraryChannel {
     /// Every song's genre, for a label that keeps to one (Smallroom: Indie).
     #[serde(default)]
     pub genre: Option<String>,
-    /// Per-song genre by karaoke video id, from the label channel its official video is on (tools/match_mv.py).
+    /// Per-song genre by karaoke video id, from the label channel its official video is on (tools/ktv-tools, --bin match_mv).
     #[serde(default)]
     pub genres: std::collections::HashMap<String, String>,
     /// A fan or MIDI karaoke channel, not the label's: shown as "Unofficial", only for songs no label has.

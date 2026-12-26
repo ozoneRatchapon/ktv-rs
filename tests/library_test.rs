@@ -12,7 +12,7 @@ const MV_GUIDES_JSON: &str = include_str!("../assets/mv_guides.json");
 
 /// Parsed once and leaked, as the app keeps it for the page's life (guides first, as the app installs them).
 static BOOK: LazyLock<&'static Songbook> = LazyLock::new(|| {
-    library::install_guides(MV_GUIDES_JSON).expect("assets/mv_guides.json must match MvGuide entries");
+    library::install_guides(MV_GUIDES_JSON, None).expect("assets/mv_guides.json must match MvGuide entries");
     Box::leak(Box::new(Songbook::new(library::parse(LIBRARY_JSON).expect("assets/library.json must parse"))))
 });
 static SONGS: LazyLock<&'static [Song]> = LazyLock::new(|| lib().songs());

@@ -9,5 +9,5 @@ mod types;
 
 pub use index::song_index;
 pub use load::{install, install_with_extras, is_unofficial, loaded, parse, parse_with_extras, unofficial_channels, ID_PREFIX};
-pub use mv::{auto_timed, guides, install_guides, suggested_video, timed_guide, MvGuide};
+pub use mv::{auto_timed, guides, install_guides, parse_guides, suggested_video, timed_guide, MvGuide};
 pub use types::{Library, LibraryChannel, LibraryFile, LibraryRow, Songbook};
