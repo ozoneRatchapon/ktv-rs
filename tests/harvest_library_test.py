@@ -351,6 +351,28 @@ class FailedListings(unittest.TestCase):
                                         ["bbbbbbbbbbb", 79002, 200, "เพลงบี", "ศิลปินบี", ""]])
 
 
+class RustPort(unittest.TestCase):
+    """tools/ktv-tools (harvest_library) runs the weekly refresh now; this file stays for tools/match_mv.py until that
+    is ported too. Both replay the same sampled listing to the same bytes, so the two channel lists cannot drift."""
+
+    def test_replay_matches_the_golden_output(self):
+        import shutil
+        import subprocess
+        import tempfile
+        here = os.path.dirname(os.path.abspath(__file__))
+        fixture = os.path.join(here, "..", "tools", "ktv-tools", "tests", "fixtures", "harvest")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "root")
+            shutil.copytree(os.path.join(fixture, "root"), root)
+            subprocess.run([sys.executable, os.path.join(here, "..", "tools", "harvest_library.py"), "--skip-embed-check",
+                            "--listings", os.path.join(fixture, "listing.tsv")], env={**os.environ, "KTV_ROOT": root},
+                           check=True, capture_output=True)
+            for written, expected in (("assets/library.json", "library.json"), ("tools/retired_codes.json", "retired_codes.json")):
+                with open(os.path.join(root, written), encoding="utf-8") as got, \
+                        open(os.path.join(fixture, "expected", expected), encoding="utf-8") as want:
+                    self.assertTrue(got.read() == want.read(), f"{written} differs from the golden output")
+
+
 class Guides(unittest.TestCase):
     def test_guides_of_songs_that_left_are_dropped(self):
         from harvest_library import prune_guides

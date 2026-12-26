@@ -3,7 +3,7 @@ use serde::Deserialize;
 use crate::search::search_key;
 use crate::types::Song;
 
-/// `assets/library.json`, written by `tools/harvest_library.py`: every official karaoke upload of each label.
+/// `assets/library.json`, written by the harvester (`tools/ktv-tools`, `--bin harvest_library`): every official karaoke upload of each label.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LibraryFile {
     pub channels: Vec<LibraryChannel>,

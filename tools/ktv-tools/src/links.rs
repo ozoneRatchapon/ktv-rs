@@ -72,7 +72,7 @@ pub fn all_links(
 
 const FIX_HINT: &str = "\nFix: **karaoke / guide** — replace the video in `assets/catalog.json` (guide: re-time it with the \
 in-app Guide Timing Tools and paste its Copy JSON, or remove `guide` so the song falls back to karaoke \
-audio). **library** — re-run `python3 tools/harvest_library.py` (it drops videos that no longer embed; \
+audio). **library** — re-run `cargo run --release --bin harvest_library` (it drops videos that no longer embed; \
 their codes are retired). **mv** — re-run `python3 tools/match_mv.py` (a timed entry must be removed \
 or re-timed by hand in `assets/mv_guides.json`).";
 

@@ -1,7 +1,7 @@
 name: Library refresh
 
-# Weekly (plan 006 D3): list every label channel again (metadata only, `yt-dlp --flat-playlist`, as
-# tools/harvest_library.py always did; nothing is downloaded), keep the songbook data checks green, and open a pull
+# Weekly (plan 006 D3): list every label channel again (metadata only, `yt-dlp --flat-playlist`, with the Rust
+# harvester in tools/ktv-tools; nothing is downloaded), keep the songbook data checks green, and open a pull
 # request into develop with what changed. Merging it, then tools/publish_data.sh (or the next release), puts the new
 # songs live. Nothing here touches prod.
 on:
@@ -27,9 +27,25 @@ jobs:
         with:
           ref: develop
       - run: python3 -m pip install --quiet --upgrade yt-dlp
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            .
+            tools/ktv-tools
+      # The listing is kept as a run artifact: a refresh that looks wrong can be replayed locally (--listings)
       - name: Harvest
-        run: python3 tools/harvest_library.py 2> harvest.log || { cat harvest.log; exit 1; }
+        run: |
+          cargo run --quiet --locked --release --manifest-path tools/ktv-tools/Cargo.toml --bin harvest_library -- \
+            --dump-listings "$RUNNER_TEMP/listings.tsv" 2> harvest.log || { cat harvest.log; exit 1; }
       - run: cat harvest.log
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: listings
+          path: ${{ runner.temp }}/listings.tsv
+          retention-days: 30
       # The songs the owner approved from requests live in R2 only (worker/requests.js): keep a copy in git, so a lost
       # or damaged object can be restored (the deploy puts it back when R2 has none)
       - name: Back up approved requests
@@ -40,12 +56,10 @@ jobs:
             echo "no approved requests published yet"
           fi
       - name: Songbook data checks
-        run: python3 -m unittest discover -s tests -p "*_test.py"
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - run: cargo test --quiet --locked --test library_test --test catalog_test
+        run: |
+          python3 -m unittest discover -s tests -p "*_test.py"
+          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test
+          cargo test --quiet --locked --test library_test --test catalog_test
       - name: Pull request when the library changed
         env:
           GH_TOKEN: ${{ github.token }}

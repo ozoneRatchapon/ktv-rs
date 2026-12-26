@@ -2,7 +2,8 @@
 
 Two files:
 - [`assets/library.json`](../assets/library.json): the **full library**, every official karaoke upload of each label's
-  channel, generated. Refresh it (new uploads, removed videos) with `python3 tools/harvest_library.py`: it reads channel
+  channel, generated. Refresh it (new uploads, removed videos) with `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin harvest_library`
+  (the weekly Library refresh workflow runs it too; `--dump-listings FILE` saves what it read, `--listings FILE` replays it): it reads channel
   metadata with `yt-dlp --flat-playlist` (nothing downloaded), parses titles, skips longplays/medleys/"with vocals"
   uploads, checks every video is embeddable, and keeps each video's keypad code (when a label re-uploads a song, the
   upload that already has a code stays). A code whose video leaves the library
@@ -73,4 +74,5 @@ Then `cargo test --test library_test` (entries must be library songs; timed ones
 
 The same run tags library songs with a **genre** where the label decides it (`GENRE_BY_CHANNEL` in the tool: GRAMMY
 GOLD → Luk Thung, Genierock → Rock) and writes it to `assets/library.json` (`genres` per channel; a label-wide
-`genre` such as Smallroom's Indie comes from `CHANNELS` in `tools/harvest_library.py`). A re-harvest keeps them.
+`genre` such as Smallroom's Indie comes from `CHANNELS` in `tools/ktv-tools/src/harvest/channels.rs`, mirrored in `tools/harvest_library.py` while
+`tools/match_mv.py` still reads it). A re-harvest keeps them.

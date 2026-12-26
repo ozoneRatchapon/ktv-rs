@@ -6,6 +6,7 @@ license = "AGPL-3.0-only"
 description = "Maintainer tools for the KTV songbook (link-rot check, search aliases). Standalone: not part of the wasm app."
 
 [dependencies]
+indexmap = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 # preserve_order keeps catalog.json's key order when the aliases are written back

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Build assets/library.json: every official karaoke upload from the labels' own channels.
 
+Superseded by the Rust port, which the weekly refresh runs:
+  cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin harvest_library
+This file stays while tools/match_mv.py imports CHANNELS and to_json from it; tests/harvest_library_test.py
+(RustPort) keeps both writing the same bytes from the same listing. Change a channel in both places.
+
 Reads video metadata only (id, title, length) with `yt-dlp --flat-playlist`; nothing is downloaded.
 Each title is parsed into song title / artist (and GMM's romanised title as a search alias). Longplays,
 medleys and titles that do not parse are skipped, as are videos already in the curated
@@ -12,7 +17,10 @@ Keypad codes are stable: a video keeps the code it got in the previous assets/li
 videos take the next free code in their channel's range. A code whose video leaves the library is recorded
 in tools/retired_codes.json and never given out again, so a keypad code always means one song.
 
-Usage: python3 tools/harvest_library.py [--skip-embed-check]
+Usage: python3 tools/harvest_library.py [--skip-embed-check] [--dump-listings FILE | --listings FILE]
+  --dump-listings FILE  also write what yt-dlp listed (channel, id, seconds, title per line, tab-separated)
+  --listings FILE       read that file instead of asking YouTube (a replay, for comparing with the Rust port)
+  KTV_ROOT=DIR          read and write DIR/assets/... and DIR/tools/retired_codes.json instead of this repo's
 """
 import json
 import os
@@ -24,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from oembed import status  # noqa: E402  (oEmbed: 200 = public + embeddable)
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.environ.get("KTV_ROOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CATALOG = os.path.join(ROOT, "assets", "catalog.json")
 LIBRARY = os.path.join(ROOT, "assets", "library.json")
 GUIDES = os.path.join(ROOT, "assets", "mv_guides.json")  # karaoke video id -> original-vocal guide (tools/match_mv.py)
@@ -346,6 +354,20 @@ CHANNELS = [
 ]
 
 
+def arg_value(flag):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
+
+
+def read_listings(path):
+    """A --dump-listings file: channel name -> [(id, seconds, title)] in listing order."""
+    by_channel = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f.read().splitlines():
+            name, vid, secs, title = line.split("\t", 3)
+            by_channel.setdefault(name, []).append((vid, int(secs), title))
+    return by_channel
+
+
 def list_videos(channel):
     """A channel's uploads or playlist (`url`), and/or pinned single videos (`videos`). A video yt-dlp cannot read
     (a single watch page is often refused to a datacenter address) is left out, not fatal: `harvest` keeps a
@@ -359,6 +381,14 @@ def list_videos(channel):
             print(f"  {line[:200]}", file=sys.stderr)
     rows = [line.split("\t", 2) for line in done.stdout.splitlines() if line.count("\t") >= 2]
     return [(vid, int(float(secs)), title) for vid, secs, title in rows if secs not in ("NA", "None")]
+
+
+def listed_videos(channel, replay, dump):
+    """`list_videos`, or the channel's rows of a replayed listing; a dump file gets every row read."""
+    rows = replay.get(channel["name"], []) if replay is not None else list_videos(channel)
+    if dump is not None:
+        dump.writelines(f"{channel['name']}\t{vid}\t{secs}\t{title}\n" for vid, secs, title in rows)
+    return rows
 
 
 # A channel that comes back with fewer than this share of its songs is a failed listing, not a label deleting them
@@ -376,10 +406,11 @@ def song_key(title, artist):
     return re.sub(r"\W+", "", f"{title}|{artist}".lower())
 
 
-def harvest(channel, curated_ids, old_codes, check_embed, old_rows=None):
-    """`old_rows`: the channel's rows in the previous library (video id -> row), for pinned videos not read now."""
+def harvest(channel, curated_ids, old_codes, check_embed, old_rows=None, listed=None):
+    """`old_rows`: the channel's rows in the previous library (video id -> row), for pinned videos not read now.
+    `listed`: the channel's listing when the caller already has it."""
     songs, skipped = [], 0
-    listed = list_videos(channel)
+    listed = list_videos(channel) if listed is None else listed
     seen = {vid for vid, _, _ in listed}
     for vid in (v for v in channel.get("videos", []) if v not in seen and v in (old_rows or {})):
         row = old_rows[vid]
@@ -507,7 +538,13 @@ def main():
         old_genres = {ch["name"]: ch.get("genres", {}) for ch in previous}
     check_embed = "--skip-embed-check" not in sys.argv
     old_rows = {ch["name"]: {row[0]: row for row in ch["songs"]} for ch in previous} if os.path.exists(LIBRARY) else {}
-    library = {"channels": [harvest(ch, curated_ids, old_codes, check_embed, old_rows.get(ch["name"])) for ch in CHANNELS]}
+    replay = read_listings(arg_value("--listings")) if arg_value("--listings") else None
+    dump_path = arg_value("--dump-listings")
+    dump = open(dump_path, "w", encoding="utf-8") if dump_path else None
+    library = {"channels": [harvest(ch, curated_ids, old_codes, check_embed, old_rows.get(ch["name"]), listed_videos(ch, replay, dump))
+                            for ch in CHANNELS]}
+    if dump is not None:
+        dump.close()
     for ch in library["channels"]:
         check_shrink(ch["name"], len(old_rows.get(ch["name"], {})), len(ch["songs"]))
     drop_covered(library, curated)

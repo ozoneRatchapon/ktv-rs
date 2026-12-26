@@ -57,7 +57,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
 
   ktv-tools:
-    name: Maintainer tools (link check, aliases) tests + clippy
+    name: Maintainer tools (harvester, link check, aliases) tests + clippy
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     defaults:
