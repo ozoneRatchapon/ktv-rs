@@ -5,3 +5,5 @@ pub mod guides;
 pub mod listing;
 pub mod matching;
 pub mod run;
+pub mod songs;
+pub mod songs_run;

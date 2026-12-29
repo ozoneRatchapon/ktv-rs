@@ -56,9 +56,11 @@ mute / solo / volume, speed and key, A-B loop, duet turns.
 
 - [x] Q1 Score it: `stems eval` on the 50 MUSDB18 test clips, SDR per stem (stems/bench/001_separation.md).
 - [x] Q2 Vocals overlap 2 by default; Demucs drums / bass whenever loaded; `--best-vocals` (Mel-Band RoFormer) (v0.52.0).
-- [ ] Q3 Lead / backing: no ground truth in MUSDB18. MoisesDB (240 songs, CC BY-NC-SA 4.0, download after a form at
+- [x] Q3 Lead / backing: no ground truth in MUSDB18. MoisesDB (240 songs, CC BY-NC-SA 4.0, download after a form at
   music.ai/research, so the owner fetches it) has lead male / lead female / background vocals, guitar and piano as
   separate tracks: add a MoisesDB reader to `stems eval` (Rust) and score lead, backing, guitar and piano.
+  Scored 2026-12-30 (stems/bench/002_moisesdb.md): guitar 4.6 dB, piano 2.6, backing only 0.1 (the lead / backing model
+  is the limit). The 89 GB zip is not needed again unless another model is compared.
 - [ ] Q3b Speed before distilling: int8 / fp16 RoFormer through ONNX Runtime. Distilling RoFormer into a smaller
   student (Rust training with burn or candle on its own outputs) only if that is not enough: GPU-days of training.
 - [ ] Q4 Faster RoFormer (Core ML compiles it for 1.5-2 min and its compiled cache fails; try a newer ORT or the

@@ -104,6 +104,11 @@ fn wanted(row: &Row) -> Wanted {
     }
 }
 
+/// The labels' own channels, as (listing name, url)
+pub(super) fn original_channels() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SOURCES.iter().flat_map(|s| s.originals.iter().copied())
+}
+
 fn originals(source: &Source, cache: Option<&Path>) -> Result<Pool, String> {
     let mut videos = Vec::new();
     for (name, url) in source.originals {
@@ -123,7 +128,7 @@ fn originals(source: &Source, cache: Option<&Path>) -> Result<Pool, String> {
 }
 
 /// Whether each video still plays in the app (`Unreachable` = network trouble: unknown)
-fn statuses(ids: &[&str], check: bool) -> Vec<LinkStatus> {
+pub(super) fn statuses(ids: &[&str], check: bool) -> Vec<LinkStatus> {
     match check {
         true => par_map(ids, 16, |id| crate::oembed::status(id)),
         false => vec![LinkStatus::Ok; ids.len()],

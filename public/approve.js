@@ -6,7 +6,7 @@
 const KEY_STORE = 'ktv.admin_key';
 const TIMINGS_PATH = '/api/admin/timings';
 const VIDEOS_PATH = '/api/admin/videos';
-const REASONS = { rights: 'Copyright problem', broken: 'Does not play', wrong: 'Wrong song or bad quality' };
+const REASONS = { rights: 'Copyright problem', broken: 'Does not play', wrong: 'Wrong song or bad quality', karaoke: 'Karaoke wanted' };
 /** Well into the first verse: where the owner compares the two videos */
 const KARAOKE_SECS = 45;
 
@@ -123,6 +123,22 @@ function main() {
             video_button('hide', v, 'Hide', 'hide', `Hidden: ${v.title}`),
             video_button('dismiss', v, 'Dismiss', 'secondary', 'Dismissed.')));
 
+    // A song with only its MV that singers asked for: the owner looks for a karaoke upload and pastes its link, which
+    // then waits under "Waiting" like any request
+    const wanted_item = (v) => {
+        const link = element('input', { type: 'text', placeholder: 'Karaoke link (YouTube)', name: `karaoke_${v.id}` });
+        const add = element('button', { type: 'button', textContent: 'Add link' });
+        add.addEventListener('click', () => act_on('/api/song_request', { url: link.value }, 'Link added: approve it under Waiting.'));
+        const query = encodeURIComponent(`${v.title} ${v.artist} karaoke`);
+        return element('li', { className: 'request', dataset: { id: v.id } },
+            element('p', { className: 'video', textContent: `#${v.code} ${video_name(v)}` }),
+            element('p', { className: 'tag', textContent: `${REASONS.karaoke} ×${v.reasons.karaoke}` }),
+            element('p', { className: 'muted' }, element('a', { href: `https://www.youtube.com/results?search_query=${query}`, target: '_blank', rel: 'noopener', textContent: 'Find a karaoke upload ↗' })),
+            link,
+            element('div', { className: 'row' }, add, video_button('dismiss', v, 'Dismiss', 'secondary', 'Dismissed.')));
+    };
+    const only_wished = (v) => Object.keys(v.reasons).every((reason) => reason === 'karaoke');
+
     const hidden_item = (v) => element('li', { dataset: { id: v.id } },
         element('span', { className: 'code', textContent: `#${v.code}` }),
         element('span', { className: 'grow', textContent: video_name(v) }),
@@ -131,9 +147,13 @@ function main() {
     const load_videos = async () => {
         const { status, data } = await call('GET', null, VIDEOS_PATH);
         if (status !== 200) return say(`Could not load the video reports (${data.error ?? status}).`, true);
-        $('reports').replaceChildren(...data.pending.map(report_item));
+        const wanted = data.pending.filter(only_wished).sort((a, b) => b.reasons.karaoke - a.reasons.karaoke);
+        const problems = data.pending.filter((v) => !only_wished(v));
+        $('wanted').replaceChildren(...wanted.map(wanted_item));
+        $('wanted_count').textContent = `(${wanted.length})`;
+        $('reports').replaceChildren(...problems.map(report_item));
         $('hidden_songs').replaceChildren(...[...data.hidden].reverse().map(hidden_item));
-        $('reports_count').textContent = `(${data.pending.length})`;
+        $('reports_count').textContent = `(${problems.length})`;
         $('hidden_count').textContent = `(${data.hidden.length})`;
     };
 

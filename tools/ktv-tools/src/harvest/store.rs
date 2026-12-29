@@ -23,6 +23,8 @@ pub struct Paths {
     pub library: PathBuf,
     /// karaoke video id -> original-vocal guide (`match_mv`)
     pub guides: PathBuf,
+    /// Songs with only an official MV (`mv_songs`)
+    pub mv_songs: PathBuf,
     /// {"code": "youtube id it belonged to"}
     pub retired: PathBuf,
 }
@@ -33,6 +35,7 @@ impl Paths {
             catalog: root.join("assets").join("catalog.json"),
             library: root.join("assets").join("library.json"),
             guides: root.join("assets").join("mv_guides.json"),
+            mv_songs: root.join("assets").join("mv_songs.json"),
             retired: root.join("tools").join("retired_codes.json"),
         }
     }
@@ -87,6 +90,7 @@ pub fn read_library(path: &Path) -> Result<Vec<LibraryChannel>, String> {
                     .get("unofficial")
                     .and_then(Value::as_bool)
                     .unwrap_or_default(),
+                mv: ch.get("mv").and_then(Value::as_bool).unwrap_or_default(),
                 genres: ch
                     .get("genres")
                     .and_then(Value::as_object)
@@ -173,6 +177,9 @@ pub fn library_json(library: &[LibraryChannel]) -> String {
             );
             if ch.unofficial {
                 head.push_str(",\"unofficial\":true");
+            }
+            if ch.mv {
+                head.push_str(",\"mv\":true");
             }
             if let Some(genre) = ch.genre.as_deref().filter(|g| !g.is_empty()) {
                 head.push_str(&format!(",\"genre\":{}", compact(&genre)));

@@ -50,6 +50,7 @@ const _: Asset = asset!("/assets/ktv_sync.js", AssetOptions::js().with_static_he
 const _: Asset = asset!("/assets/ktv_keys.js", AssetOptions::js().with_static_head(true));
 // The full songbook and its songs' original-vocal guides, fetched after the first paint (content-hashed, so cached for good)
 const LIBRARY_JSON: Asset = asset!("/assets/library.json");
+const MV_SONGS_JSON: Asset = asset!("/assets/mv_songs.json");
 const MV_GUIDES_JSON: Asset = asset!("/assets/mv_guides.json");
 /// Volume change per tap on a phone remote (a phone is tapped less often than a key is pressed).
 const PHONE_VOLUME_STEP: i32 = 10;
@@ -170,14 +171,21 @@ fn App() -> Element {
     use_future(move || async move {
         use app::data_source::{install_first, published_url};
         // With the songs the owner approved from requests (extras.json: R2 only, never bundled)
-        let (guides, json, extras, timings, hidden) = futures_util::future::join5(
+        let mv_songs = async {
+            // Songs with only an MV: the published list, else the bundled one
+            match app::browser::fetch_text(&published_url("mv_songs.json")).await {
+                Some(text) => Some(text),
+                None => app::browser::fetch_text(&MV_SONGS_JSON.to_string()).await,
+            }
+        };
+        let published = async { futures_util::future::join5(
             app::browser::fetch_text(&published_url("mv_guides.json")),
             app::browser::fetch_text(&published_url("library.json")),
             app::browser::fetch_text(&published_url("extras.json")),
             app::browser::fetch_text(&published_url("timings.json")),
             app::browser::fetch_text(&published_url("hidden.json")),
-        )
-        .await;
+        ).await };
+        let ((guides, json, extras, timings, hidden), mv_songs) = futures_util::future::join(published, mv_songs).await;
         // Songs the owner hid (a rights problem, a dead video) leave the curated catalog too
         let hidden = library::hidden_ids(hidden.as_deref());
         if !hidden.is_empty() {
@@ -190,7 +198,8 @@ fn App() -> Element {
             dioxus::logger::tracing::warn!("no original-vocal guides");
         }
         let bundled_library = LIBRARY_JSON.to_string();
-        let install = |text: &str| library::install_with_extras(text, extras.as_deref(), &hidden);
+        let add = library::Additions { approved: extras.as_deref(), mv_songs: mv_songs.as_deref(), hidden };
+        let install = |text: &str| library::install_with(text, &add);
         if let Some(loaded) = install_first("library.json", json, &bundled_library, install).await {
             song_library.set(loaded);
         }
@@ -239,7 +248,8 @@ fn App() -> Element {
         let queued_ids: HashSet<String> = queue.read().iter().map(|it| it.song.id.clone()).collect();
         let curr_id = current_song().map(|c| c.song.id);
         let songs = catalog.read();
-        let candidates = songs.iter().chain(song_library().songs());
+        // Auto-DJ plays karaoke only: an MV is a singer's own choice
+        let candidates = songs.iter().chain(song_library().songs().iter().filter(|s| !library::is_mv_only(&s.channel)));
         anticipator.read().sleep_compute(candidates, &queued_ids, curr_id.as_deref(), 4)
     });
 

@@ -80,6 +80,8 @@ pub struct LibraryChannel {
     pub intro_skip_secs: u64,
     pub genre: Option<String>,
     pub unofficial: bool,
+    /// Official MVs of songs with no karaoke yet (assets/mv_songs.json only)
+    pub mv: bool,
     /// Per-song genres from `match_mv`: (video id, genre value)
     pub genres: Vec<(String, Value)>,
     pub songs: Vec<Row>,

@@ -10,10 +10,13 @@ pub enum Reason {
     Rights,
     Broken,
     Wrong,
+    /// Nothing is wrong: the song has only its MV, and someone wants to sing it (plan 009)
+    Karaoke,
 }
 
 impl Reason {
-    pub const ALL: [Self; 3] = [Self::Rights, Self::Broken, Self::Wrong];
+    /// What a singer can pick under "Report video"
+    pub const PROBLEMS: [Self; 3] = [Self::Rights, Self::Broken, Self::Wrong];
 
     /// The name the Worker knows (`REASONS`).
     pub fn key(self) -> &'static str {
@@ -21,6 +24,7 @@ impl Reason {
             Self::Rights => "rights",
             Self::Broken => "broken",
             Self::Wrong => "wrong",
+            Self::Karaoke => "karaoke",
         }
     }
 
@@ -29,6 +33,7 @@ impl Reason {
             Self::Rights => "Copyright problem",
             Self::Broken => "Does not play",
             Self::Wrong => "Wrong song or bad quality",
+            Self::Karaoke => "Ask for karaoke",
         }
     }
 }

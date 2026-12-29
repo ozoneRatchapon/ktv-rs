@@ -619,7 +619,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/timings.json']);
+  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/mv_songs.json', '/api/data/timings.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
@@ -1178,6 +1178,31 @@ test('report video: the owner hides a reported song from every screen on /approv
   await page.eval(`${hidden}.querySelector('.show').click()`);
   await page.wait_for(`!${hidden}`);
   await forget();
+}));
+
+test('a song with only its MV is found, marked, and can be asked for; the owner sees the wish on /approve', () => with_page({}, async (page) => {
+  const owner = !!process.env.KTV_ADMIN_KEY;
+  const video = '8yBFm0EKHvk';
+  const row = JSON.parse(readFileSync(new URL('../../assets/mv_songs.json', import.meta.url), 'utf8')).channels[0].songs.find((s) => s[0] === video);
+  const admin = (action) => fetch(new URL('/api/admin/videos', app_url), {
+    method: 'POST', headers: { authorization: `Bearer ${process.env.KTV_ADMIN_KEY}` }, body: JSON.stringify({ action, id: video }) });
+  if (owner) await admin('dismiss');
+  await page.wait_for(`parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 12000`);
+  await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = '${row[1]}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.wait_for(`document.querySelector('.song-card .song-code-tag')?.textContent === '#${row[1]}'`);
+  assert.equal(await page.eval(`document.querySelector('.song-card .mv-badge').textContent`), 'MV · no karaoke yet');
+  await page.eval(`document.querySelector('.song-card .play-now').click()`);
+  await page.wait_for(`!!document.querySelector('.want-karaoke button')`);
+  if (!owner) return;
+  await page.eval(`document.querySelector('.want-karaoke button').click()`);
+  await page.wait_for(`document.querySelector('.want-karaoke [role=status]')?.textContent === '✓ Sent to the owner'`);
+  assert.equal(await page.eval(`document.querySelector('button.report-video')?.textContent`), 'Report video', 'a problem can still be reported');
+  await page.send('Page.navigate', { url: new URL(`/approve#key=${process.env.KTV_ADMIN_KEY}`, app_url).href });
+  const item = `document.querySelector('#wanted li[data-id="${video}"]')`;
+  await page.wait_for(`!!${item}`);
+  assert.match(await page.eval(`${item}.textContent`), /Karaoke wanted ×1/);
+  assert.equal(await page.eval(`document.querySelector('#reports li[data-id="${video}"]')`), null, 'not among the problems');
+  await admin('dismiss');
 }));
 
 test('favourites and recently sung shelves', () => with_page({}, async (page) => {

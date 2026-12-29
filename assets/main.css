@@ -3323,6 +3323,13 @@ details.tuning-score {
     text-decoration: line-through;
 }
 
+/* Only the official MV: no karaoke upload yet */
+.unofficial-badge.mv-badge {
+    color: #a5b4fc;
+    border-color: rgba(165, 180, 252, 0.45);
+    background: rgba(165, 180, 252, 0.08);
+}
+
 /* A fan or MIDI karaoke upload (no official karaoke of the song yet) */
 .unofficial-badge {
     font-size: 10px;

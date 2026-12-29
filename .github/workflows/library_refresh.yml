@@ -41,6 +41,12 @@ jobs:
           cargo run --quiet --locked --release --manifest-path tools/ktv-tools/Cargo.toml --bin harvest_library -- \
             --dump-listings "$RUNNER_TEMP/listings.tsv" 2> harvest.log || { cat harvest.log; exit 1; }
       - run: cat harvest.log
+      # After the harvest: a song that got its karaoke leaves this list. A label that cannot be listed today must not
+      # stop the karaoke refresh: the old list stays
+      - name: Songs with only an official MV
+        run: |
+          cargo run --quiet --locked --release --manifest-path tools/ktv-tools/Cargo.toml --bin mv_songs 2>&1 | tee -a harvest.log \
+            || { echo "::warning::mv_songs failed, keeping the old list"; git checkout -- assets/mv_songs.json tools/retired_codes.json; }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: listings
@@ -59,21 +65,21 @@ jobs:
           done
       - name: Songbook data checks
         run: |
-          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test
+          cargo test --quiet --locked --manifest-path tools/ktv-tools/Cargo.toml --test harvest_test --test mv_test --test mv_songs_test
           cargo test --quiet --locked --test library_test --test catalog_test
       - name: Pull request when the library changed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git add -N tools/*_backup.json 2>/dev/null || true
-          if [ -z "$(git status --porcelain -- assets/library.json assets/mv_guides.json tools)" ]; then echo "no change"; exit 0; fi
+          if [ -z "$(git status --porcelain -- assets/library.json assets/mv_guides.json assets/mv_songs.json tools)" ]; then echo "no change"; exit 0; fi
           branch="chore/library-refresh-$(date -u +%Y%m%d)"
           added=$(git diff -U0 -- assets/library.json | grep -c '^+    \[' || true)
           removed=$(git diff -U0 -- assets/library.json | grep -c '^-    \[' || true)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add assets/library.json assets/mv_guides.json tools/retired_codes.json
+          git add assets/library.json assets/mv_guides.json assets/mv_songs.json tools/retired_codes.json
           for backup in tools/*_backup.json; do [ -f "$backup" ] && git add "$backup"; done
           git commit -q -m "chore: weekly library refresh (+$added / -$removed rows)"
           git push -q --force origin "$branch"
