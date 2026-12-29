@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.70.0] - 2026-12-30
+## [0.70.0] - 2026-12-30 (`44dbebef`)
 ### Added
 - **4,875 more songs can be found** (plan 009): songs with an official MV but no karaoke upload yet, from 13 label channels (GMM's six, RS, Smallroom, What The Duck, SpicyDisc, LOVEiS, TERO, BOXX). They are marked **MV · no karaoke yet**, come after karaoke in search and are never picked by Auto-DJ. The singer's voice is on them, and often no lyrics.
 - **Ask for karaoke** in the player while such a song plays: the owner sees the most wanted songs on **/approve**, finds a karaoke upload and pastes its link there.
