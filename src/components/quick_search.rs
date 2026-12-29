@@ -60,6 +60,13 @@ pub fn QuickSearch(
                         span { class: "song-code-tag", "#{song.code}" }
                         span { class: "quick-search-title", lang: "th", "{song.title}" }
                         span { class: "quick-search-artist", lang: "th", "{song.artist}" }
+                        if crate::library::is_mv_only(&song.channel) {
+                            span {
+                                class: "unofficial-badge mv-badge",
+                                title: "Only the official MV so far: the singer's voice is on it, and often no lyrics. Play it to ask for a karaoke version",
+                                "MV · no karaoke yet"
+                            }
+                        }
                         if crate::library::is_unofficial(&song.channel) {
                             span { class: "unofficial-badge", "Unofficial" }
                         }

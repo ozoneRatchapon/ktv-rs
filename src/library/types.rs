@@ -23,6 +23,10 @@ pub struct LibraryChannel {
     /// A fan or MIDI karaoke channel, not the label's: shown as "Unofficial", only for songs no label has.
     #[serde(default)]
     pub unofficial: bool,
+    /// The labels' own MVs of songs with no karaoke upload yet (`assets/mv_songs.json`, plan 009): original voice,
+    /// mostly without lyrics.
+    #[serde(default)]
+    pub mv: bool,
     pub songs: Vec<LibraryRow>,
 }
 

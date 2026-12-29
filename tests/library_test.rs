@@ -273,19 +273,50 @@ fn unofficial_channels_are_marked_and_can_be_left_out() {
     assert!(app::types::AppSettings::default().hidden_labels().is_empty());
 }
 
+fn approved(text: Option<&str>) -> app::library::Additions<'_> {
+    app::library::Additions { approved: text, ..Default::default() }
+}
+
+#[test]
+fn mv_songs_keep_to_their_codes_and_have_no_karaoke_in_the_library() {
+    let file: app::library::LibraryFile = serde_json::from_str(include_str!("../assets/mv_songs.json")).expect("mv_songs.json");
+    let mut taken: HashSet<String> = SONGS.iter().chain(builtin_catalog()).flat_map(|s| [s.code.clone(), s.youtube_id.clone()]).collect();
+    assert!(file.channels.iter().all(|c| c.mv && !c.unofficial));
+    let rows: Vec<_> = file.channels.iter().flat_map(|c| &c.songs).collect();
+    assert!(rows.len() > 1000, "the list looks truncated: {}", rows.len());
+    for app::library::LibraryRow(id, code, secs, title, artist, _) in rows {
+        assert!((21001..=29999).contains(code), "{id}: code {code}");
+        assert!(taken.insert(code.to_string()) && taken.insert(id.clone()), "{id} / {code} taken");
+        assert!(is_youtube_id(id) && (120..=600).contains(secs) && !title.is_empty() && !artist.is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn mv_songs_come_last_are_marked_and_leave_when_a_request_brings_the_karaoke() {
+    let library = r#"{"channels":[{"name":"Label","intro_skip_secs":0,"songs":[["aaaaaaaaaaa",30001,200,"หนึ่ง","ก",""]]}]}"#;
+    let extras = r#"{"channels":[{"name":"Requested","intro_skip_secs":0,"songs":[["bbbbbbbbbbb",85001,0,"สอง","ข",""]]}]}"#;
+    let mvs = r#"{"channels":[{"name":"MVs","intro_skip_secs":0,"mv":true,"songs":[["ccccccccccc",21001,200,"สอง","ข",""],["ddddddddddd",21002,200,"สาม","ค",""]]}]}"#;
+    let add = app::library::Additions { approved: Some(extras), mv_songs: Some(mvs), ..Default::default() };
+    let songs = app::library::parse_with(library, &add).unwrap();
+    assert_eq!(songs.iter().map(|s| s.code.as_str()).collect::<Vec<_>>(), ["30001", "85001", "21002"]);
+    assert!(app::library::is_mv_only("MVs") && !app::library::is_mv_only("Label"));
+    let index = app::library::song_index(&songs);
+    assert_eq!(index.lines().map(|l| l.split('\t').count()).collect::<Vec<_>>(), [4, 4, 5], "the phone page tells an MV from karaoke");
+}
+
 #[test]
 fn approved_requests_join_after_the_library_once_and_bad_extras_are_ignored() {
     let library = r#"{"channels":[{"name":"Label","intro_skip_secs":0,"songs":[["aaaaaaaaaaa",1001,200,"เพลงหนึ่ง","ศิลปิน",""]]}]}"#;
     let extras = r#"{"channels":[
         {"name":"Requested","intro_skip_secs":0,"songs":[["aaaaaaaaaaa",85001,0,"ซ้ำ","x",""]]},
         {"name":"Requested (unofficial)","intro_skip_secs":0,"unofficial":true,"songs":[["bbbbbbbbbbb",85002,0,"เพลงขอ","วง",""]]}]}"#;
-    let songs = app::library::parse_with_extras(library, Some(extras), &HashSet::new()).unwrap();
+    let songs = app::library::parse_with(library, &approved(Some(extras))).unwrap();
     let ids: Vec<(&str, &str)> = songs.iter().map(|s| (s.youtube_id.as_str(), s.code.as_str())).collect();
     assert_eq!(ids, [("aaaaaaaaaaa", "1001"), ("bbbbbbbbbbb", "85002")], "the library's own copy wins; the request joins last");
     assert_eq!(songs[1].channel, "Requested (unofficial)");
     assert!(app::library::is_unofficial("Requested (unofficial)"));
-    assert_eq!(app::library::parse_with_extras(library, Some("{oops"), &HashSet::new()).unwrap().len(), 1);
-    assert_eq!(app::library::parse_with_extras(library, None, &HashSet::new()).unwrap().len(), 1);
+    assert_eq!(app::library::parse_with(library, &approved(Some("{oops"))).unwrap().len(), 1);
+    assert_eq!(app::library::parse_with(library, &approved(None)).unwrap().len(), 1);
 }
 
 #[test]

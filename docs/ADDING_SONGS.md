@@ -47,6 +47,13 @@ cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin link_check 
 cargo test --test catalog_test           # unique ids/codes, known category, valid ids, intro < duration
 ```
 
+## Songs with only an MV
+
+`assets/mv_songs.json` (codes 21001-29999) lists songs that have an official MV and no karaoke upload yet. It is written by
+`cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin mv_songs -- [--cache DIR]`; do not edit it by hand. Run it after
+`harvest_library`, so a song that got its karaoke leaves the list. Another label: add its channel to `LABELS` in
+`tools/ktv-tools/src/mv/songs_run.rs` with the order its titles use.
+
 ## Original-vocal video for library songs
 
 Library songs get their **Vocal** button from [`assets/mv_guides.json`](../assets/mv_guides.json), keyed by the karaoke

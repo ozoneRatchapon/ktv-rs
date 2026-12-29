@@ -67,4 +67,5 @@ test('the list is capped, but a video already on it can still be reported', asyn
     for (let n = 0; n < MAX_VIDEO_REPORTS; n += 1) assert.equal((await post(env, { ...report, id: id(n) })).status, 200);
     assert.equal((await post(env, { ...report, id: id(MAX_VIDEO_REPORTS) })).status, 429);
     assert.equal((await post(env, { ...report, id: id(0) })).status, 200);
+    assert.equal((await post(env, { ...report, id: id(MAX_VIDEO_REPORTS), reason: 'karaoke' })).status, 200, 'a wish has its own share');
 });

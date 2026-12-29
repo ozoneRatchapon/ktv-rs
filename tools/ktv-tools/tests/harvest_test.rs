@@ -38,6 +38,7 @@ fn channel(name: &str, unofficial: bool, songs: Vec<Row>) -> LibraryChannel {
         intro_skip_secs: 0,
         genre: None,
         unofficial,
+        mv: false,
         genres: Vec::new(),
         songs,
     }

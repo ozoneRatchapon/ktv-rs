@@ -163,6 +163,13 @@ pub fn CatalogView(
                                             "Unofficial"
                                         }
                                     }
+                                    if crate::library::is_mv_only(&song.channel) {
+                                        span {
+                                            class: "unofficial-badge mv-badge",
+                                            title: "Only the official MV so far: the singer's voice is on it, and often no lyrics. Play it to ask for a karaoke version",
+                                            "MV · no karaoke yet"
+                                        }
+                                    }
                                     if song.intro_skip_secs > 0 {
                                         span { class: "intro-badge", "Intro: {song.intro_skip_secs}s" }
                                     }

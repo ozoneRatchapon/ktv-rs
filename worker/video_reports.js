@@ -2,14 +2,17 @@
 // looks at it on /approve and hides it from every screen, or dismisses the report. No deploy.
 //
 // R2 objects this Worker owns (deploys never write them):
-// - `video_reports.json`: `{pending: [{id, code, title, artist, reasons: {rights?, broken?, wrong?}, at}]}`, one per video
+// - `video_reports.json`: `{pending: [{id, code, title, artist, reasons: {rights?, broken?, wrong?, karaoke?}, at}]}`, one per video
 // - `hidden.json`: `{songs: {"<video id>": {code, title, artist}}}`, read by the app and the phone pages
+// `karaoke` (plan 009) is a wish, not a problem: the song has only its MV and someone wants to sing it.
 // Nothing about the person who reports is kept: only the video, the reason and how often.
 import { VIDEO_ID, body_of, clean, is_owner, json, read, update } from './requests.js';
 
 export const MAX_VIDEO_REPORTS = 200;
 /** The same names as `Reason` in src/video_report.rs. */
-export const REASONS = ['rights', 'broken', 'wrong'];
+export const REASONS = ['rights', 'broken', 'wrong', 'karaoke'];
+/** Only asked for, nothing reported: wishes have their own share of the list, so they never crowd out a problem. */
+const only_wished = (report) => Object.keys(report.reasons).every((reason) => reason === 'karaoke');
 const CODE = /^\d{1,6}$/;
 
 const REPORTS = ['video_reports.json', () => ({ pending: [] })];
@@ -35,7 +38,7 @@ export async function post_video_report(request, env) {
         if (Object.hasOwn(hidden.songs, video.id)) return { result: done };
         const known = reports.pending.find((p) => p.id === video.id);
         if (known) known.reasons[reason] = (known.reasons[reason] ?? 0) + 1;
-        else if (reports.pending.length >= MAX_VIDEO_REPORTS) return { result: json({ error: 'full' }, 429) };
+        else if (reports.pending.filter((p) => only_wished(p) === (reason === 'karaoke')).length >= MAX_VIDEO_REPORTS) return { result: json({ error: 'full' }, 429) };
         else reports.pending.push({ ...video, reasons: { [reason]: 1 }, at: Date.now() });
         return { write: [REPORTS[0]], result: done };
     });

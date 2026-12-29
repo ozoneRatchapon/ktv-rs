@@ -27,8 +27,8 @@ const KtvSongSearch = (() => {
 
     function parse_songs(text) {
         return text.split('\n').filter(Boolean).map((line) => {
-            const [code, title = '', artist = '', aliases = ''] = line.split('\t');
-            return { code, title, artist, keys: [normalize(title), normalize(artist), normalize(aliases)] };
+            const [code, title = '', artist = '', aliases = '', kind = ''] = line.split('\t');
+            return { code, title, artist, ...(kind === 'mv' ? { mv: true } : {}), keys: [normalize(title), normalize(artist), normalize(aliases)] };
         });
     }
 
@@ -63,7 +63,7 @@ const KtvSongSearch = (() => {
                 const button = document.createElement('button');
                 button.type = 'button';
                 const code_span = Object.assign(document.createElement('span'), { className: 'code', textContent: song.code });
-                const artist_span = Object.assign(document.createElement('span'), { className: 'artist', textContent: song.artist });
+                const artist_span = Object.assign(document.createElement('span'), { className: 'artist', textContent: song.mv ? `${song.artist} · MV, no karaoke yet` : song.artist });
                 button.append(code_span, song.title, artist_span);
                 button.lang = 'th';
                 button.addEventListener('click', () => {

@@ -157,6 +157,7 @@ pub fn harvest(
         intro_skip_secs: u64::from(channel.intro_skip_secs),
         genre: channel.genre.map(str::to_owned),
         unofficial: channel.unofficial,
+        mv: false,
         genres: Vec::new(),
         songs: songs
             .into_iter()
