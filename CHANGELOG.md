@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.69.0] - 2026-12-29
+## [0.69.0] - 2026-12-29 (`5e68f715`)
 ### Added
 - **Report video** (plan 008): a button in the player says a video is a copyright problem, does not play, or is the wrong song. The owner sees it on **/approve** and can **Hide** the song from every screen and the phone search (after a reload, no deploy), show it again, or dismiss the report. Hidden songs are backed up to git like approved songs.
 - **Terms of use** (`/terms.html`, Thai and English): the app gives no music licence; venues, paid gigs and public events need the rights holders' permission, and YouTube's for its videos.
