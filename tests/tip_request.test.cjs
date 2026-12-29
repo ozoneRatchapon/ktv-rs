@@ -65,3 +65,10 @@ test('approved requests (extras.json) are found on the phone page too; junk give
     assert.deepEqual(parse_extras(null), []);
     assert.deepEqual(parse_extras({ channels: 'x' }), []);
 });
+
+test('songs the owner hid (hidden.json) are not found on the phone page', () => {
+    const { without_hidden } = require('../public/song_search.js');
+    const songs = [{ code: '20001' }, { code: '20002' }];
+    assert.deepEqual(without_hidden(songs, { songs: { aaaaaaaaaaa: { code: '20001' } } }), [{ code: '20002' }]);
+    assert.equal(without_hidden(songs, null), songs);
+});

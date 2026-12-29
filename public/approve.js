@@ -5,6 +5,8 @@
 
 const KEY_STORE = 'ktv.admin_key';
 const TIMINGS_PATH = '/api/admin/timings';
+const VIDEOS_PATH = '/api/admin/videos';
+const REASONS = { rights: 'Copyright problem', broken: 'Does not play', wrong: 'Wrong song or bad quality' };
 /** Well into the first verse: where the owner compares the two videos */
 const KARAOKE_SECS = 45;
 
@@ -75,9 +77,9 @@ function main() {
             remove);
     };
 
-    const act_timing = async (body, done_text) => {
+    const act_on = async (path, body, done_text) => {
         say('…');
-        const { status, data } = await call('POST', body, TIMINGS_PATH);
+        const { status, data } = await call('POST', body, path);
         if (status === 200) say(done_text);
         else say(`Did not work (${data.error ?? status}).`, true);
         load();
@@ -94,7 +96,7 @@ function main() {
         const name = t.title ? `${t.title} · ${t.artist}` : t.id;
         const button = (action, label, className, done) => {
             const node = element('button', { type: 'button', className, textContent: label });
-            node.addEventListener('click', () => act_timing({ action, id: t.id }, done));
+            node.addEventListener('click', () => act_on(TIMINGS_PATH, { action, id: t.id }, done));
             return node;
         };
         return element('li', { className: 'request', dataset: { id: t.id } },
@@ -104,6 +106,35 @@ function main() {
             element('div', { className: 'row' }, ...(approved
                 ? [button('remove', 'Remove', 'secondary', 'Removed.')]
                 : [button('approve', 'Approve', 'approve', 'Approved.'), button('reject', 'Reject', 'secondary reject', 'Rejected.')])));
+    };
+
+    const video_button = (action, v, label, className, done) => {
+        const node = element('button', { type: 'button', className, textContent: label });
+        node.addEventListener('click', () => act_on(VIDEOS_PATH, { action, id: v.id }, done));
+        return node;
+    };
+    const video_name = (v) => `${v.title} · ${v.artist}`;
+
+    const report_item = (v) => element('li', { className: 'request', dataset: { id: v.id } },
+        element('p', { className: 'video', textContent: `#${v.code} ${video_name(v)}` }),
+        element('p', { className: 'tag', textContent: Object.entries(v.reasons).map(([reason, n]) => `${REASONS[reason] ?? reason} ×${n}`).join(' · ') }),
+        element('p', { className: 'muted' }, element('a', { href: `https://www.youtube.com/watch?v=${v.id}`, target: '_blank', rel: 'noopener', textContent: 'Watch ↗' })),
+        element('div', { className: 'row' },
+            video_button('hide', v, 'Hide', 'hide', `Hidden: ${v.title}`),
+            video_button('dismiss', v, 'Dismiss', 'secondary', 'Dismissed.')));
+
+    const hidden_item = (v) => element('li', { dataset: { id: v.id } },
+        element('span', { className: 'code', textContent: `#${v.code}` }),
+        element('span', { className: 'grow', textContent: video_name(v) }),
+        video_button('show', v, 'Show again', 'secondary show', `Back in the songbook: ${v.title}`));
+
+    const load_videos = async () => {
+        const { status, data } = await call('GET', null, VIDEOS_PATH);
+        if (status !== 200) return say(`Could not load the video reports (${data.error ?? status}).`, true);
+        $('reports').replaceChildren(...data.pending.map(report_item));
+        $('hidden_songs').replaceChildren(...[...data.hidden].reverse().map(hidden_item));
+        $('reports_count').textContent = `(${data.pending.length})`;
+        $('hidden_count').textContent = `(${data.hidden.length})`;
     };
 
     const load_timings = async () => {
@@ -137,7 +168,7 @@ function main() {
         $('pending_count').textContent = `(${data.pending.length})`;
         $('approved_count').textContent = `(${data.approved.length})`;
         if (data.pending.length === 0 && $('status').textContent === '') say('No songs waiting.');
-        await load_timings();
+        await Promise.all([load_videos(), load_timings()]);
     };
 
     $('key_form').addEventListener('submit', (event) => {

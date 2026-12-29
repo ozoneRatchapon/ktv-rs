@@ -3,6 +3,15 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.69.0] - 2026-12-29
+### Added
+- **Report video** (plan 008): a button in the player says a video is a copyright problem, does not play, or is the wrong song. The owner sees it on **/approve** and can **Hide** the song from every screen and the phone search (after a reload, no deploy), show it again, or dismiss the report. Hidden songs are backed up to git like approved songs.
+- **Terms of use** (`/terms.html`, Thai and English): the app gives no music licence; venues, paid gigs and public events need the rights holders' permission, and YouTube's for its videos.
+- 12 new songs from the labels' channels (published to prod as data on 2026-12-29).
+### Changed
+- The legal text in Settings no longer calls the app "non-commercial" or every use "in compliance with YouTube Terms": it says what is allowed and what is not.
+- The privacy note lists what song requests, timings and video reports send.
+
 ## [0.68.0] - 2026-12-26 (`fc1f253b`)
 ### Changed
 - **Send this timing** also shows for a song timed on this device for the first time (the Guide Timing Tools with the suggested MV), not only for nudges of an existing Vocal. One person timing it gives every screen the Vocal button, after the owner approves.

@@ -50,7 +50,7 @@ jobs:
       # or damaged object can be restored (the deploy puts it back when R2 has none)
       - name: Back up approved requests and timings
         run: |
-          for name in extras timings; do
+          for name in extras timings hidden; do
             if curl -fsS --max-time 30 -o "$RUNNER_TEMP/$name.json" "https://ktv-rs.solana-thailand.workers.dev/api/data/$name.json" && jq empty "$RUNNER_TEMP/$name.json"; then
               mv "$RUNNER_TEMP/$name.json" "tools/${name}_backup.json"
             else

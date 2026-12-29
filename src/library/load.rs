@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use super::mv::timed_guide;
@@ -28,18 +29,23 @@ pub fn parse(json: &str) -> Result<Vec<Song>, serde_json::Error> {
 
 /// The library plus the songs the owner approved from requests (`extras.json`, same format, plan 006 D4): their
 /// channels come last, and a request that has since joined the library itself is left out. Unreadable extras are
-/// skipped (the library alone still loads).
-pub fn parse_with_extras(json: &str, extras: Option<&str>) -> Result<Vec<Song>, serde_json::Error> {
+/// skipped (the library alone still loads). Songs whose video id is in `hidden` are left out of both.
+pub fn parse_with_extras(json: &str, extras: Option<&str>, hidden: &HashSet<String>) -> Result<Vec<Song>, serde_json::Error> {
     let mut file: LibraryFile = serde_json::from_str(json)?;
     let extra: Option<LibraryFile> = extras.and_then(|text| serde_json::from_str(text).ok());
     if let Some(extra) = extra {
-        let known: std::collections::HashSet<String> =
+        let known: HashSet<String> =
             file.channels.iter().flat_map(|c| c.songs.iter().map(|LibraryRow(id, ..)| id.clone())).collect();
         for mut channel in extra.channels {
             channel.songs.retain(|LibraryRow(id, ..)| !known.contains(id));
             if !channel.songs.is_empty() {
                 file.channels.push(channel);
             }
+        }
+    }
+    if !hidden.is_empty() {
+        for channel in &mut file.channels {
+            channel.songs.retain(|LibraryRow(id, ..)| !hidden.contains(id));
         }
     }
     Ok(songs_of(file))
@@ -77,12 +83,12 @@ fn songs_of(file: LibraryFile) -> Vec<Song> {
 
 /// Parse and keep the library for the rest of the page's life; a second call is ignored.
 pub fn install(json: &str) -> Result<Library, serde_json::Error> {
-    install_with_extras(json, None)
+    install_with_extras(json, None, &HashSet::new())
 }
 
-/// [`install`] with the approved requests (see [`parse_with_extras`]).
-pub fn install_with_extras(json: &str, extras: Option<&str>) -> Result<Library, serde_json::Error> {
-    let book = Songbook::new(parse_with_extras(json, extras)?);
+/// [`install`] with the approved requests and without the hidden songs (see [`parse_with_extras`]).
+pub fn install_with_extras(json: &str, extras: Option<&str>, hidden: &HashSet<String>) -> Result<Library, serde_json::Error> {
+    let book = Songbook::new(parse_with_extras(json, extras, hidden)?);
     Ok(Library::new(LIBRARY.get_or_init(|| book)))
 }
 

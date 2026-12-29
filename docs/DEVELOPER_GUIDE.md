@@ -66,4 +66,4 @@ cargo check --target wasm32-unknown-unknown
    - `karaoke-rs`: Clean, highly searchable on GitHub and Google.
 2. **Licensing**:
    - Use `MIT` or `Apache-2.0`.
-   - Embeds comply with YouTube's Terms of Service (views and ad revenue flow directly to GMM and What The Duck).
+   - Videos play in YouTube's own player, so views and ad revenue go to the uploader. That is not a licence: YouTube's terms allow personal, non-commercial use, and public or paid performance needs the rights holders' permission (`public/terms.html`).

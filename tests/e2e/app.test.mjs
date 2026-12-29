@@ -619,7 +619,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/timings.json']);
+  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/timings.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
@@ -1127,6 +1127,56 @@ test('auto-timed vocal: an official-audio song has Vocal at once, ±0.5 s fixes 
   await page.wait_for(`!!${vocal}`);
   await page.eval(`${vocal}.click()`);
   await page.wait_for(`document.querySelector('.vocal-nudge-label')?.textContent === 'Out of step?' && Math.abs(window.KtvSync.debug().guide_offset - -17.7) < 0.001`);
+  await forget();
+}));
+
+test('report video: the owner hides a reported song from every screen on /approve, and shows it again', () => with_page({}, async (page) => {
+  const loaded = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10) > 5000`;
+  const owner = !!process.env.KTV_ADMIN_KEY;
+  const video = 'T4_xJA89DB4'; // #38483 หัวใจหล่นหาย (GMM Karaoke)
+  const admin = (action) => fetch(new URL('/api/admin/videos', app_url), {
+    method: 'POST', headers: { authorization: `Bearer ${process.env.KTV_ADMIN_KEY}` }, body: JSON.stringify({ action, id: video }) });
+  const forget = async () => {
+    await admin('show');
+    await admin('dismiss');
+  };
+  if (owner) {
+    await forget();
+    await page.reload();
+  }
+  const search = async (code) => {
+    await page.wait_for(loaded);
+    await page.eval(`(() => { const i = document.getElementById('song_search'); i.value = '${code}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  };
+  await search('38483');
+  await page.wait_for(`document.querySelector('.song-card .song-code-tag')?.textContent === '#38483'`);
+  await page.eval(`document.querySelector('.song-card .play-now').click()`);
+  await page.wait_for(`document.querySelector('.now-title').textContent === 'หัวใจหล่นหาย'`);
+  await page.eval(`document.querySelector('button.report-video').click()`);
+  const reason = `[...document.querySelectorAll('.report-video button')].find((b) => b.textContent === 'Copyright problem')`;
+  await page.wait_for(`!!${reason}`);
+  // Prod: no owner key here, so nothing is sent (no test reports in the real list)
+  if (!owner) return;
+  await page.eval(`${reason}.click()`);
+  await page.wait_for(`document.querySelector('span.report-video')?.textContent === '✓ Sent to the owner'`);
+
+  const approve_page = () => page.send('Page.navigate', { url: new URL(`/approve#key=${process.env.KTV_ADMIN_KEY}`, app_url).href });
+  await approve_page();
+  const item = `document.querySelector('#reports li[data-id="${video}"]')`;
+  await page.wait_for(`!!${item}`);
+  assert.match(await page.eval(`${item}.textContent`), /#38483 หัวใจหล่นหาย.*Copyright problem ×1/);
+  await page.eval(`${item}.querySelector('.hide').click()`);
+  const hidden = `document.querySelector('#hidden_songs li[data-id="${video}"]')`;
+  await page.wait_for(`!!${hidden}`);
+  // Every screen: gone from the songbook
+  await page.send('Page.navigate', { url: new URL('/', app_url).href });
+  await search('38483');
+  await page.wait_for(`!!document.querySelector('.missing-song')`);
+  assert.equal(await page.eval(`[...document.querySelectorAll('.song-code-tag')].some((t) => t.textContent === '#38483')`), false);
+  await approve_page();
+  await page.wait_for(`!!${hidden}`);
+  await page.eval(`${hidden}.querySelector('.show').click()`);
+  await page.wait_for(`!${hidden}`);
   await forget();
 }));
 

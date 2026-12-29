@@ -170,13 +170,19 @@ fn App() -> Element {
     use_future(move || async move {
         use app::data_source::{install_first, published_url};
         // With the songs the owner approved from requests (extras.json: R2 only, never bundled)
-        let (guides, json, extras, timings) = futures_util::future::join4(
+        let (guides, json, extras, timings, hidden) = futures_util::future::join5(
             app::browser::fetch_text(&published_url("mv_guides.json")),
             app::browser::fetch_text(&published_url("library.json")),
             app::browser::fetch_text(&published_url("extras.json")),
             app::browser::fetch_text(&published_url("timings.json")),
+            app::browser::fetch_text(&published_url("hidden.json")),
         )
         .await;
+        // Songs the owner hid (a rights problem, a dead video) leave the curated catalog too
+        let hidden = library::hidden_ids(hidden.as_deref());
+        if !hidden.is_empty() {
+            catalog.write().retain(|s| s.id.starts_with(app::catalog::CUSTOM_ID_PREFIX) || !hidden.contains(&s.youtube_id));
+        }
         // Guides first: library songs take their Vocal timing from them. Without them the library still works.
         let bundled_guides = MV_GUIDES_JSON.to_string();
         let install_guides = |text: &str| library::install_guides(text, timings.as_deref());
@@ -184,7 +190,7 @@ fn App() -> Element {
             dioxus::logger::tracing::warn!("no original-vocal guides");
         }
         let bundled_library = LIBRARY_JSON.to_string();
-        let install = |text: &str| library::install_with_extras(text, extras.as_deref());
+        let install = |text: &str| library::install_with_extras(text, extras.as_deref(), &hidden);
         if let Some(loaded) = install_first("library.json", json, &bundled_library, install).await {
             song_library.set(loaded);
         }
