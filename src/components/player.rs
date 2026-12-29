@@ -5,6 +5,7 @@ use crate::components::guide_timing::GuideTiming;
 use crate::components::pitch_meter::PitchMeter;
 use crate::components::timing_report::SendTiming;
 use crate::components::tempo::click_in;
+use crate::components::video_report::ReportVideo;
 use crate::components::volume::VolumeControl;
 use crate::browser;
 use crate::components::practice::Practice;
@@ -389,6 +390,8 @@ pub fn Player(
                                     },
                                     span { "Replay" }
                                 }
+
+                                ReportVideo { song: song.clone() }
 
                             // Next Song / Skip
                             button {

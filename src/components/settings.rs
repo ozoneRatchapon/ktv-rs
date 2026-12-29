@@ -262,8 +262,8 @@ pub fn Settings(
             div { class: "settings-card legal-transparency-card",
                 div { class: "settings-header",
                     div {
-                        h3 { "Developer Showcase & Transparency" }
-                        p { "Architecture overview, privacy disclosure, and copyright attribution" }
+                        h3 { "About, Terms & Privacy" }
+                        p { "What this app is, what it does not license, and what it stores" }
                     }
                 }
 
@@ -285,8 +285,15 @@ pub fn Settings(
 
                     div { class: "legal-text-block",
                         p {
-                            strong { "Legal & Copyright Attribution: " }
-                            "This application is a non-commercial educational showcase and technical portfolio demonstrating high-performance web engineering with Dioxus 0.7 and WebAssembly. No audio or video files are hosted on our servers. Videos load in YouTube's privacy-enhanced mode (youtube-nocookie.com); YouTube may still store data in your browser once playback starts, under Google's privacy policy. All media playback is streamed directly via the official YouTube Embed API in compliance with YouTube Terms of Service. All rights, trademarks, and royalties remain with the respective artists and record labels (GMM Grammy, Genie Records, What The Duck, Muzik Move, RS, Smallroom)."
+                            strong { "No music licence: " }
+                            "KTV-RS finds karaoke videos on YouTube and plays them in YouTube's own player. It hosts no audio or video, and it gives you no right to perform or play the songs in public. YouTube's terms allow personal, non-commercial viewing; a bar, a restaurant, a paid gig or a public event needs permission from the rights holders, and from YouTube for its videos. Songs, recordings and trademarks belong to their owners."
+                        }
+                        p { lang: "th",
+                            "แอปนี้ไม่ได้ให้สิทธิ์เปิดหรือร้องเพลงต่อสาธารณะ ร้าน งานจ้าง หรืองานสาธารณะ ต้องขออนุญาตเจ้าของลิขสิทธิ์เอง และการใช้วิดีโอ YouTube ต้องเป็นไปตามข้อกำหนดของ YouTube"
+                        }
+                        p {
+                            a { href: "/terms.html", target: "_blank", class: "repo-link", "Terms of use · ข้อกำหนดการใช้งาน" }
+                            ". A video that should not be here? Play it and tap Report video."
                         }
                         p {
                             strong { "Source code (AGPL-3.0): " }

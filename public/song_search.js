@@ -19,6 +19,12 @@ const KtvSongSearch = (() => {
             .map(([, code, , title, artist, alias = '']) => parse_songs([code, title, artist, alias].map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t'))[0]);
     }
 
+    /** The songs without those the owner hid (`/api/data/hidden.json`, `{songs: {id: {code}}}`). */
+    function without_hidden(songs, data) {
+        const codes = new Set(Object.values(data?.songs ?? {}).map((s) => s?.code));
+        return codes.size > 0 ? songs.filter((s) => !codes.has(s.code)) : songs;
+    }
+
     function parse_songs(text) {
         return text.split('\n').filter(Boolean).map((line) => {
             const [code, title = '', artist = '', aliases = ''] = line.split('\t');
@@ -82,14 +88,15 @@ const KtvSongSearch = (() => {
                         break;
                     }
                 }
-                const extras = await fetch('/api/data/extras.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-                songs = [...songs, ...parse_extras(extras)];
+                const [extras, hidden] = await Promise.all(['extras', 'hidden'].map((name) =>
+                    fetch(`/api/data/${name}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+                songs = without_hidden([...songs, ...parse_extras(extras)], hidden);
             }
             show();
         });
     }
 
-    return { attach_search, find_songs, normalize, parse_extras, parse_songs };
+    return { attach_search, find_songs, normalize, parse_extras, parse_songs, without_hidden };
 })();
 
 if (typeof module !== 'undefined') module.exports = KtvSongSearch;

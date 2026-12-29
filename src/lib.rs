@@ -25,4 +25,5 @@ pub mod timing;
 pub mod timing_report;
 pub mod tip;
 pub mod types;
+pub mod video_report;
 pub mod youtube;
