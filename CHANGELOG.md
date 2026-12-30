@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.71.0] - 2026-12-30
+## [0.71.0] - 2026-12-30 (`47d2b2e9`)
 ### Added
 - **Chord sheets** (`/chords`, plan 010): a song's key, tempo and chords by section, in big type for a music stand or tablet. Move it to any key (chords are respelled for the new key), play it by tempo with a bar counted in, or let it follow the KTV-RS player open in another window of the same browser. **Chord sheet ↗** under the player opens the song's sheet.
 - Write a sheet in plain text (`[Verse] x2`, `Am | F | C . . G | %`), tap the tempo, and send it: the owner approves it on **/approve** and every screen has it after a reload, no deploy. With the owner key in the browser it is published at once. A key and a tempo alone are enough. Only chords are accepted, never lyrics.
