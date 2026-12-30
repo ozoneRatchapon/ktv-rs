@@ -148,10 +148,11 @@ async function oembed(id) {
     return data ? { title: clean(data.title), channel: clean(data.author_name) } : null;
 }
 
-export async function body_of(request) {
-    if (Number(request.headers.get('content-length') ?? 0) > MAX_REQUEST) return null;
+/** The request's JSON object, or null when it is not one or longer than `max`. */
+export async function body_of(request, max = MAX_REQUEST) {
+    if (Number(request.headers.get('content-length') ?? 0) > max) return null;
     const text = await request.text();
-    if (text.length > MAX_REQUEST) return null;
+    if (text.length > max) return null;
     try {
         const value = JSON.parse(text);
         return value && typeof value === 'object' && !Array.isArray(value) ? value : null;

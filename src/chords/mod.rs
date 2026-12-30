@@ -1,10 +1,12 @@
 //! Time-synced chord names a musician enters by ear, saved on this device. Pure logic; the panel is
-//! `components::chords`. Only chord symbols are kept (no lyrics, nothing taken from the song's audio).
+//! `components::chords`. Only chord symbols are kept (no lyrics, nothing taken from the song's audio). Chord names and
+//! keys are the `chordsheet` crate's, shared with the stage page (/chords); [`SheetBook`] is what those sheets say
+//! about each song.
 
 mod chart;
-mod key;
-mod symbol;
+mod sheets;
 mod types;
 
-pub use key::{order_cost, smoothest_order, Key, KeyStep, MIN_KEY_MARKS};
-pub use types::{Chord, ChordChart, ChordCharts, ChordMark, ChordParseError, MERGE_SECS};
+pub use ktv_chordsheet::{order_cost, smoothest_order, Chord, ChordParseError, Key, KeyStep, MIN_KEY_MARKS};
+pub use sheets::{SheetBook, SheetFacts, MAX_BPM, MIN_BPM};
+pub use types::{ChordChart, ChordCharts, ChordMark, MERGE_SECS};

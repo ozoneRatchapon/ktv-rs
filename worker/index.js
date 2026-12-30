@@ -4,6 +4,7 @@
 import { MAX_NOTE_REQUEST, ROOM_ID, parse_note, room_of } from './protocol.js';
 import { MAX_TIP_REQUEST, parse_bank_email, parse_summary_request, parse_tip_request } from './tip.js';
 
+import { admin_chords, post_sheet } from './chords.js';
 import { get_data } from './data.js';
 import { admin_requests, post_request } from './requests.js';
 import { admin_timings, post_timing } from './timings.js';
@@ -86,6 +87,8 @@ export default {
         if (url.pathname === '/api/admin/timings') return admin_timings(request, env);
         if (url.pathname === '/api/video_report') return request.method === 'POST' ? post_video_report(request, env) : text('Use POST', 405);
         if (url.pathname === '/api/admin/videos') return admin_videos(request, env);
+        if (url.pathname === '/api/chord_sheet') return request.method === 'POST' ? post_sheet(request, env) : text('Use POST', 405);
+        if (url.pathname === '/api/admin/chords') return admin_chords(request, env);
         const data = url.pathname.match(/^\/api\/data\/([a-z_.]+)$/)?.[1];
         if (data) return get_data(request, env, data);
         const room = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1];

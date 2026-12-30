@@ -1,5 +1,5 @@
 use app::catalog::builtin_catalog;
-use app::chords::{order_cost, smoothest_order, Chord, ChordChart, ChordCharts, Key, KeyStep};
+use app::chords::{order_cost, smoothest_order, Chord, ChordChart, ChordCharts, Key, KeyStep, SheetBook};
 use app::medley::{key_order, part_keys, MedleyBook};
 
 fn key(tonic: u8, minor: bool) -> Key {
@@ -90,7 +90,11 @@ fn test_part_keys_read_each_songs_chart_and_reorder_applies() {
     charts.insert(songs[2].id.clone(), chart(spans[2].start, &["G", "C", "D", "G"]));
     // Chords outside the part say nothing about it
     charts.insert(songs[1].id.clone(), chart(spans[1].end + 1.0, &["D", "G", "A", "D"]));
-    assert_eq!(part_keys(&book.draft, &charts), [Some(key(0, false)), None, Some(key(7, false))]);
+    assert_eq!(part_keys(&book.draft, &charts, &SheetBook::default()), [Some(key(0, false)), None, Some(key(7, false))]);
+    // A song's chord sheet fills the gap; the chords inside the part still win
+    let published = format!(r#"{{"{}":{{"key":"Am","bpm":72}},"{}":{{"key":"E"}}}}"#, songs[1].code, songs[0].code);
+    let sheets = SheetBook::read(Some(&published), None);
+    assert_eq!(part_keys(&book.draft, &charts, &sheets), [Some(key(0, false)), Some(key(9, true)), Some(key(7, false))]);
 
     let ids = |b: &MedleyBook| b.draft.parts.iter().map(|p| p.song_id.clone()).collect::<Vec<_>>();
     let before = ids(&book);

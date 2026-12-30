@@ -1,9 +1,11 @@
-//! A song's key estimated from the chords a musician entered (no audio is analysed), and how far apart two keys
-//! are on the circle of fifths: the medley builder's key hint (plan 004 M4).
+//! A song's key, given or estimated from the chords a musician entered (no audio is analysed), and how far apart two
+//! keys are on the circle of fifths: the medley builder's key hint (plan 004 M4).
 
 use std::fmt;
+use std::str::FromStr;
 
-use super::types::{Chord, ChordChart};
+use crate::symbol::parse_note;
+use crate::types::Chord;
 
 /// Fewer chord changes than this in a stretch say too little about its key.
 pub const MIN_KEY_MARKS: usize = 3;
@@ -11,11 +13,19 @@ pub const MIN_KEY_MARKS: usize = 3;
 const MAX_ORDER_KEYS: usize = 16;
 
 /// Krumhansl–Kessler key profiles (probe-tone ratings), index 0 = the tonic.
-const MAJOR_PROFILE: [f64; 12] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR_PROFILE: [f64; 12] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const MAJOR_PROFILE: [f64; 12] = [
+    6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
+];
+const MINOR_PROFILE: [f64; 12] = [
+    6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17,
+];
 
-const MAJOR_NAMES: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-const MINOR_NAMES: [&str; 12] = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"];
+const MAJOR_NAMES: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+];
+const MINOR_NAMES: [&str; 12] = [
+    "Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm",
+];
 
 /// A key: tonic pitch class (0 = C) and mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +88,11 @@ fn correlation(weights: &[f64; 12], profile: &[f64; 12], tonic: usize) -> f64 {
         var_p += dp * dp;
     }
     let den = (var_w * var_p).sqrt();
-    if den > 0.0 { num / den } else { 0.0 }
+    if den > 0.0 {
+        num / den
+    } else {
+        0.0
+    }
 }
 
 impl Key {
@@ -96,9 +110,29 @@ impl Key {
         best.filter(|(r, _)| *r > 0.0).map(|(_, key)| key)
     }
 
+    /// The key `semitones` higher (negative: lower).
+    pub fn transposed(self, semitones: i32) -> Self {
+        Self {
+            tonic: (i32::from(self.tonic) + semitones).rem_euclid(12) as u8,
+            ..self
+        }
+    }
+
+    /// Whether this key is written with flats (F, Bb, Eb, Ab, Db; Dm, Gm, Cm, Fm, Bbm, Ebm).
+    pub fn flats(self) -> bool {
+        match self.minor {
+            false => matches!(self.tonic, 1 | 3 | 5 | 8 | 10),
+            true => matches!(self.tonic, 0 | 2 | 3 | 5 | 7 | 10),
+        }
+    }
+
     /// Position on the circle of fifths (C = 0, G = 1, ...); a minor key sits with its relative major.
     fn fifths(self) -> i32 {
-        let major = if self.minor { (self.tonic + 3) % 12 } else { self.tonic };
+        let major = if self.minor {
+            (self.tonic + 3) % 12
+        } else {
+            self.tonic
+        };
         i32::from(major) * 7 % 12
     }
 
@@ -125,8 +159,30 @@ impl Key {
 
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let names = if self.minor { &MINOR_NAMES } else { &MAJOR_NAMES };
+        let names = if self.minor {
+            &MINOR_NAMES
+        } else {
+            &MAJOR_NAMES
+        };
         f.write_str(names[usize::from(self.tonic % 12)])
+    }
+}
+
+impl FromStr for Key {
+    type Err = ();
+
+    /// `C`, `F#m`, `Bb`, `Am`.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let text = text.trim();
+        let (tonic, _, used) = parse_note(text).ok_or(())?;
+        match &text[used..] {
+            "" => Ok(Self {
+                tonic,
+                minor: false,
+            }),
+            "m" => Ok(Self { tonic, minor: true }),
+            _ => Err(()),
+        }
     }
 }
 
@@ -140,31 +196,14 @@ impl KeyStep {
     }
 }
 
-impl ChordChart {
-    /// The key of the stretch `start..end` (karaoke seconds), from the chords sounding in it weighted by how long
-    /// each sounds (roots and basses count double). None with fewer than [`MIN_KEY_MARKS`] chords sounding in it.
-    pub fn key_between(&self, start: f64, end: f64) -> Option<Key> {
-        let marks = self.marks();
-        let first = marks.partition_point(|m| m.at_secs <= start).saturating_sub(1);
-        let mut weights = [0.0; 12];
-        let mut sounding = 0;
-        for (i, mark) in marks.iter().enumerate().skip(first) {
-            if mark.at_secs >= end {
-                break;
-            }
-            let until = marks.get(i + 1).map_or(end, |next| next.at_secs.min(end));
-            let secs = until - mark.at_secs.max(start);
-            let (true, Ok(chord)) = (secs > 0.0, mark.chord.parse::<Chord>()) else { continue };
-            sounding += 1;
-            for &tone in tones(chord.quality) {
-                weights[usize::from((chord.root + tone) % 12)] += secs;
-            }
-            weights[usize::from(chord.root)] += secs;
-            if let Some(bass) = chord.bass {
-                weights[usize::from(bass)] += secs;
-            }
-        }
-        (sounding >= MIN_KEY_MARKS).then(|| Key::best_fit(&weights)).flatten()
+/// Add a chord sounding for `secs` to pitch-class weights for [`Key::best_fit`]; root and bass count double.
+pub fn add_chord(weights: &mut [f64; 12], chord: &Chord, secs: f64) {
+    for &tone in tones(chord.quality) {
+        weights[usize::from((chord.root + tone) % 12)] += secs;
+    }
+    weights[usize::from(chord.root)] += secs;
+    if let Some(bass) = chord.bass {
+        weights[usize::from(bass)] += secs;
     }
 }
 
@@ -190,7 +229,10 @@ pub fn smoothest_order(keys: &[Key]) -> Vec<usize> {
                 continue;
             }
             for next in (0..n).filter(|&j| mask & (1 << j) == 0) {
-                let (to, c) = ((mask | (1 << next)) * n + next, here + keys[last].distance(keys[next]));
+                let (to, c) = (
+                    (mask | (1 << next)) * n + next,
+                    here + keys[last].distance(keys[next]),
+                );
                 if c < cost[to] {
                     cost[to] = c;
                     prev[to] = last;

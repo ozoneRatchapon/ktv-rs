@@ -22,7 +22,7 @@
 <body>
 <main>
     <h1>Privacy</h1>
-    <p class="muted">KTV-RS · last updated 2026-12-29 (what you send to the owner)</p>
+    <p class="muted">KTV-RS · last updated 2026-12-30 (chord sheets)</p>
 
     <h2>In short</h2>
     <ul>
@@ -45,6 +45,8 @@
         <tr><td><code>ktv.melodies.v1</code></td><td>Melodies for the melody score, if any were saved on this device (per song: note times and pitches)</td></tr>
         <tr><td><code>ktv.tempo.v1</code></td><td>Song tempos you tapped for the count-in (beats per minute and where the beat falls, per song)</td></tr>
         <tr><td><code>ktv.medleys.v1</code></td><td>Medleys you built or saved (their titles and each part's song and times) and the parts you marked per song</td></tr>
+        <tr><td><code>ktv.sheets.v1</code></td><td>Chord sheets you wrote on /chords (key, tempo, chords by section, per song)</td></tr>
+        <tr><td><code>ktv.sheet_view.v1</code></td><td>How you look at chord sheets (chord size, the key you moved each song to)</td></tr>
         <tr><td><code>ktv.room.v1</code></td><td>The booth's secret phone-remote key (a new link makes a new one)</td></tr>
         <tr><td><code>_ktv_*_lead</code></td><td>How long this device's players take to start, so the original-vocal guide stays in sync</td></tr>
     </table>
@@ -66,7 +68,8 @@
             joins sees it; no names, no scores, no history, no IP logs of our own. <em>New link</em> deletes it at once.</li>
         <li><strong>What you send to the owner (Cloudflare)</strong>: only when you press send. <em>Not in the songbook?</em> sends the YouTube
             link; <em>Send this timing</em> sends two video ids, the timing and the song's name; <em>Report video</em> and <em>Ask for karaoke</em> send the
-            video id, the song's code and name, and what you picked. No name, address or other detail about you is kept with them.</li>
+            video id, the song's code and name, and what you picked. 
+            Sending a <em>chord sheet</em> sends the song's code and name, key, tempo and chords. No name, address or other detail about you is kept with them.</li>
         <li><strong>GitHub</strong>: only if you use <em>Share on GitHub</em> in Guide Timing Tools, which opens a pre-filled issue
             in your browser. Nothing is sent until you submit it there.</li>
         <li><strong>Google</strong>: only if you tap <em>Chords</em>, which opens a Google search for the song's title and artist

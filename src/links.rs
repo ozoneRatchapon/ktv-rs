@@ -12,8 +12,8 @@ pub fn percent_encode(text: &str) -> String {
         .collect()
 }
 
-/// A web search for the song's chords ("คอร์ด <title> <artist>"). KTV-RS ships no chord sheets: they are the chord
-/// sites' own work, and the song's audio cannot be analysed, so musicians are sent to the sites that have them.
+/// A web search for the song's chords ("คอร์ด <title> <artist>"): the chord sites' sheets are their own work, so
+/// musicians are sent there; /chords holds only sheets musicians wrote here.
 pub fn chords_search_url(song: &Song) -> String {
     let query = format!("คอร์ด {} {}", song.title, song.artist);
     format!("https://www.google.com/search?q={}", percent_encode(&query))

@@ -1,10 +1,14 @@
 use std::fmt;
 use std::str::FromStr;
 
-use super::types::{Chord, ChordParseError};
+use crate::types::{Chord, ChordParseError};
 
-const SHARP_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FLAT_NAMES: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const SHARP_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+const FLAT_NAMES: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B",
+];
 
 /// Accepted quality spellings -> canonical. Longest first, so `maj7` is not read as `m` + `aj7`.
 const QUALITIES: [(&str, &str); 33] = [
@@ -44,7 +48,7 @@ const QUALITIES: [(&str, &str); 33] = [
 ];
 
 /// `(pitch class, spelled with a flat)` of a note name at the start of `text`, and the bytes it used.
-fn parse_note(text: &str) -> Option<(u8, bool, usize)> {
+pub(crate) fn parse_note(text: &str) -> Option<(u8, bool, usize)> {
     let mut chars = text.chars();
     let base = match chars.next()?.to_ascii_uppercase() {
         'C' => 0,
@@ -82,7 +86,11 @@ impl FromStr for Chord {
         let quality = match quality_text {
             "" => "",
             "+" => "aug",
-            q => QUALITIES.iter().find(|(spelling, _)| *spelling == q).map(|(_, c)| *c).ok_or(ChordParseError::Quality)?,
+            q => QUALITIES
+                .iter()
+                .find(|(spelling, _)| *spelling == q)
+                .map(|(_, c)| *c)
+                .ok_or(ChordParseError::Quality)?,
         };
         let bass = match bass_text {
             None => None,
@@ -91,7 +99,12 @@ impl FromStr for Chord {
                 _ => return Err(ChordParseError::Bass),
             },
         };
-        Ok(Self { root, quality, bass, flats })
+        Ok(Self {
+            root,
+            quality,
+            bass,
+            flats,
+        })
     }
 }
 
@@ -99,11 +112,19 @@ impl Chord {
     /// The same chord `semitones` higher (negative: lower), keeping the flat or sharp spelling.
     pub fn transposed(self, semitones: i32) -> Self {
         let shift = |pc: u8| (i32::from(pc) + semitones).rem_euclid(12) as u8;
-        Self { root: shift(self.root), bass: self.bass.map(shift), ..self }
+        Self {
+            root: shift(self.root),
+            bass: self.bass.map(shift),
+            ..self
+        }
     }
 
     fn note_name(self, pc: u8) -> &'static str {
-        let names = if self.flats { &FLAT_NAMES } else { &SHARP_NAMES };
+        let names = if self.flats {
+            &FLAT_NAMES
+        } else {
+            &SHARP_NAMES
+        };
         names[usize::from(pc % 12)]
     }
 }

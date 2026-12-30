@@ -1010,6 +1010,10 @@ body {
 
 .ctrl-btn.practice-chords {
     margin-left: auto;
+}
+
+.ctrl-btn.practice-chords,
+.ctrl-btn.practice-sheet {
     border: 1px solid var(--border-glass);
     border-radius: 8px;
     text-decoration: none;

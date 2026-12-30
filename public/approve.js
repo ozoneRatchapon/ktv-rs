@@ -6,6 +6,7 @@
 const KEY_STORE = 'ktv.admin_key';
 const TIMINGS_PATH = '/api/admin/timings';
 const VIDEOS_PATH = '/api/admin/videos';
+const CHORDS_PATH = '/api/admin/chords';
 const REASONS = { rights: 'Copyright problem', broken: 'Does not play', wrong: 'Wrong song or bad quality', karaoke: 'Karaoke wanted' };
 /** Well into the first verse: where the owner compares the two videos */
 const KARAOKE_SECS = 45;
@@ -166,6 +167,36 @@ function main() {
         $('timed_count').textContent = `(${data.approved.length})`;
     };
 
+    const sheet_button = (action, s, label, className, done) => {
+        const node = element('button', { type: 'button', className, textContent: label });
+        node.addEventListener('click', () => act_on(CHORDS_PATH, { action, code: s.code }, done));
+        return node;
+    };
+    const sheet_facts = (s) => [s.key && `key ${s.key}`, s.bpm && `${s.bpm} BPM`, s.start_secs !== null && `bar 1 at ${s.start_secs} s`].filter(Boolean).join(' · ');
+
+    const sheet_item = (s) => element('li', { className: 'request', dataset: { code: s.code } },
+        element('p', { className: 'video', textContent: `#${s.code} ${video_name(s)}` }),
+        element('p', { className: 'muted', textContent: sheet_facts(s) }),
+        s.text ? element('pre', { textContent: s.text }) : '',
+        element('div', { className: 'row' },
+            sheet_button('approve', s, 'Approve', 'approve', `Approved: ${s.title}`),
+            sheet_button('reject', s, 'Reject', 'secondary reject', 'Rejected.')));
+
+    const sheeted_item = (s) => element('li', { dataset: { code: s.code } },
+        element('span', { className: 'code', textContent: `#${s.code}` }),
+        element('a', { className: 'grow', href: `/chords#${s.code}`, textContent: video_name(s) }),
+        element('span', { className: 'muted', textContent: sheet_facts(s) }),
+        sheet_button('remove', s, 'Remove', 'secondary', `Removed: ${s.title}`));
+
+    const load_sheets = async () => {
+        const { status, data } = await call('GET', null, CHORDS_PATH);
+        if (status !== 200) return say(`Could not load the chord sheets (${data.error ?? status}).`, true);
+        $('sheets').replaceChildren(...data.pending.map(sheet_item));
+        $('sheeted').replaceChildren(...data.approved.map(sheeted_item));
+        $('sheets_count').textContent = `(${data.pending.length})`;
+        $('sheeted_count').textContent = `(${data.approved.length})`;
+    };
+
     const load = async () => {
         if (!key) {
             $('key_form').hidden = false;
@@ -188,7 +219,7 @@ function main() {
         $('pending_count').textContent = `(${data.pending.length})`;
         $('approved_count').textContent = `(${data.approved.length})`;
         if (data.pending.length === 0 && $('status').textContent === '') say('No songs waiting.');
-        await Promise.all([load_videos(), load_timings()]);
+        await Promise.all([load_videos(), load_timings(), load_sheets()]);
     };
 
     $('key_form').addEventListener('submit', (event) => {
