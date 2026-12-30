@@ -3,12 +3,17 @@
 Owner (2026-12-30): continue the chord work, like busk.town, and sing or play medleys. Same key is one thing that
 makes a join work; tempo comes first, then key, then what the songs are about, then the singer's range.
 
-- Sheets are written by musicians here: chords and section names only. No lyrics, nothing copied from chord sites.
+- Sheets hold chords and section names only, no lyrics. Written by musicians here, or (owner, 2026-12-30) worked out from
+  several public chord pages and key/tempo sites: compared, moved to the sounding key and written as our own sheet. Sites
+  that refuse automated clients are left alone, and a song with no source stays without a sheet (never guessed).
 - Keyed by keypad code (stable when a label re-uploads). Key and tempo alone are a valid sheet.
 
 ## Status
 - [x] C1. `/chords`: read, move key, play by tempo, follow the player in the same browser, write, send / publish
 - [x] C2. Key and tempo per song reach the medley builder (key hint, order by key, tempo shown)
+- [x] First sheets (2026-12-30, data only, no release): 43 curated songs researched, 31 published, 4 with weak sources
+  waiting on /approve (10007, 10008, 10019, 10024), 8 with no chord source (10001, 10006, 10009, 10010, 10011, 10015,
+  10017, 10021). 8 of the published have no tempo; no sheet has a bar 1 time; most sung bar lengths are estimated.
 - [ ] C3. "Songs that join well": suggest from the songs with a key and tempo; a theme per song, drafted for the owner to edit
 - [ ] C4. Medley sheet for a live band: every part's chords on one page, moved to one key
 - [ ] Sheets for the 20-30 songs the owner plays most (needs the list, and the keys the band uses)

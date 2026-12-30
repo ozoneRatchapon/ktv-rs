@@ -13,7 +13,7 @@ pub fn percent_encode(text: &str) -> String {
 }
 
 /// A web search for the song's chords ("คอร์ด <title> <artist>"): the chord sites' sheets are their own work, so
-/// musicians are sent there; /chords holds only sheets musicians wrote here.
+/// musicians are sent there; /chords holds our own sheets (plan 010).
 pub fn chords_search_url(song: &Song) -> String {
     let query = format!("คอร์ด {} {}", song.title, song.artist);
     format!("https://www.google.com/search?q={}", percent_encode(&query))
