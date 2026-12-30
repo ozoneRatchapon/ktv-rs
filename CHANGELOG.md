@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.70.1] - 2026-12-30
+### Changed
+- Dependency updates (#7, #9, #10, #12, #13): qrcode 0.15.0 (app and tip backdrop), sha2 0.11.3, serde 1.0.230, serde_json 1.0.157, and the pinned GitHub Actions. QR codes are the same as before, module for module (1,598 codes compared, all read back by a separate decoder).
+
 ## [0.70.0] - 2026-12-30 (`44dbebef`)
 ### Added
 - **4,875 more songs can be found** (plan 009): songs with an official MV but no karaoke upload yet, from 13 label channels (GMM's six, RS, Smallroom, What The Duck, SpicyDisc, LOVEiS, TERO, BOXX). They are marked **MV · no karaoke yet**, come after karaoke in search and are never picked by Auto-DJ. The singer's voice is on them, and often no lyrics.
