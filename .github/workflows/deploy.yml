@@ -96,7 +96,7 @@ jobs:
           $WRANGLER r2 object put ktv-data/songs.txt --file dist/songs.txt --content-type "text/plain; charset=utf-8" --remote
           # Approved requests and timings are the Worker's, never overwritten; only restored from git's weekly copy when
           # R2 lost them
-          for name in extras timings hidden; do
+          for name in extras timings hidden chords; do
             if [ -s "tools/${name}_backup.json" ] && ! curl -fsS --max-time 30 -o /dev/null "https://ktv-rs.solana-thailand.workers.dev/api/data/$name.json"; then
               echo "::warning::R2 had no $name.json: restoring it from tools/${name}_backup.json"
               $WRANGLER r2 object put "ktv-data/$name.json" --file "tools/${name}_backup.json" --content-type application/json --remote
@@ -111,7 +111,7 @@ jobs:
         env:
           KTV_URL: https://ktv-rs.solana-thailand.workers.dev/
         run: |
-          paths="/ /tip /tip.js /tipqr.wasm $(cd dist && ls assets/*.wasm assets/*.js assets/*.css assets/*.json | sed 's|^|/|')"
+          paths="/ /tip /tip.js /tipqr.wasm /chords /chords.js /chordsheet.wasm $(cd dist && ls assets/*.wasm assets/*.js assets/*.css assets/*.json | sed 's|^|/|')"
           for round in 1 2; do
             for path in $paths; do
               curl -fsS --max-time 60 -o /dev/null "${KTV_URL%/}$path" || echo "warm-up $round: $path failed"

@@ -54,6 +54,22 @@ const KtvSongSearch = (() => {
             .map(({ song }) => song);
     }
 
+    /** Every song a phone page may offer: the published index (R2, plan 006) first, so a song added without a deploy is
+     *  findable, then the bundled one; with the approved requests, without the hidden songs. */
+    async function load_songs() {
+        const index = async () => {
+            for (const url of ['/api/data/songs.txt', '/songs.txt']) {
+                const response = await fetch(url).catch(() => null);
+                const found = response?.ok ? parse_songs(await response.text()) : [];
+                if (found.length > 0) return found;
+            }
+            return [];
+        };
+        const data = (name) => fetch(`/api/data/${name}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const [songs, extras, hidden] = await Promise.all([index(), data('extras'), data('hidden')]);
+        return without_hidden([...songs, ...parse_extras(extras)], hidden);
+    }
+
     /** List matches for `input` in `results` as buttons; a tap calls `on_pick(song)` and clears the list. The index
      *  loads on first use (≈200 KB compressed), so a guest who knows the code never pays for it. */
     function attach_search(input, results, on_pick) {
@@ -79,24 +95,13 @@ const KtvSongSearch = (() => {
         input.addEventListener('input', async () => {
             if (!songs) {
                 songs = [];
-                // The published index (R2, plan 006) first, so a song added without a deploy is findable; then the bundled one
-                for (const url of ['/api/data/songs.txt', '/songs.txt']) {
-                    const response = await fetch(url).catch(() => null);
-                    const found = response?.ok ? parse_songs(await response.text()) : [];
-                    if (found.length > 0) {
-                        songs = found;
-                        break;
-                    }
-                }
-                const [extras, hidden] = await Promise.all(['extras', 'hidden'].map((name) =>
-                    fetch(`/api/data/${name}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
-                songs = without_hidden([...songs, ...parse_extras(extras)], hidden);
+                songs = await load_songs();
             }
             show();
         });
     }
 
-    return { attach_search, find_songs, normalize, parse_extras, parse_songs, without_hidden };
+    return { attach_search, find_songs, load_songs, normalize, parse_extras, parse_songs, without_hidden };
 })();
 
 if (typeof module !== 'undefined') module.exports = KtvSongSearch;

@@ -1,4 +1,6 @@
-use super::types::{Chord, ChordChart, ChordMark, MERGE_SECS};
+use ktv_chordsheet::{add_chord, Chord, Key, MIN_KEY_MARKS};
+
+use super::types::{ChordChart, ChordMark, MERGE_SECS};
 
 impl ChordChart {
     pub fn marks(&self) -> &[ChordMark] {
@@ -56,6 +58,26 @@ impl ChordChart {
             }
         }
         clean
+    }
+
+    /// The key of the stretch `start..end` (karaoke seconds), from the chords sounding in it weighted by how long
+    /// each sounds (roots and basses count double). None with fewer than [`MIN_KEY_MARKS`] chords sounding in it.
+    pub fn key_between(&self, start: f64, end: f64) -> Option<Key> {
+        let marks = self.marks();
+        let first = marks.partition_point(|m| m.at_secs <= start).saturating_sub(1);
+        let mut weights = [0.0; 12];
+        let mut sounding = 0;
+        for (i, mark) in marks.iter().enumerate().skip(first) {
+            if mark.at_secs >= end {
+                break;
+            }
+            let until = marks.get(i + 1).map_or(end, |next| next.at_secs.min(end));
+            let secs = until - mark.at_secs.max(start);
+            let (true, Ok(chord)) = (secs > 0.0, mark.chord.parse::<Chord>()) else { continue };
+            sounding += 1;
+            add_chord(&mut weights, &chord, secs);
+        }
+        (sounding >= MIN_KEY_MARKS).then(|| Key::best_fit(&weights)).flatten()
     }
 
     /// The chart as JSON for sharing or backup (`[{"at_secs":12.3,"chord":"Am"}, ...]`).

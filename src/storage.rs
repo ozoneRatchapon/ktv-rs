@@ -25,6 +25,8 @@ pub const ROOM_KEY: &str = "ktv.room.v1";
 pub const MELODIES_KEY: &str = "ktv.melodies.v1";
 /// [`crate::tempo::BeatGrids`]: beat grids tapped in for the count-in, by song id.
 pub const TEMPO_KEY: &str = "ktv.tempo.v1";
+/// Chord sheets written on this device, by keypad code (public/chords.js writes them; [`crate::chords::SheetBook`]).
+pub const SHEETS_KEY: &str = "ktv.sheets.v1";
 /// [`crate::medley::MedleyBook`]: the medley being built, saved medleys, and parts marked per song.
 pub const MEDLEYS_KEY: &str = "ktv.medleys.v1";
 

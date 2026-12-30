@@ -162,6 +162,23 @@ pub fn clear_fragment() {
     }
 }
 
+/// Tell this browser's other windows (the chord sheet page) what is on stage and where it is. Never leaves the browser.
+pub fn tell_stage(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        thread_local! {
+            static CHANNEL: Option<web_sys::BroadcastChannel> = web_sys::BroadcastChannel::new("ktv.stage").ok();
+        }
+        CHANNEL.with(|channel| {
+            if let Some(channel) = channel {
+                let _ = channel.post_message(&message.into());
+            }
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = message;
+}
+
 /// GET a same-origin file as text (`None` on a network error or a non-2xx status). Always `None` on the host.
 pub async fn fetch_text(url: &str) -> Option<String> {
     #[cfg(target_arch = "wasm32")]

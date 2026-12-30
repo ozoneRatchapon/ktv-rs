@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use app::booth::{self, Booth, Placement, Requester};
 use app::catalog;
+use app::chords::SheetBook;
 use app::components;
 use app::keys::{self, KeyAction};
 use app::library;
@@ -14,7 +15,7 @@ use app::recommendation;
 use app::room::{self, PhoneCommand};
 use app::picks::Picks;
 use app::score::{self, TakeResult};
-use app::storage::{self, Session, GUIDES_KEY, MEDLEYS_KEY, PICKS_KEY, SCORES_KEY, SESSION_KEY, SETTINGS_KEY};
+use app::storage::{self, Session, GUIDES_KEY, MEDLEYS_KEY, PICKS_KEY, SCORES_KEY, SESSION_KEY, SETTINGS_KEY, SHEETS_KEY};
 use app::sync::SyncCommand;
 use app::timing::{self, GuideOverrides, SavedTiming};
 use app::tip::{self, ConfirmedTip, TipAction};
@@ -168,6 +169,19 @@ fn App() -> Element {
     // Full library: the curated catalog is usable at once; the rest joins when the fetch lands. The published copy
     // (R2, no deploy needed to add a song) first, the bundled one when it is missing or unreadable.
     let mut song_library = use_signal(library::loaded);
+    // Keys and tempos from chord sheets (plan 010): this device's at once, the published ones when they land.
+    let mut published_sheets = use_signal(|| None::<String>);
+    let mut sheets = use_signal(SheetBook::default);
+    use_context_provider(|| sheets);
+    use_effect(move || {
+        // A visit to a tab is when a sheet written in another window matters
+        let _ = active_tab();
+        let drafts = storage::load::<serde_json::Value>(SHEETS_KEY).map(|v| v.to_string());
+        sheets.set(SheetBook::read(published_sheets.read().as_deref(), drafts.as_deref()));
+    });
+    use_future(move || async move {
+        published_sheets.set(app::browser::fetch_text(&app::data_source::published_url("chords.json")).await);
+    });
     use_future(move || async move {
         use app::data_source::{install_first, published_url};
         // With the songs the owner approved from requests (extras.json: R2 only, never bundled)

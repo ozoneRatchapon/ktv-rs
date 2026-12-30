@@ -3,6 +3,12 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.71.0] - 2026-12-30
+### Added
+- **Chord sheets** (`/chords`, plan 010): a song's key, tempo and chords by section, in big type for a music stand or tablet. Move it to any key (chords are respelled for the new key), play it by tempo with a bar counted in, or let it follow the KTV-RS player open in another window of the same browser. **Chord sheet ↗** under the player opens the song's sheet.
+- Write a sheet in plain text (`[Verse] x2`, `Am | F | C . . G | %`), tap the tempo, and send it: the owner approves it on **/approve** and every screen has it after a reload, no deploy. With the owner key in the browser it is published at once. A key and a tempo alone are enough. Only chords are accepted, never lyrics.
+- The medley builder shows a part's key and tempo from its chord sheet when the song has no chords by ear on this device, so key hints and **Order by key** work on every screen.
+
 ## [0.70.1] - 2026-12-30 (`1bd8cc3e`)
 ### Changed
 - Dependency updates (#7, #9, #10, #12, #13): qrcode 0.15.0 (app and tip backdrop), sha2 0.11.3, serde 1.0.230, serde_json 1.0.157, and the pinned GitHub Actions. QR codes are the same as before, module for module (1,598 codes compared, all read back by a separate decoder).

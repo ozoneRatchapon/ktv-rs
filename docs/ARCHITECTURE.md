@@ -88,6 +88,7 @@ $$\text{bottleneck\_penalty} = \begin{cases} -\infty & \text{if dwell} \le 20s \
   channel metadata (no media downloaded; every video oEmbed-checked as embeddable). It is ~900 KB raw / ~300 KB
   gzip, so it is a content-hashed asset (`asset!`, cached `immutable`) fetched after the first paint
   (`browser::fetch_text`) and set once (`library::install`, a `OnceLock`). Until it lands, only the curated songs list.
+* **Chord sheets** (`chordsheet/`, a Rust crate used by the app and, as `/chordsheet.wasm`, by `public/chords.js`; `worker/chords.js`; `src/chords/sheets.rs`): keyed by keypad code. Sheets sent wait in R2 `chord_reports.json`; approved ones are `chords.json` (Worker-written, backed up weekly to `tools/chords_backup.json`). The Worker refuses any line with a word that is not a chord, so no lyrics are stored. The player tells the page where it is over a `BroadcastChannel` (`ktv.stage`).
 * **MV guides** (`assets/mv_guides.json`, `src/library/mv.rs`): original-vocal videos for library songs, keyed by
   karaoke video id (timed ones reach the song as its guide, untimed ones are timing-panel suggestions; see
   [ADDING_SONGS.md](ADDING_SONGS.md)). ~385 KB raw / ~115 KB gzip, so like the library it is fetched after the first

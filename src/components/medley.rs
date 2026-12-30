@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::booth::Placement;
 use crate::browser;
-use crate::chords::KeyStep;
+use crate::chords::{KeyStep, SheetBook};
 use crate::components::chords::load_charts;
 use crate::components::practice::format_mark;
 use crate::components::tempo::load_grids;
@@ -38,9 +38,10 @@ pub fn MedleyPanel(
     let draft = book.read().draft.clone();
     let saved = book.read().saved.clone();
     let ready = draft.parts.len() >= MIN_PARTS;
-    // Chord charts entered on this device (read when the tab opens): each part's key and a smoother order
+    // Chord charts entered on this device (read when the tab opens) and chord sheets: each part's key and a smoother order
     let charts = use_hook(load_charts);
-    let keys = part_keys(&draft, &charts);
+    let sheets = try_use_context::<Signal<SheetBook>>().map(|s| s.read().clone()).unwrap_or_default();
+    let keys = part_keys(&draft, &charts, &sheets);
     let smoother = key_order(&keys);
     // Beat grids tapped on this device: those parts are played on the beat (start on a beat, whole bars)
     let grids = use_hook(load_grids);
@@ -146,13 +147,13 @@ pub fn MedleyPanel(
                                             KeyStep::Far => "medley-key far",
                                         };
                                         rsx! {
-                                            span { class, title: "From the part before, in {before}, to {key}: {step.label()} (from the chord chart on this device)",
+                                            span { class, title: "From the part before, in {before}, to {key}: {step.label()} (from its chords or chord sheet)",
                                                 "{before} → {key} · {step.label()}"
                                             }
                                         }
                                     }
                                     None => rsx! {
-                                        span { class: "medley-key", title: "Key from the chord chart on this device", "key {key}" }
+                                        span { class: "medley-key", title: "Key from its chords or chord sheet", "key {key}" }
                                     },
                                 }
                             }
@@ -162,6 +163,8 @@ pub fn MedleyPanel(
                                     title: "This song's beat was tapped on this device: the part starts on a beat, lasts whole bars, and a later part is clicked in over the join",
                                     "♩ {grid.bpm():.0} · on the beat"
                                 }
+                            } else if let Some(bpm) = sheets.get(&part.code).bpm {
+                                span { class: "medley-beat", title: "Tempo from this song's chord sheet", "♩ {bpm:.0}" }
                             }
                             match part.source {
                                 PartSource::Guessed => rsx! {

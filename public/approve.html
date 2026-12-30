@@ -31,6 +31,7 @@
         .approved li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #2a3142; }
         .approved .code { font-weight: 700; color: #00f5d4; }
         .approved .grow { flex: 1; }
+        .request pre { margin: 0; padding: 10px; border-radius: 10px; background: #141926; overflow-x: auto; }
         .tag { color: #fbbf24; font-size: 12px; font-weight: 700; }
         #status { min-height: 1.4em; }
         #status.error { color: #fca5a5; }
@@ -59,6 +60,11 @@
             <ol id="reports"></ol>
             <h2>Hidden songs <span id="hidden_count" class="muted"></span></h2>
             <ol id="hidden_songs" class="approved"></ol>
+            <h2>Chord sheets <span id="sheets_count" class="muted"></span></h2>
+            <p class="muted">Keys, tempos and chords musicians wrote on <a href="/chords">/chords</a>. Approve gives the sheet to every screen (after a reload), over the one the song has now.</p>
+            <ol id="sheets"></ol>
+            <h2>Approved chord sheets <span id="sheeted_count" class="muted"></span></h2>
+            <ol id="sheeted" class="approved"></ol>
             <h2>Vocal timing fixes <span id="timings_count" class="muted"></span></h2>
             <p class="muted">A booth nudged the original vocal until it lined up. Open both links: they should be at the same word. Approve gives this timing to every screen (after a reload).</p>
             <ol id="timings"></ol>

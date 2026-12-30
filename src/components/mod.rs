@@ -1,4 +1,5 @@
 pub mod catalog_view;
+pub mod chord_sheet;
 pub mod chords;
 pub mod custom_add;
 pub mod guide_timing;

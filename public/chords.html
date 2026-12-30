@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chord sheets · KTV-RS</title>
+    <meta name="description" content="A song's key, tempo and chords by section, big enough for the stage." />
+    <link rel="icon" href="/favicon.ico" />
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; min-height: 100vh; background: #07080d; color: #f8fafc; font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Thai', sans-serif; }
+        main { margin: 0 auto; max-width: 1200px; padding: 14px 16px 60vh; display: flex; flex-direction: column; gap: 12px; }
+        h1 { font-size: 20px; margin: 0; }
+        h2 { font-size: 17px; margin: 0; }
+        a { color: #00f5d4; }
+        .muted { color: #a3aec2; font-size: 14px; margin: 0; }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        input, select, textarea { font: inherit; padding: 10px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
+        input[type=search] { width: 100%; }
+        button { font: inherit; font-weight: 700; min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; cursor: pointer; }
+        button.primary { background: #00b4a6; border-color: #00b4a6; color: #04110f; }
+        button[aria-pressed=true] { border-color: #00f5d4; color: #00f5d4; }
+        button:disabled { opacity: 0.5; cursor: default; }
+        #results, #written { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        #results { max-height: 50vh; overflow-y: auto; }
+        #results button, #written button { width: 100%; text-align: left; font-weight: 400; }
+        .code { color: #00f5d4; font-weight: 700; margin-right: 8px; }
+        .artist { display: block; color: #a3aec2; font-size: 14px; }
+        .facts { float: right; color: #fbbf24; font-weight: 700; }
+        #song_title { font-size: 26px; font-weight: 800; }
+        /* The controls stay in reach while the bars scroll */
+        #bar { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: #07080d; border-bottom: 1px solid #2a3142; }
+        #key { font-size: 26px; font-weight: 800; min-width: 2.4em; text-align: center; color: #fbbf24; }
+        #count { font-size: 26px; font-weight: 800; color: #00f5d4; min-width: 1.5em; text-align: center; }
+        .section h3 { margin: 14px 0 6px; font-size: 18px; color: #a3aec2; }
+        .bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        .bar { display: flex; min-height: 2.2em; align-items: center; padding: 6px 8px; border: 2px solid #2a3142; border-radius: 10px; background: #10141f; color: inherit; font-weight: 800; font-size: calc(clamp(15px, 4.2vw, 34px) * var(--size, 1)); line-height: 1.15; text-align: left; flex-wrap: wrap; column-gap: 0.35em; }
+        /* A chord's name is never broken: when a bar is too narrow, its next chord goes to a second line */
+        .bar span { flex: var(--share, 1) 1 0; min-width: max-content; }
+        @media (max-width: 600px) {
+            .bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .bar { font-size: calc(26px * var(--size, 1)); }
+        }
+        .bar.now { border-color: #00f5d4; background: #0c3a37; }
+        .bar.next { border-color: #fbbf24; }
+        #editor { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #2a3142; border-radius: 14px; background: #10141f; }
+        #editor label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cbd5e1; }
+        #text { min-height: 11em; font: 18px/1.5 ui-monospace, Menlo, monospace; }
+        #bpm, #start { width: 7em; }
+        .error { color: #fca5a5; }
+        #note { min-height: 1.4em; margin: 0; }
+    </style>
+</head>
+<body>
+<main>
+    <div class="row"><h1>Chord sheets · คอร์ดเพลง</h1><a href="/">KTV-RS</a></div>
+    <form id="find" role="search">
+        <input id="song_search" name="song_search" type="search" autocomplete="off" aria-label="Find a song" placeholder="Title, artist or code (ไทย / English)" />
+    </form>
+    <ul id="results" aria-label="Songs found"></ul>
+    <p id="note" role="status"></p>
+
+    <section id="list">
+        <h2>Written so far <span id="written_count" class="muted"></span></h2>
+        <p class="muted">Pick a song above to write its chords, or just its key and tempo.</p>
+        <ul id="written"></ul>
+    </section>
+
+    <section id="song" hidden>
+        <p id="song_title" lang="th" class="muted"></p>
+        <div id="bar" class="row">
+            <button id="lower" type="button" aria-label="Half a step lower">−</button>
+            <span id="key" title="Key shown"></span>
+            <button id="higher" type="button" aria-label="Half a step higher">+</button>
+            <button id="original" type="button" hidden>Original key</button>
+            <button id="play" type="button" class="primary">▶ Play</button>
+            <span id="count" aria-live="off"></span>
+            <span id="tempo" class="muted"></span>
+            <button id="follow" type="button" aria-pressed="false" hidden>Follow the player</button>
+            <button id="smaller" type="button" aria-label="Smaller chords">A−</button>
+            <button id="bigger" type="button" aria-label="Bigger chords">A+</button>
+            <button id="edit" type="button">Edit</button>
+            <button id="close" type="button">All songs</button>
+        </div>
+        <form id="editor" hidden>
+            <div class="row">
+                <label>Key<select id="key_input" name="key"></select></label>
+                <label>Tempo (BPM)<input id="bpm" name="bpm" type="number" min="40" max="240" step="0.1" inputmode="decimal" /></label>
+                <label>Tap the beat<button id="tap" type="button">Tap</button></label>
+                <label>Beats in a bar<select id="beats" name="beats"><option>3</option><option selected>4</option><option>6</option></select></label>
+                <label>Bar 1 in the karaoke video (s)<input id="start" name="start_secs" type="number" min="0" max="600" step="0.01" inputmode="decimal" /></label>
+                <label id="start_now_label" hidden>While it plays<button id="start_now" type="button">Bar 1 is now</button></label>
+            </div>
+            <button id="use_guess" type="button" hidden></button>
+            <label>Chords (no lyrics)<textarea id="text" name="text" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="4000" placeholder="[Intro]&#10;Am F C G&#10;&#10;[Verse] x2&#10;Am | F | C . . G | %"></textarea></label>
+            <p class="muted">One chord is one bar: <code>Am F C G</code>. Several chords in a bar: put <code>|</code> between bars, <code>Am G | F</code>, and <code>.</code> holds a chord longer, <code>Am . . G</code>. <code>%</code> repeats the bar before, <code>-</code> is silence, <code>[Chorus] x2</code> starts a section. Write what you hear: other sites' sheets are their own work.</p>
+            <div class="row">
+                <button id="save" type="submit" class="primary">Save on this device</button>
+                <button id="send" type="button">Send to the owner</button>
+                <button id="discard" type="button" hidden>Delete my version</button>
+            </div>
+        </form>
+        <div id="sheet"></div>
+    </section>
+</main>
+<script src="/song_search.js"></script>
+<script src="/chords.js"></script>
+</body>
+</html>

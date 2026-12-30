@@ -35,6 +35,10 @@ cp "$stretch_target/wasm32-unknown-unknown/release/ktv_stretch.wasm" dist/stretc
 cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path tipqr/Cargo.toml
 tipqr_target=$(cargo metadata --format-version 1 --no-deps --manifest-path tipqr/Cargo.toml | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
 cp "$tipqr_target/wasm32-unknown-unknown/release/ktv_tipqr.wasm" dist/tipqr.wasm
+# The chord sheet page's reader (public/chords.js loads /chordsheet.wasm): Rust, its own crate
+cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path chordsheet/Cargo.toml
+chords_target=$(cargo metadata --format-version 1 --no-deps --manifest-path chordsheet/Cargo.toml | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+cp "$chords_target/wasm32-unknown-unknown/release/ktv_chordsheet.wasm" dist/chordsheet.wasm
 # Song index for the phone request page (/request): the booth's own codes, built from the same library
 cargo run --quiet --locked --example songs_index > dist/songs.txt
 echo "staged $(du -sh dist | cut -f1) in dist/"

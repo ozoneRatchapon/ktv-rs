@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 
+use crate::components::chord_sheet::ChordSheetLink;
 use crate::components::chords::ChordLane;
 use crate::components::tempo::TempoTools;
 use crate::links::chords_search_url;
@@ -118,6 +119,7 @@ pub fn Practice(
                 title: "Search the web for this song's chords (opens a new tab)",
                 "Chords ↗"
             }
+            ChordSheetLink { song: song.clone() }
             ChordLane { song_id: song.id.clone(), fallback_sec }
         }
     }

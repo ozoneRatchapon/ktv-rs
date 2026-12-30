@@ -1,4 +1,4 @@
-use app::chords::{Chord, ChordChart, ChordParseError, MERGE_SECS};
+use app::chords::{Chord, ChordChart, ChordParseError, SheetBook, SheetFacts, MERGE_SECS};
 
 fn chord(text: &str) -> Chord {
     text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"))
@@ -111,4 +111,17 @@ fn test_stored_charts_round_trip_and_bad_marks_are_dropped() {
         serde_json::from_str(r#"[{"at_secs":9,"chord":"G"},{"at_secs":1,"chord":"nope"},{"at_secs":3,"chord":"bb"}]"#).unwrap();
     let clean = edited.sanitized();
     assert_eq!(clean.marks().iter().map(|m| m.chord.as_str()).collect::<Vec<_>>(), ["Bb", "G"]);
+}
+
+#[test]
+fn test_sheet_book_puts_this_devices_sheets_over_the_published_ones() {
+    let published = r#"{"10001":{"key":"C","bpm":70,"text":"C G"},"10002":{"key":"Bb"},"10003":{"key":"nope","bpm":9999},"10004":7}"#;
+    let drafts = r#"{"10001":{"key":"D","bpm":null}}"#;
+    let book = SheetBook::read(Some(published), Some(drafts));
+    let key = |name: &str| Some(name.parse().unwrap());
+    assert_eq!(book.get("10001"), SheetFacts { key: key("D"), bpm: None });
+    assert_eq!(book.get("10002"), SheetFacts { key: key("Bb"), bpm: None });
+    assert_eq!(book.get("10003"), SheetFacts::default(), "out of range is unknown");
+    assert!(book.has("10003") && !book.has("10004") && !book.has("10005"));
+    assert_eq!(SheetBook::read(Some("<html>"), None), SheetBook::default());
 }

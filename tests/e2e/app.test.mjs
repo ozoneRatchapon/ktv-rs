@@ -619,7 +619,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/mv_songs.json', '/api/data/timings.json']);
+  assert.deepEqual(asked, ['/api/data/chords.json', '/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/mv_songs.json', '/api/data/timings.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
@@ -1203,6 +1203,111 @@ test('a song with only its MV is found, marked, and can be asked for; the owner 
   assert.match(await page.eval(`${item}.textContent`), /Karaoke wanted ×1/);
   assert.equal(await page.eval(`document.querySelector('#reports li[data-id="${video}"]')`), null, 'not among the problems');
   await admin('dismiss');
+}));
+
+test('chord sheet: written on /chords, moved to another key, played by tempo, follows the player, and the owner\'s approval gives it to every screen', () => with_page({}, async (page) => {
+  const owner = !!process.env.KTV_ADMIN_KEY;
+  const code = '10001';
+  const admin = (method, body) => fetch(new URL('/api/admin/chords', app_url), {
+    method, headers: { authorization: `Bearer ${process.env.KTV_ADMIN_KEY}` }, body: body ? JSON.stringify(body) : undefined });
+  const forget = async () => {
+    await admin('POST', { action: 'remove', code });
+    await admin('POST', { action: 'reject', code });
+  };
+  if (owner) await forget();
+  const go = (path) => page.send('Page.navigate', { url: new URL(path, app_url).href });
+  const click = (id) => page.eval(`document.getElementById('${id}').click()`);
+  const set = (id, value) => page.eval(`(() => { const i = document.getElementById('${id}'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const bars = `[...document.querySelectorAll('.bar')].map((b) => [...b.children].map((s) => s.textContent).join(' ')).join('|')`;
+  const note = `document.getElementById('note').textContent`;
+
+  // Find the song and write its sheet; the sheet draws as it is typed
+  await go('/chords');
+  await page.wait_for(`document.getElementById('written_count')?.textContent !== ''`);
+  await set('song_search', code);
+  await page.wait_for(`document.querySelector('#results .code')?.textContent === '${code}'`);
+  await page.eval(`document.querySelector('#results button').click()`);
+  await page.wait_for(`!document.getElementById('editor').hidden`);
+  await set('text', '[Intro]\nG D/F# | Em\n[Verse] x2\nรักเธอ');
+  assert.match(await page.eval(note), /^Line 4: .*not a chord/);
+  await set('text', '[Intro]\nG D/F# | Em\n[Verse] x2\nC D');
+  await page.wait_for(`${bars} === 'G D/F#|Em|C|D'`);
+  await page.wait_for(`document.getElementById('use_guess').textContent.startsWith('Sounds like G')`);
+  await click('use_guess');
+  await set('bpm', '240');
+  await click('save');
+  await page.wait_for(`JSON.parse(localStorage.getItem('ktv.sheets.v1') ?? '{}')['${code}']?.key === 'G'`);
+  assert.equal(await page.eval(`document.getElementById('key').textContent`), 'G');
+
+  // Another key: up three is Bb, spelled with flats; the size is remembered too
+  for (let i = 0; i < 3; i += 1) await click('higher');
+  assert.equal(await page.eval(bars), 'Bb F/A|Gm|Eb|F');
+  assert.equal(await page.eval(`document.getElementById('key').textContent`), 'Bb');
+  await page.send('Page.reload');
+  await page.wait_for(`${bars} === 'Bb F/A|Gm|Eb|F'`);
+  await click('original');
+  assert.equal(await page.eval(bars), 'G D/F#|Em|C|D');
+
+  // Play by tempo: a bar of 1 s counted in, then the bars light up in order, the verse twice, and it stops by itself
+  await page.eval(`(() => { globalThis.seen = []; new MutationObserver(() => { const now = document.querySelector('.bar.now')?.textContent; if (now && seen.at(-1) !== now) seen.push(now); }).observe(document.getElementById('sheet'), { subtree: true, attributes: true, attributeFilter: ['class'] }); })()`);
+  await click('play');
+  await page.wait_for(`document.getElementById('count').textContent !== '' && !document.querySelector('.bar.now')`);
+  await page.wait_for(`document.getElementById('play').textContent === '▶ Play'`);
+  assert.equal(await page.eval(`seen.join('|')`), 'GD/F#|Em|C|D|C|D');
+
+  // Follows the player in another window of this browser: the bar under its position lights up
+  await click('edit');
+  await set('start', '10');
+  await click('save');
+  await click('follow');
+  const tell = (secs) => page.eval(`new BroadcastChannel('ktv.stage').postMessage(JSON.stringify({ code: '${code}', secs: ${secs} }))`);
+  await tell(12.1);
+  await page.wait_for(`!document.getElementById('follow').hidden`);
+  await page.eval(`document.getElementById('follow').getAttribute('aria-pressed') === 'true' || document.getElementById('follow').click()`);
+  await tell(12.1);
+  await page.wait_for(`document.querySelector('.bar.now')?.textContent === 'C'`);
+
+  // The medley builder knows the song's key and tempo from the sheet
+  await go('/');
+  await page.wait_for(`!!document.querySelector('.practice-sheet')`);
+  const open_queue = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
+  await page.eval(open_queue);
+  await page.wait_for(`!!document.getElementById('medley_code')`);
+  await set('medley_code', code);
+  await page.eval(`[...document.querySelectorAll('.medley-add button')].find((b) => b.textContent === 'Add').click()`);
+  await page.wait_for(`document.querySelector('.medley-part .medley-key')?.textContent === 'key G'`);
+  assert.equal(await page.eval(`document.querySelector('.medley-part .medley-beat').textContent`), '♩ 240');
+
+  // Prod: no owner key here, so nothing is sent (no test sheets in the real list)
+  if (!owner) return;
+  await go(`/chords#${code}`);
+  await page.wait_for(`${bars} === 'G D/F#|Em|C|D'`);
+  await click('edit');
+  await click('send');
+  await page.wait_for(`${note}.startsWith('Sent to the owner')`);
+  await go(`/approve#key=${process.env.KTV_ADMIN_KEY}`);
+  const item = `document.querySelector('#sheets li[data-code="${code}"]')`;
+  await page.wait_for(`!!${item}`);
+  assert.match(await page.eval(`${item}.textContent`), /key G · 240 BPM · bar 1 at 10 s/);
+  await page.eval(`${item}.querySelector('.approve').click()`);
+  await page.wait_for(`!!document.querySelector('#sheeted li[data-code="${code}"]')`);
+  // Every screen: a browser that never saw it has the sheet, and the player's link says so
+  await page.eval(`localStorage.clear()`);
+  await go('/chords');
+  await page.wait_for(`[...document.querySelectorAll('#written .code')].some((c) => c.textContent === '${code}')`);
+  await go(`/chords#${code}`);
+  await page.wait_for(`${bars} === 'G D/F#|Em|C|D'`);
+  // With the owner key in the browser, a change is published at once
+  await page.eval(`localStorage.setItem('ktv.admin_key', ${JSON.stringify(process.env.KTV_ADMIN_KEY)})`);
+  await page.send('Page.reload');
+  await page.wait_for(`${bars} === 'G D/F#|Em|C|D'`);
+  await click('edit');
+  await set('bpm', '88');
+  await click('send');
+  await page.wait_for(`${note}.startsWith('Published')`);
+  const live = await fetch(new URL('/api/data/chords.json', app_url)).then((r) => r.json());
+  assert.equal(live[code].bpm, 88);
+  await forget();
 }));
 
 test('favourites and recently sung shelves', () => with_page({}, async (page) => {

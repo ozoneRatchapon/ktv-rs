@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.70.1"
+version = "0.71.0"
 authors = ["ozoneRatchapon <ratchapon.poc@gmail.com>"]
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -17,6 +17,8 @@ futures-util = { version = "0.3", default-features = false }
 qrcode = { version = "0.15.0", default-features = false }
 # PromptPay payload for the booth's Thai QR tip (the same code as the /tip backdrop)
 ktv_tipqr = { path = "tipqr", default-features = false }
+# Chord names, keys and sheets (the same code as the /chords stage page)
+ktv_chordsheet = { path = "chordsheet", default-features = false }
 bs58 = { version = "0.5.1", default-features = false, features = ["alloc"] }
 sha2 = { version = "0.11.0", default-features = false }
 
@@ -37,6 +39,7 @@ web-sys = { version = "0.3", features = [
     "AudioWorkletNodeOptions",
     "BaseAudioContext",
     "Blob",
+    "BroadcastChannel",
     "BlobPropertyBag",
     "ChannelInterpretation",
     "ChannelCountMode",
