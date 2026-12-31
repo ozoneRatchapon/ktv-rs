@@ -23,7 +23,7 @@ fn key_of<'s>(library: Library, song: &'s Song, scratch: &'s mut String) -> &'s 
     }
 }
 
-/// Songs within the allowed number of typos of the query, fewest first (ties keep the given order).
+/// Songs within the allowed number of typos of the query, fewest first (ties: the more viewed song first).
 fn close<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, query: &str) -> Vec<&'a Song> {
     let needle: Vec<char> = normalize(query).chars().collect();
     let max = allowed_edits(needle.len());
@@ -35,7 +35,7 @@ fn close<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, query:
         .into_iter()
         .filter_map(|s| substring_edits(&needle, key_of(library, s, &mut scratch), max, &mut row).map(|d| (d, s)))
         .collect();
-    found.sort_by_key(|(d, _)| *d);
+    found.sort_by_key(|(d, s)| (*d, place(library, s)));
     found.into_iter().map(|(_, s)| s).collect()
 }
 
@@ -72,6 +72,14 @@ fn rank(key: &str, needle: &str, words: &[String]) -> Option<Rank> {
     Some(rank)
 }
 
+/// Order among equal matches: this device's own Add-URL songs, then by views, then the songs with no known views.
+fn place(library: Library, song: &Song) -> usize {
+    match song.id.starts_with(crate::catalog::CUSTOM_ID_PREFIX) {
+        true => 0,
+        false => library.place(song).map_or(usize::MAX, |p| p + 1),
+    }
+}
+
 fn matching<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, query: &str) -> Vec<&'a Song> {
     let needle = normalize(query);
     let code = query.trim();
@@ -97,8 +105,9 @@ fn matching<'a>(songs: impl IntoIterator<Item = &'a Song>, library: Library, que
             }),
         })
         .collect();
-    // Stable: equal ranks keep the given order (curated catalog first, then the library)
-    ranked.sort_by_key(|(r, _)| *r);
+    // Equal ranks: the more viewed song first; a code typed so far keeps the given order. Stable, so songs without
+    // a known place keep it too (curated catalog first, then the library)
+    ranked.sort_by_key(|(r, s)| (*r, if *r == Rank::Code { 0 } else { place(library, s) }));
     ranked.into_iter().map(|(_, s)| s).collect()
 }
 

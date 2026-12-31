@@ -1,3 +1,4 @@
+use super::hits::by_popularity;
 use super::types::{Picks, Shelf};
 use crate::library::Library;
 use crate::types::Song;
@@ -31,13 +32,15 @@ impl Picks {
         self.recent.truncate(MAX_RECENT);
     }
 
-    /// Songs on a shelf: catalog then library order, except Recent which is newest first.
+    /// Songs on a shelf: catalog then library order, except Recent (newest first) and the genres and Hits (most
+    /// viewed first; `top_hits` then cuts Hits down, after the label filter).
     /// Unknown ids (e.g. a library song before the library has loaded) are skipped.
     pub fn shelf<'a>(&self, catalog: &'a [Song], library: Library, shelf: &Shelf) -> Vec<&'a Song> {
         let songs = catalog.iter().chain(library.songs());
         match shelf {
             Shelf::All => songs.collect(),
-            Shelf::Category(name) => songs.filter(|s| s.category == *name).collect(),
+            Shelf::Hits => by_popularity(songs.filter(|s| library.place(s).is_some()).collect(), library),
+            Shelf::Category(name) => by_popularity(songs.filter(|s| s.category == *name).collect(), library),
             Shelf::Duets => songs.filter(|s| crate::catalog::is_duet(s)).collect(),
             Shelf::Favourites => songs.filter(|s| self.is_favourite(&s.id)).collect(),
             Shelf::Recent => self.recent.iter().filter_map(|id| songs.clone().find(|s| &s.id == id)).collect(),

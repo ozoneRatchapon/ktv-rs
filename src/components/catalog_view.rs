@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 use crate::catalog::{channels, youtube_search_url, CATEGORIES};
 use crate::library::Library;
-use crate::picks::{Picks, Shelf};
+use crate::picks::{top_hits, Picks, Shelf};
 use crate::search;
 use crate::types::Song;
 
@@ -27,7 +27,7 @@ pub fn CatalogView(
     let mut shelf = use_signal(|| Shelf::All);
     // One label only (None: every label not hidden)
     let mut label = use_signal(|| None::<String>);
-    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
+    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Hits, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
         .into_iter()
         .chain(CATEGORIES.into_iter().map(Shelf::Category))
         .collect();
@@ -43,6 +43,14 @@ pub fn CatalogView(
         channels(catalog.iter().chain(library.songs())).into_iter().filter(|c| !hidden_channels.contains(c)).collect();
     let mut on_shelf = picks.shelf(&catalog, library, &shelf());
     on_shelf.retain(|s| !hidden_channels.contains(&s.channel) && label.read().as_ref().is_none_or(|l| &s.channel == l));
+    // Places on the Top hits shelf: a label picked above gets its own top list, and a search keeps the numbers
+    let top: std::collections::HashMap<&str, usize> = match shelf() {
+        Shelf::Hits => {
+            on_shelf = top_hits(on_shelf);
+            on_shelf.iter().enumerate().map(|(i, s)| (s.id.as_str(), i + 1)).collect()
+        }
+        _ => Default::default(),
+    };
     let hits = search::search(on_shelf.iter().copied(), library, &search_query());
     let total = hits.songs.len();
     let shown = total.min(limit());
@@ -114,8 +122,12 @@ pub fn CatalogView(
                     match shelf() {
                         Shelf::Favourites => rsx! { span { class: "shelf-hint", "Tap ☆ on a song to keep it here." } },
                         Shelf::Recent => rsx! { span { class: "shelf-hint", "Songs you sing for 30 seconds or more show up here." } },
+                        Shelf::Hits => rsx! { span { class: "shelf-hint", "The list is still loading, or this label has no view counts." } },
                         _ => rsx! {},
                     }
+                }
+                if shelf() == Shelf::Hits && total > 0 {
+                    span { class: "shelf-hint", "Most viewed karaoke on YouTube, up to {crate::picks::MAX_PER_ARTIST} songs per artist" }
                 }
                 if let Some(retyped) = &hits.retyped {
                     span { class: "retyped-text", role: "status",
@@ -153,6 +165,9 @@ pub fn CatalogView(
                                 h3 { class: "song-title", lang: "th", "{song.title}" }
                                 p { class: "song-artist", lang: "th", "{song.artist} • {song.channel}" }
                                 div { class: "song-badges",
+                                    if let Some(number) = top.get(song.id.as_str()) {
+                                        span { class: "genre-badge hit-badge", "No. {number}" }
+                                    }
                                     if !song.category.is_empty() {
                                         span { class: "genre-badge", "{song.category}" }
                                     }

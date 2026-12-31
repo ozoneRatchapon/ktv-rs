@@ -27,6 +27,8 @@ pub struct Additions<'a> {
     pub approved: Option<&'a str>,
     /// `mv_songs.json`: songs with only an official MV (plan 009)
     pub mv_songs: Option<&'a str>,
+    /// `popularity.json`: which songs are viewed most
+    pub popularity: Option<&'a str>,
     /// Karaoke video ids the owner took off every screen (`hidden.json`)
     pub hidden: HashSet<String>,
 }
@@ -113,7 +115,7 @@ pub fn install(json: &str) -> Result<Library, serde_json::Error> {
 
 /// [`install`] with what joins it (see [`parse_with`]).
 pub fn install_with(json: &str, add: &Additions) -> Result<Library, serde_json::Error> {
-    let book = Songbook::new(parse_with(json, add)?);
+    let book = Songbook::new(parse_with(json, add)?).with_popularity(add.popularity);
     Ok(Library::new(LIBRARY.get_or_init(|| book)))
 }
 

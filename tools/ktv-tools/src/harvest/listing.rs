@@ -1,4 +1,4 @@
-//! A channel's uploads from YouTube: `yt-dlp --flat-playlist` prints id, length and title (metadata only; nothing
+//! A channel's uploads from YouTube: `yt-dlp --flat-playlist` prints id, length, title and views (metadata only; nothing
 //! is downloaded).
 use super::types::{Channel, Listed};
 use std::process::Command;
@@ -17,12 +17,12 @@ pub fn urls(channel: &Channel) -> Vec<String> {
         .collect()
 }
 
-/// yt-dlp's `%(id)s\t%(duration)s\t%(title)s` lines; a video without a length (a live or upcoming one) is left out.
+/// yt-dlp's `%(id)s\t%(duration)s\t%(title)s\t%(view_count)s` lines (no views: `NA`); a video without a length (a live or upcoming one) is left out.
 pub fn parse_lines(stdout: &str) -> Vec<Listed> {
     stdout
         .lines()
         .filter_map(|line| {
-            let mut cells = line.splitn(3, '\t');
+            let mut cells = line.splitn(4, '\t');
             let (vid, secs, title) = (cells.next()?, cells.next()?, cells.next()?);
             let secs = secs
                 .parse::<f64>()
@@ -32,6 +32,7 @@ pub fn parse_lines(stdout: &str) -> Vec<Listed> {
                 vid: vid.to_owned(),
                 secs: secs as u32,
                 title: title.to_owned(),
+                views: cells.next().and_then(|v| v.parse().ok()),
             })
         })
         .collect()
@@ -45,7 +46,7 @@ pub fn list_videos(channel: &Channel) -> Result<Vec<Listed>, String> {
             "--ignore-errors",
             "--flat-playlist",
             "--print",
-            "%(id)s\t%(duration)s\t%(title)s",
+            "%(id)s\t%(duration)s\t%(title)s\t%(view_count)s",
         ])
         .args(urls(channel))
         .output()

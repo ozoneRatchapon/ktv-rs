@@ -2,7 +2,7 @@
 //!
 //! cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin harvest_library -- [--skip-embed-check]
 //!     [--dump-listings FILE | --listings FILE]
-//!   --dump-listings FILE  also write what yt-dlp listed (channel, id, seconds, title per line, tab-separated)
+//!   --dump-listings FILE  also write what yt-dlp listed (channel, id, seconds, title, views per line, tab-separated)
 //!   --listings FILE       read that file instead of asking YouTube (a replay)
 //!   KTV_ROOT=DIR          read and write DIR/assets/... and DIR/tools/retired_codes.json instead of this repo's
 use ktv_tools::harvest::run::{run, Options, Source};

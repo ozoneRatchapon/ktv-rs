@@ -25,6 +25,11 @@ pub const SHRINK_CHECK_ABOVE: usize = 20;
 static SKIP_WORDS: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)longplay|best hits|song book|medley|non-?stop|รวมเพลง|มีเสียงร้อง"));
 
+/// A karaoke track of one song, by its length and title: not a teaser, a longplay or a version with vocals
+pub fn is_karaoke_length_and_kind(item: &Listed) -> bool {
+    !SKIP_WORDS.is_match(&item.title) && (MIN_SECS..=MAX_SECS).contains(&item.secs)
+}
+
 /// The same song twice in one channel (same title and artist)
 pub fn song_key(title: &str, artist: &str) -> String {
     word_chars_lower(&format!("{title}|{artist}"))
@@ -107,8 +112,7 @@ pub fn harvest(
         }
     }
     for item in listed {
-        let readable =
-            !SKIP_WORDS.is_match(&item.title) && (MIN_SECS..=MAX_SECS).contains(&item.secs);
+        let readable = is_karaoke_length_and_kind(item);
         let parsed = readable.then(|| (channel.parse)(&item.title)).flatten();
         match parsed {
             Some(p)

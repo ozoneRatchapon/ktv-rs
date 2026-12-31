@@ -13,7 +13,7 @@ makes a join work; tempo comes first, then key, then what the songs are about, t
 - [x] C2. Key and tempo per song reach the medley builder (key hint, order by key, tempo shown)
 - [x] First sheets (2026-12-30, data only, no release): 43 curated songs researched, 31 published, 4 with weak sources
   waiting on /approve (10007, 10008, 10019, 10024), 8 with no chord source (10001, 10006, 10009, 10010, 10011, 10015,
-  10017, 10021). 8 of the published have no tempo; no sheet has a bar 1 time; most sung bar lengths are estimated.
+  10017, 10021). 5 of the published still have no tempo (10003, 10016, 10018, 10022, 10033); 10012 = 115, 10014 = 76 (listed 152), 10020 = 68 (listed 136) come from songbpm and fit the bar counts, not checked by ear; no sheet has a bar 1 time; most sung bar lengths are estimated.
 - [x] C3. "Songs that join well" in the medley builder: `src/medley/joins.rs` (tempo within 12 %, half and double time count, then same
   or near key; no tempo on a sheet = listed last and said so)
 - [ ] C3b. A theme per song, drafted for the owner to edit, as a third thing to join on

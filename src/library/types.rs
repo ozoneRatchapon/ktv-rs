@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use std::collections::HashMap;
+
 use crate::search::search_key;
 use crate::types::Song;
 
@@ -34,17 +36,34 @@ pub struct LibraryChannel {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LibraryRow(pub String, pub u32, pub u32, pub String, pub String, pub String);
 
+/// `assets/popularity.json` (`tools/ktv-tools`, `--bin popularity`): keypad codes, most viewed karaoke video first.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PopularityFile {
+    pub as_of: String,
+    pub codes: Vec<u32>,
+}
+
 /// Library songs with their search keys, worked out once: normalising 8000 titles per keystroke took ~20 ms.
 #[derive(Debug)]
 pub struct Songbook {
     songs: Vec<Song>,
     keys: Vec<String>,
+    /// Keypad code -> place by views, 0 = most viewed (`assets/popularity.json`)
+    places: HashMap<String, usize>,
 }
 
 impl Songbook {
     pub fn new(songs: Vec<Song>) -> Self {
         let keys = songs.iter().map(search_key).collect();
-        Self { songs, keys }
+        Self { songs, keys, places: HashMap::new() }
+    }
+
+    /// With the songs' places by views; an unreadable file ranks nothing.
+    pub fn with_popularity(mut self, json: Option<&str>) -> Self {
+        let file: Option<PopularityFile> = json.and_then(|text| serde_json::from_str(text).ok());
+        let codes = file.map(|f| f.codes).unwrap_or_default();
+        self.places = codes.into_iter().enumerate().map(|(place, code)| (code.to_string(), place)).collect();
+        self
     }
 }
 
@@ -59,6 +78,11 @@ impl Library {
 
     pub fn songs(self) -> &'static [Song] {
         self.0.map_or(&[], |book| book.songs.as_slice())
+    }
+
+    /// The song's place by views (0 = most viewed), curated songs too; `None` when unknown.
+    pub fn place(self, song: &Song) -> Option<usize> {
+        self.0?.places.get(&song.code).copied()
     }
 
     /// The precomputed [`search_key`] when `song` is one of this library's own entries (not a copy).

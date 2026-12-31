@@ -29,6 +29,8 @@ pub struct Listed {
     pub vid: String,
     pub secs: u32,
     pub title: String,
+    /// `None`: hidden by the channel, or an old listing file
+    pub views: Option<u64>,
 }
 
 /// A song on its way into the library (`code` set by `assign_codes`)
@@ -90,6 +92,8 @@ pub struct LibraryChannel {
 /// A curated catalog song (assets/catalog.json): only what the harvester compares against
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Curated {
+    /// Keypad code (`None` if the file has none)
+    pub code: Option<u32>,
     pub youtube_id: String,
     pub title: String,
     pub artist: String,

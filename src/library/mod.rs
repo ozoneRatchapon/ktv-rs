@@ -12,4 +12,4 @@ pub use hidden::hidden_ids;
 pub use index::song_index;
 pub use load::{install, install_with, is_mv_only, is_unofficial, loaded, parse, parse_with, unofficial_channels, Additions, ID_PREFIX};
 pub use mv::{auto_timed, guides, install_guides, parse_guides, suggested_video, timed_guide, MvGuide};
-pub use types::{Library, LibraryChannel, LibraryFile, LibraryRow, Songbook};
+pub use types::{Library, LibraryChannel, LibraryFile, LibraryRow, PopularityFile, Songbook};
