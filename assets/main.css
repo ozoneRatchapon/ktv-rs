@@ -3457,3 +3457,65 @@ details.tuning-score {
 .stage-player-side:fullscreen .song-break-count {
     font-size: 72px;
 }
+
+/* Tonight: who sang what, and the picture of it */
+.night-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-glass);
+}
+
+.night-singers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.night-row {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--bg-card);
+}
+
+.night-who {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.night-score {
+    font-weight: 700;
+    color: var(--accent-amber);
+}
+
+.night-songs {
+    font-size: 13px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.night-actions,
+.night-picture figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.night-picture {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+}
+
+.night-picture img {
+    width: 100%;
+    max-width: 540px;
+    border-radius: 8px;
+}

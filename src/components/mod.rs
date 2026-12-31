@@ -5,6 +5,7 @@ pub mod custom_add;
 pub mod guide_timing;
 pub mod medley;
 pub mod header;
+pub mod night;
 pub mod label_settings;
 pub mod pitch_meter;
 pub mod player;

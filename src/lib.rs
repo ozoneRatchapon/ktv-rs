@@ -11,6 +11,7 @@ pub mod mc;
 pub mod medley;
 pub mod links;
 pub mod mic;
+pub mod night;
 pub mod picks;
 pub mod pitch;
 pub mod recommendation;

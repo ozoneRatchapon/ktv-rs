@@ -50,7 +50,12 @@ pub fn recent_singers(history: &[TakeResult], limit: usize) -> Vec<String> {
 /// Named, scored takes from the last [`PARTY_WINDOW_MS`] before `now_ms`, best take per singer (names match
 /// case-insensitively), highest score first; ties go to more held notes, then to whoever sang it first.
 pub fn leaderboard(history: &[TakeResult], now_ms: f64) -> Vec<LeaderRow> {
-    let tonight = history.iter().filter(|t| now_ms - t.sung_at_ms <= PARTY_WINDOW_MS && t.score().is_some());
+    leaderboard_since(history, now_ms - PARTY_WINDOW_MS)
+}
+
+/// [`leaderboard`] of the takes that ended at `since_ms` or later.
+pub fn leaderboard_since(history: &[TakeResult], since_ms: f64) -> Vec<LeaderRow> {
+    let tonight = history.iter().filter(|t| t.sung_at_ms >= since_ms && t.score().is_some());
     let mut rows: Vec<LeaderRow> = Vec::new();
     for take in tonight {
         let Some(singer) = take.singer.as_deref() else { continue };
