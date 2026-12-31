@@ -924,6 +924,7 @@ fn App() -> Element {
                                 show_dev_tools: settings().show_timing_tools,
                                 MedleyPanel {
                                     on_add_code: handle_add_medley_code,
+                                    on_find: move |code: String| song_by_code(&code).filter(|s| !settings.peek().hidden_labels().contains(&s.channel)),
                                     on_queue: handle_queue_medley,
                                     shared: shared_medley,
                                     on_open_shared: handle_open_shared_medley,
