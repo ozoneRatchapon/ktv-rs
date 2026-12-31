@@ -97,9 +97,9 @@ impl Voice {
 
     /// Analyse one frame heard at song time `t`. Re-renders only when the shown note changes, a held note is judged,
     /// a phrase ends, or (with a melody) the targets have scrolled a little.
-    /// `mc_speaking`: the spoken MC is talking, so the frame counts as silence.
-    fn frame(&mut self, frame: &[f32], t: f64, melody: Option<&Melody>, mc_speaking: bool, mut view: VoiceView) {
-        let singing = self.gate.pass(rms(frame)) && !mc_speaking;
+    /// `not_singing`: the spoken MC is talking or the booth is between songs, so the frame counts as silence.
+    fn frame(&mut self, frame: &[f32], t: f64, melody: Option<&Melody>, not_singing: bool, mut view: VoiceView) {
+        let singing = self.gate.pass(rms(frame)) && !not_singing;
         if *view.room_check.peek() != self.gate.is_checking() {
             view.room_check.set(self.gate.is_checking());
         }
@@ -147,6 +147,8 @@ pub fn PitchMeter(
     singer: Option<String>,
     duet: bool,
     mc_on: bool,
+    /// Between songs: what the mic hears belongs to no take.
+    resting: bool,
     on_take_end: EventHandler<TakeResult>,
 ) -> Element {
     // Owns the device; dropping the session (toggle off or unmount) releases the mic
@@ -159,6 +161,8 @@ pub fn PitchMeter(
     // Read by the mic callback, which outlives this render: follows the MC setting while the mic stays on
     let mut mc_talks = use_signal(|| mc_on);
     use_effect(use_reactive!(|mc_on| mc_talks.set(mc_on)));
+    let mut on_break = use_signal(|| resting);
+    use_effect(use_reactive!(|resting| on_break.set(resting)));
     // The song's melody, if this device has one (none ship; see plan 002 item 7): enables the melody score
     let song_id = song.id.clone();
     let melody = use_memo(use_reactive((&song_id,), |(id,)| {
@@ -218,7 +222,7 @@ pub fn PitchMeter(
                 // Without a video clock (never in the app, but a stalled bridge must not stop the lane), frames count time
                 let mut frame_clock = 0.0f64;
                 let mut t = 0.0f64;
-                let mut mc_speaking = false;
+                let mut not_singing = false;
                 let mut scored_take = *current_take.peek();
                 move |channel: usize, frame: &[f32]| {
                     // Channel 0 arrives first in each message: read the clock and check for a new take once per frame
@@ -229,11 +233,11 @@ pub fn PitchMeter(
                         }
                         frame_clock += frame_secs;
                         t = sync::karaoke_time().unwrap_or(frame_clock);
-                        mc_speaking = *mc_talks.peek() && browser::is_speaking();
+                        not_singing = *on_break.peek() || (*mc_talks.peek() && browser::is_speaking());
                     }
                     let (Some(voice), Some(&view)) = (voices.get_mut(channel), views.get(channel)) else { return };
                     let melody = melody.peek();
-                    voice.frame(frame, t, melody.as_deref(), mc_speaking, view);
+                    voice.frame(frame, t, melody.as_deref(), not_singing, view);
                 }
             })
             .await;

@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::booth;
+use crate::booth::{self, SongBreak};
 use crate::components::score_card::ScoreHistory;
 use crate::components::singer_tag::SingerTag;
 use crate::recommendation::AnticipatedRecommendation;
@@ -20,6 +20,8 @@ pub fn QueueView(
     /// Singers take turns (else first come, first served).
     fair_turns: bool,
     on_fair_turns: EventHandler<bool>,
+    song_break: SongBreak,
+    on_song_break: EventHandler<SongBreak>,
     on_skip: EventHandler<()>,
     on_remove: EventHandler<u64>,
     on_move_up: EventHandler<usize>,
@@ -103,6 +105,13 @@ pub fn QueueView(
                     title: "On: singers take turns, so one person asking for many songs does not make the others wait. Off: first come, first served.",
                     onclick: move |_| on_fair_turns.call(!fair_turns),
                     if fair_turns { "Fair turns: On" } else { "Fair turns: Off" }
+                }
+                button {
+                    id: "song_break",
+                    class: if song_break == SongBreak::Off { "toggle-btn" } else { "toggle-btn active" },
+                    title: "Pause between songs: the next singer's name and a countdown under the video, time to hand over the mic. Tap to change.",
+                    onclick: move |_| on_song_break.call(song_break.next()),
+                    "{song_break.label()}"
                 }
                 if !queue.is_empty() {
                     button {

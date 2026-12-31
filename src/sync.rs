@@ -18,6 +18,8 @@ pub enum SyncCommand {
     /// Karaoke iframe (re)mounted at this second.
     SetStart(u64),
     TogglePlayback,
+    /// Hold both players (a break between songs); the next song starts playing by itself.
+    Pause,
     /// Karaoke seconds (fractional: a count-in lands between whole seconds).
     SeekTo(f64),
     SeekBy(i64),
@@ -51,6 +53,7 @@ impl SyncCommand {
             Self::LoadSong { offset_secs, rate } => ("load_song", vec![exact(offset_secs), exact(rate)]),
             Self::SetStart(sec) => ("set_start", vec![num(sec as f64)]),
             Self::TogglePlayback => ("toggle_playback", vec![]),
+            Self::Pause => ("set_paused", vec![JsArg::Bool(true)]),
             Self::SeekTo(sec) => ("seek_all", vec![num(sec)]),
             Self::SeekBy(delta) => ("seek_by", vec![num(delta as f64)]),
             Self::Restart(sec) => ("restart", vec![num(sec)]),

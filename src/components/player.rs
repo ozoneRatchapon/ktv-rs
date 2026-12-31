@@ -45,6 +45,11 @@ pub fn Player(
     /// The player side is fullscreen: the button then says how to leave.
     #[props(default)]
     is_fullscreen: bool,
+    /// The song is over and the next one waits: nothing to seek or pause.
+    #[props(default)]
+    resting: bool,
+    /// Shown right under the video (the break between songs).
+    children: Element,
 ) -> Element {
     let mut is_guide_vocal = use_signal(|| false);
     let mut is_guide_failed = use_signal(|| false);
@@ -184,6 +189,8 @@ pub fn Player(
                         }
                     }
 
+                    {children}
+
                     // Bottom Player Bar
                     div { class: "player-bottom-bar",
                         if let Some(slot) = &item.part {
@@ -232,6 +239,7 @@ pub fn Player(
                                     class: "ktv-scrubber-slider",
                                     r#type: "range",
                                     min: "0",
+                                    disabled: resting,
                                     max: "{u64::from(song.duration_secs)}",
                                     value: "{current_playback_sec()}",
                                     oninput: move |evt| {
@@ -263,6 +271,7 @@ pub fn Player(
                                 // Rewind -10s
                                 button {
                                     class: "ctrl-btn jump-btn",
+                                    disabled: resting,
                                     title: "Rewind 10 seconds",
                                     onclick: move |_| {
                                         let curr = current_playback_sec();
@@ -276,6 +285,7 @@ pub fn Player(
                                 // Forward +10s
                                 button {
                                     class: "ctrl-btn jump-btn",
+                                    disabled: resting,
                                     title: "Forward 10 seconds",
                                     onclick: move |_| {
                                         let curr = current_playback_sec();
@@ -359,11 +369,12 @@ pub fn Player(
                                     }
                                 }
 
-                                PitchMeter { take: take_started_at, song: song.clone(), medley: medley_take, singer: singer.clone(), duet, mc_on, on_take_end }
+                                PitchMeter { take: take_started_at, song: song.clone(), medley: medley_take, singer: singer.clone(), duet, mc_on, resting, on_take_end }
 
                                 // Play / Pause Toggle Button
                                 button {
                                     class: if is_paused() { "ctrl-btn action-btn pause-active" } else { "ctrl-btn action-btn" },
+                                    disabled: resting,
                                     title: if is_paused() { "Resume Playback (Space)" } else { "Pause Playback (Space)" },
                                     onclick: move |_| {
                                         SyncCommand::TogglePlayback.run();

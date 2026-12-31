@@ -3396,3 +3396,64 @@ details.tuning-score {
 .queue-count-pill {
     white-space: nowrap;
 }
+
+/* Break between songs: under the video, never over it, readable from across the room */
+.song-break {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    flex-shrink: 0;
+    padding: 14px 18px;
+    border-top: 2px solid var(--accent-cyan);
+    background: var(--bg-card, #12151f);
+}
+
+.song-break-count {
+    min-width: 1.3em;
+    font-family: var(--font-heading);
+    font-size: 52px;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-amber);
+}
+
+.song-break-who {
+    display: flex;
+    flex: 1 1 220px;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.song-break-label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--accent-cyan);
+}
+
+.song-break-singer {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.song-break-song {
+    font-size: 17px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.tv-mode .song-break-singer,
+.stage-player-side:fullscreen .song-break-singer {
+    font-size: 44px;
+}
+
+.tv-mode .song-break-count,
+.stage-player-side:fullscreen .song-break-count {
+    font-size: 72px;
+}

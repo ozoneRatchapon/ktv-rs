@@ -94,6 +94,13 @@ impl Booth {
         }
     }
 
+    /// The song someone else may have to take the mic for: the next in the queue, unless it is the rest of the medley
+    /// on stage, which follows straight on.
+    pub fn handover(&self) -> Option<&QueueItem> {
+        self.current.as_ref()?;
+        self.queue.first().filter(|it| !it.is_medley_join())
+    }
+
     /// Move the head of the queue on stage; `false` (and nothing playing) when the queue is empty.
     pub fn advance(&mut self) -> bool {
         match self.queue.is_empty() {

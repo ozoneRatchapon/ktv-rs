@@ -25,6 +25,7 @@ fn test_commands_call_core_methods_with_typed_args() {
         (SyncCommand::LoadSong { offset_secs: -12.5, rate: 1.0 }, "load_song", vec![Num(-12.5), Num(1.0)]),
         (SyncCommand::SetStart(18), "set_start", vec![Num(18.0)]),
         (SyncCommand::TogglePlayback, "toggle_playback", vec![]),
+        (SyncCommand::Pause, "set_paused", vec![Bool(true)]),
         (SyncCommand::SeekTo(95.0), "seek_all", vec![Num(95.0)]),
         (SyncCommand::SeekTo(95.25), "seek_all", vec![Num(95.25)]),
         (SyncCommand::SeekBy(-5), "seek_by", vec![Num(-5.0)]),
