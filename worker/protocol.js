@@ -14,8 +14,12 @@ export const MAX_PHONES = 32;
 export const MAX_BOARDS = 4;
 /** Booth sockets that have not sent a valid `hello` yet (the real booth sends it as soon as it connects). */
 export const MAX_PENDING_BOOTHS = 4;
-export const MAX_PHONE_MESSAGE = 256;
-export const MAX_BOOTH_MESSAGE = 8192;
+export const MAX_PHONE_MESSAGE = 512;
+export const MAX_BOOTH_MESSAGE = 16384;
+/** `MAX_NAME_CHARS` in src/score/party.rs. */
+export const MAX_SINGER_NAME = 24;
+/** A phone's own secret (16 random bytes, kept on that phone): proves which waiting songs are its own. */
+const PHONE_SECRET = /^[A-Za-z0-9_-]{22}$/;
 export const MAX_REPLY_TEXT = 200;
 /** Phone commands: a burst of `BUCKET_SIZE`, then one per `REFILL_MS` (a group queues a few songs, not a flood). */
 export const BUCKET_SIZE = 5;
@@ -39,15 +43,29 @@ const parse = (text, max) => {
 const medley_title = (title) =>
     typeof title === 'string' && title.trim() === title && title !== '' && [...title].length <= MAX_MEDLEY_TITLE;
 
-/** A phone's command, or null: `queue` a 5-digit code, `queue_medley` one of the booth's saved medleys by title, or
- *  `skip` / `pause` / `replay` / `volume_up` / `volume_down` (the booth decides if allowed). */
+/** Who asks: the phone's secret (`me`) and the singer's name, each only when well-formed. */
+const asked_by = (msg) => {
+    const name = clean_text(msg.name, MAX_SINGER_NAME);
+    return { ...(name ? { name } : {}), ...(is_secret(msg.me) ? { me: msg.me } : {}) };
+};
+const is_secret = (me) => typeof me === 'string' && PHONE_SECRET.test(me);
+const is_queue_id = (id) => Number.isSafeInteger(id) && id >= 0;
+
+/** A phone's command, or null: `queue` a 5-digit code, `queue_medley` one of the booth's saved medleys by title,
+ *  `remove` or `swap` its own waiting song (the room turns `me` into an `owner_tag` first), or `skip` / `pause` / `replay` / `volume_up` / `volume_down` (the booth decides if allowed). */
 export function parse_phone(text) {
     const msg = parse(text, MAX_PHONE_MESSAGE);
     switch (msg?.t) {
         case 'queue':
-            return typeof msg.code === 'string' && SONG_CODE.test(msg.code) ? { cmd: 'queue', code: msg.code } : null;
+            return typeof msg.code === 'string' && SONG_CODE.test(msg.code) ? { cmd: 'queue', code: msg.code, ...asked_by(msg) } : null;
         case 'queue_medley':
-            return medley_title(msg.title) ? { cmd: 'queue_medley', title: msg.title } : null;
+            return medley_title(msg.title) ? { cmd: 'queue_medley', title: msg.title, ...asked_by(msg) } : null;
+        case 'remove':
+            return is_queue_id(msg.id) && is_secret(msg.me) ? { cmd: 'remove', id: msg.id, me: msg.me } : null;
+        case 'swap':
+            return is_queue_id(msg.id) && is_secret(msg.me) && typeof msg.code === 'string' && SONG_CODE.test(msg.code)
+                ? { cmd: 'swap', id: msg.id, code: msg.code, me: msg.me }
+                : null;
         case 'skip':
         case 'pause':
         case 'replay':
@@ -86,6 +104,13 @@ const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, 
 export async function room_of(key) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
     return base64url(new Uint8Array(digest)).slice(0, 22);
+}
+
+/** What stands for a phone in one room: every phone in the room sees it, and nobody can get the secret back from it
+ *  or use it to change someone else's song. Must match `owner_tag` in public/remote.js. */
+export async function owner_tag(room, me) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${room}:${me}`));
+    return base64url(new Uint8Array(digest)).slice(0, 16);
 }
 
 /** Token bucket: `[allowed, next_bucket]`. A new phone starts full. */

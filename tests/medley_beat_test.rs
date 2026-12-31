@@ -69,7 +69,7 @@ fn test_slots_put_parts_with_a_grid_on_the_beat_and_count_in_later_parts() {
 #[test]
 fn test_queue_item_plays_a_counted_in_part_from_its_lead_in_and_old_slots_load() {
     let slot = MedleySlot { title: "M".to_string(), index: 1, count: 2, span: Span { start: 40.25, end: 72.25 }, beat: Some(GRID) };
-    let item = QueueItem { queue_id: 2, song: song(0), requester: "Guest".to_string(), part: Some(slot.clone()) };
+    let item = QueueItem { queue_id: 2, song: song(0), requester: "Guest".to_string(), part: Some(slot.clone()), singer: None, owner: None };
     assert!(close(item.start_at(true), 40.25 - 2.0 - PRE_ROLL_SECS));
     // A slot queued before M3 has no beat key and still loads
     let old = MedleySlot { beat: None, ..slot };

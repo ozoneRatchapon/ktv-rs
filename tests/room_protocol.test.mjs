@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import {
-    BUCKET_SIZE, MAX_BOOTH_MESSAGE, MAX_MEDLEY_TITLE, MAX_PHONE_MESSAGE, MAX_REPLY_TEXT, REFILL_MS, ROOM_ID, parse_booth, parse_phone,
+    BUCKET_SIZE, MAX_BOOTH_MESSAGE, MAX_MEDLEY_TITLE, MAX_PHONE_MESSAGE, MAX_REPLY_TEXT, REFILL_MS, ROOM_ID, owner_tag, parse_booth, parse_phone,
     room_of, take_token,
 } from '../worker/protocol.js';
 
@@ -96,4 +96,42 @@ test('phone page lists only well-formed medleys from the state', () => {
     assert.deepEqual(remote.state_medleys({ medleys: 'x' }), []);
     const good = { title: 'Mix', parts: 3 };
     assert.deepEqual(remote.state_medleys({ medleys: [good, { title: '', parts: 2 }, { title: 'x' }, null, { title: 5, parts: 2 }] }), [good]);
+});
+
+const SECRET = 'abcdefghijklmnopqrstu-';
+
+test('a phone may say who sings and prove its own songs; anything malformed is left out or refused', () => {
+    assert.deepEqual(parse_phone(JSON.stringify({ t: 'queue', code: '10004', name: '  แนน \u202e ', me: SECRET })), { cmd: 'queue', code: '10004', name: 'แนน', me: SECRET });
+    assert.deepEqual(parse_phone(JSON.stringify({ t: 'queue', code: '10004', name: ' ', me: 'short', owner: 'forged' })), { cmd: 'queue', code: '10004' }, 'a tag cannot be sent by a phone');
+    assert.equal(parse_phone(JSON.stringify({ t: 'queue', code: '10004', name: 'x'.repeat(99) })).name.length, 24);
+    assert.deepEqual(parse_phone(JSON.stringify({ t: 'remove', id: 7, me: SECRET, owner: 'x' })), { cmd: 'remove', id: 7, me: SECRET });
+    assert.deepEqual(parse_phone(JSON.stringify({ t: 'swap', id: 7, code: '10005', me: SECRET })), { cmd: 'swap', id: 7, code: '10005', me: SECRET });
+    for (const bad of [{ t: 'remove', id: 7 }, { t: 'remove', id: -1, me: SECRET }, { t: 'remove', id: '7', me: SECRET }, { t: 'remove', id: 1.5, me: SECRET },
+        { t: 'swap', id: 7, me: SECRET }, { t: 'swap', id: 7, code: '1', me: SECRET }, { t: 'swap', id: 7, code: '10005' }]) {
+        assert.equal(parse_phone(JSON.stringify(bad)), null, JSON.stringify(bad));
+    }
+    const longest = JSON.stringify({ t: 'queue_medley', title: '🎤'.repeat(MAX_MEDLEY_TITLE), name: '🎤'.repeat(24), me: SECRET });
+    assert.ok(parse_phone(longest), 'the longest medley request fits the message cap');
+});
+
+test('a phone and the room agree on its tag, which is different in every room and is not the secret', async () => {
+    const tag = await owner_tag(ROOM, SECRET);
+    assert.equal(await remote.owner_tag(ROOM, SECRET), tag);
+    assert.match(tag, /^[A-Za-z0-9_-]{16}$/);
+    assert.notEqual(await owner_tag('B'.repeat(22), SECRET), tag);
+    assert.ok(!SECRET.includes(tag));
+});
+
+test('phone page: its own songs, how long until each, and what it remembers', () => {
+    const owned = [{ id: 1, owner: 'a', title: 'x', ahead: 0 }, { id: 2, owner: 'b', title: 'y', ahead: 1 }, { id: 'z', owner: 'a', title: 'bad' }, null];
+    assert.deepEqual(remote.my_songs({ owned }, 'a').map((s) => s.id), [1]);
+    assert.deepEqual(remote.my_songs({ owned: [{ id: 1, owner: '', title: 'x' }] }, ''), [], 'no tag, no songs');
+    assert.deepEqual(remote.my_songs(null, 'a'), []);
+    assert.deepEqual([0, 1, 4].map(remote.place_text), ['You are next', '1 song before yours', '4 songs before yours']);
+    const fresh = remote.read_phone(null);
+    assert.match(fresh.me, /^[A-Za-z0-9_-]{22}$/);
+    assert.notEqual(remote.read_phone('not json').me, fresh.me);
+    const kept = { me: fresh.me, name: 'แนน', favourites: [{ code: '10026', title: 'คุกเข่า', artist: 'COCKTAIL' }] };
+    assert.deepEqual(remote.read_phone(JSON.stringify(kept)), kept);
+    assert.deepEqual(remote.read_phone(JSON.stringify({ ...kept, favourites: [{ code: 'x', title: 'bad' }, null] })).favourites, []);
 });

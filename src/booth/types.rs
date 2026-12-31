@@ -1,3 +1,5 @@
+use serde::Deserialize;
+
 use crate::types::QueueItem;
 
 /// Current song + queue. `next_queue_id` keeps queue ids unique across the session (and reloads).
@@ -17,6 +19,19 @@ pub enum Placement {
     Next,
     /// End of the queue (or straight on if nothing is playing).
     Back,
+    /// The singer's turn (fair turns, see `turns.rs`), or straight on if nothing is playing.
+    Turn,
+}
+
+/// Who will sing a song: the name shown and called out, and the phone it came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct SungBy {
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The phone's tag in this room (`owner_tag` in worker/protocol.js). It says which songs a phone may change;
+    /// the phone's own secret never reaches the booth.
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 /// Who asked for a song; shown in the queue.

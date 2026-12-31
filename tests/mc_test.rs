@@ -5,7 +5,7 @@ use app::storage::decode;
 use app::types::AppSettings;
 
 fn song_up(tipped: bool) -> McEvent {
-    McEvent::SongUp { title: "รักไม่ไหวแล้วโว้ย".to_string(), artist: "โจอี้ ภูวศิษฐ์".to_string(), tipped }
+    McEvent::SongUp { title: "รักไม่ไหวแล้วโว้ย".to_string(), artist: "โจอี้ ภูวศิษฐ์".to_string(), tipped, singer: None }
 }
 
 #[test]
@@ -61,4 +61,17 @@ fn the_voice_cycles_and_old_settings_load_with_it_off() {
     let old = r#"{"default_intro_skip_secs":18,"auto_skip_intro":true,"volume":85,"room_name":"A","sound_fx_enabled":true}"#;
     let settings: AppSettings = decode(Some(old)).expect("old settings still load");
     assert_eq!(settings.mc_voice, McVoice::Off);
+}
+
+#[test]
+fn a_named_singer_is_called_up_and_a_typed_template_stays_text() {
+    let up = |singer: &str| McEvent::SongUp { title: "คุกเข่า".into(), artist: "COCKTAIL".into(), tipped: false, singer: Some(singer.into()) };
+    for seed in 0..3 {
+        for voice in [McVoice::Thai, McVoice::English] {
+            let line = mc_line(&up("แนน"), voice, seed).expect("a line");
+            assert!(line.contains("แนน") && line.contains("คุกเข่า") && !line.contains('{'), "{line}");
+        }
+    }
+    let line = mc_line(&up("{title}"), McVoice::English, 0).expect("a line");
+    assert!(line.starts_with("{title}, you're up"), "{line}");
 }

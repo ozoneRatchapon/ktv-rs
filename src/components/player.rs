@@ -127,6 +127,7 @@ pub fn Player(
     match current_item {
         Some(item) => {
             let medley_take = item.medley_take();
+            let singer = item.singer.clone();
             let song = item.song;
             let timing_song = song.clone();
             let has_guide = song.guide.is_some();
@@ -252,6 +253,9 @@ pub fn Player(
                                 div { class: "song-titles",
                                     h2 { class: "now-title", lang: "th", "{song.title}" }
                                     p { class: "now-artist", lang: "th", "{song.artist} • {song.channel}" }
+                                    if let Some(name) = &singer {
+                                        p { class: "now-singer", lang: "th", "🎤 {name}" }
+                                    }
                                 }
                             }
 
@@ -355,7 +359,7 @@ pub fn Player(
                                     }
                                 }
 
-                                PitchMeter { take: take_started_at, song: song.clone(), medley: medley_take, duet, mc_on, on_take_end }
+                                PitchMeter { take: take_started_at, song: song.clone(), medley: medley_take, singer: singer.clone(), duet, mc_on, on_take_end }
 
                                 // Play / Pause Toggle Button
                                 button {

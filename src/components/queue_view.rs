@@ -1,6 +1,7 @@
 use dioxus::prelude::*;
 use crate::booth;
 use crate::components::score_card::ScoreHistory;
+use crate::components::singer_tag::SingerTag;
 use crate::recommendation::AnticipatedRecommendation;
 use crate::score::{LeaderRow, TakeResult};
 use crate::types::{QueueItem, Song};
@@ -13,6 +14,12 @@ pub fn QueueView(
     score_history: Vec<TakeResult>,
     /// Tonight's best take per named singer.
     leaders: Vec<LeaderRow>,
+    /// Names to pick from when saying who sings.
+    singers: Vec<String>,
+    on_singer: EventHandler<(u64, Option<String>)>,
+    /// Singers take turns (else first come, first served).
+    fair_turns: bool,
+    on_fair_turns: EventHandler<bool>,
     on_skip: EventHandler<()>,
     on_remove: EventHandler<u64>,
     on_move_up: EventHandler<usize>,
@@ -58,6 +65,13 @@ pub fn QueueView(
                                 }
                                 h3 { class: "now-song-title", lang: "th", "{curr.song.title}" }
                                 p { class: "now-song-artist", lang: "th", "{curr.song.artist} • {curr.song.channel}" }
+                                SingerTag {
+                                    key: "{curr.queue_id}",
+                                    queue_id: curr.queue_id,
+                                    name: curr.singer.clone(),
+                                    singers: singers.clone(),
+                                    on_name: move |name| on_singer.call((curr.queue_id, name)),
+                                }
                             }
                         }
                         div { class: "now-actions",
@@ -82,6 +96,14 @@ pub fn QueueView(
                     span { class: "queue-count-pill", "{queue.len()} songs" }
                 }
 
+                button {
+                    id: "fair_turns",
+                    class: if fair_turns { "toggle-btn active" } else { "toggle-btn" },
+                    aria_pressed: "{fair_turns}",
+                    title: "On: singers take turns, so one person asking for many songs does not make the others wait. Off: first come, first served.",
+                    onclick: move |_| on_fair_turns.call(!fair_turns),
+                    if fair_turns { "Fair turns: On" } else { "Fair turns: Off" }
+                }
                 if !queue.is_empty() {
                     button {
                         class: "clear-all-btn",
@@ -114,6 +136,15 @@ pub fn QueueView(
                                 }
                                 div { class: "item-title", lang: "th", "{item.song.title}" }
                                 div { class: "item-artist", lang: "th", "{item.song.artist} • {item.song.channel}" }
+                                SingerTag {
+                                    queue_id: item.queue_id,
+                                    name: item.singer.clone(),
+                                    singers: singers.clone(),
+                                    on_name: {
+                                        let id = item.queue_id;
+                                        move |name| on_singer.call((id, name))
+                                    },
+                                }
                             }
 
 

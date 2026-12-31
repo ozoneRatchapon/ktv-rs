@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::booth::SungBy;
+
 /// The booth's secret: 43 base64url chars (32 random bytes). Whoever holds it is the room's booth.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomKey(pub String);
@@ -26,9 +28,21 @@ pub struct RemoteConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum PhoneCommand {
-    Queue { code: String },
+    Queue {
+        code: String,
+        #[serde(flatten)]
+        by: SungBy,
+    },
     /// One of the booth's saved medleys, by title (the phone lists them from [`BoothState::medleys`]).
-    QueueMedley { title: String },
+    QueueMedley {
+        title: String,
+        #[serde(flatten)]
+        by: SungBy,
+    },
+    /// Take back the phone's own waiting song.
+    Remove { id: u64, owner: String },
+    /// Another song in the place of the phone's own waiting one.
+    Swap { id: u64, owner: String, code: String },
     Skip,
     Pause,
     Replay,
@@ -39,7 +53,7 @@ pub enum PhoneCommand {
 impl PhoneCommand {
     /// Skip / pause / replay / volume: allowed only when the host turned on [`RemoteConfig::allow_playback`].
     pub fn is_playback(&self) -> bool {
-        !matches!(self, Self::Queue { .. } | Self::QueueMedley { .. })
+        !matches!(self, Self::Queue { .. } | Self::QueueMedley { .. } | Self::Remove { .. } | Self::Swap { .. })
     }
 }
 
@@ -57,6 +71,8 @@ pub enum ServerMessage {
 }
 
 /// Booth → Worker.
+// Built, sent and dropped one at a time: boxing the state would save nothing
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum BoothMessage {
@@ -75,6 +91,9 @@ pub struct BoothState {
     pub next: Vec<StateSong>,
     /// Songs waiting in total (`next` holds only the first few).
     pub waiting: usize,
+    /// Every waiting entry that came from a phone (the first [`super::STATE_OWNED`]), so each guest sees their own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub owned: Vec<StateOwned>,
     pub playback: bool,
     /// Booth volume 0-100, shown beside the phone's volume buttons.
     pub volume: u32,
@@ -96,6 +115,23 @@ pub struct StateSong {
     pub artist: String,
     /// Paid on-chain (★ TIP) or queued from a phone: shown so guests see why a song jumped ahead.
     pub requester: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub singer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+}
+
+/// A phone's waiting song or medley.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StateOwned {
+    pub id: u64,
+    pub owner: String,
+    pub title: String,
+    /// Songs and medleys that go on before it, without the one on stage.
+    pub ahead: usize,
+    /// A medley can be taken back but not swapped.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub medley: bool,
 }
 
 /// What the booth's socket reports.

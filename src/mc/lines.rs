@@ -6,6 +6,10 @@ use super::types::{McEvent, McVoice};
 
 const SONG_UP_TH: [&str; 3] = ["เพลงต่อไป {title} ของ {artist}", "ขอเสียงปรบมือให้เพลง {title} ของ {artist}", "ไมค์พร้อมแล้ว {title} จาก {artist}"];
 const SONG_UP_EN: [&str; 3] = ["Next up: {title} by {artist}!", "Give it up for {title}, by {artist}!", "Mic's ready: {title}, from {artist}."];
+const SINGER_UP_TH: [&str; 3] =
+    ["เชิญคุณ{singer} กับเพลง {title} ของ {artist}", "ถึงคิวคุณ{singer} แล้ว เพลง {title} ของ {artist}", "ขอเสียงปรบมือให้คุณ{singer} กับเพลง {title} ของ {artist}"];
+const SINGER_UP_EN: [&str; 3] =
+    ["{singer}, you're up: {title} by {artist}!", "Give it up for {singer}, singing {title} by {artist}!", "Next on the mic, {singer}: {title}, from {artist}."];
 const TIPPED_TH: &str = "เพลงขอพิเศษพร้อมทิป! {title} ของ {artist} มาแล้ว";
 const TIPPED_EN: &str = "A tipped request! {title} by {artist}, coming right up.";
 
@@ -17,14 +21,18 @@ pub fn mc_line(event: &McEvent, voice: McVoice, seed: u64) -> Option<String> {
         McVoice::English => false,
     };
     let line = match event {
-        McEvent::SongUp { title, artist, tipped } => {
-            let template = match (tipped, thai) {
-                (true, true) => TIPPED_TH,
-                (true, false) => TIPPED_EN,
-                (false, true) => pick(&SONG_UP_TH, seed),
-                (false, false) => pick(&SONG_UP_EN, seed),
+        McEvent::SongUp { title, artist, tipped, singer } => {
+            let template = match (tipped, singer.is_some(), thai) {
+                (true, _, true) => TIPPED_TH,
+                (true, _, false) => TIPPED_EN,
+                (false, true, true) => pick(&SINGER_UP_TH, seed),
+                (false, true, false) => pick(&SINGER_UP_EN, seed),
+                (false, false, true) => pick(&SONG_UP_TH, seed),
+                (false, false, false) => pick(&SONG_UP_EN, seed),
             };
-            template.replace("{title}", title).replace("{artist}", artist)
+            // The name goes in last: whatever a guest typed is never read as a template
+            let line = template.replace("{title}", title).replace("{artist}", artist);
+            line.replace("{singer}", singer.as_deref().unwrap_or_default())
         }
         McEvent::TakeEnded { score, singer } => {
             let verdict = take_verdict(*score, thai);

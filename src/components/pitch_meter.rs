@@ -143,6 +143,8 @@ pub fn PitchMeter(
     song: Song,
     /// The take's place in a medley, when the song is sung as a medley part.
     medley: Option<MedleyTake>,
+    /// Who the queue says is singing: a solo take gets the name.
+    singer: Option<String>,
     duet: bool,
     mc_on: bool,
     on_take_end: EventHandler<TakeResult>,
@@ -163,19 +165,21 @@ pub fn PitchMeter(
         storage::load::<StoredMelodies>(MELODIES_KEY).and_then(|store| stored_melody(&store, &id)).map(Rc::new)
     }));
     // Song of the take being scored: guide edits change `song` without starting a new take
-    let song_meta = (song.id, song.title, song.artist, medley);
+    let song_meta = (song.id, song.title, song.artist, medley, singer);
     let mut take_song = use_signal(|| song_meta.clone());
 
     use_effect(use_reactive!(|take, song_meta| {
         if *current_take.peek() != take {
-            let (id, title, artist, medley) = &*take_song.peek();
+            let (id, title, artist, medley, singer) = &*take_song.peek();
             let ended_at = js_sys::Date::now();
             let duet = *active.peek() == MicChannels::Stereo;
             for (i, view) in views.iter().enumerate().take(active.peek().count()) {
                 let Some(result) = TakeResult::new(id, title, artist, *view.summary.peek(), ended_at) else { continue };
                 let part = duet.then_some(i as u8 + 1);
                 let result = result.with_melody_score(view.melody_summary.peek().score()).with_part(part);
-                on_take_end.call(result.with_medley(medley.clone()));
+                // In a duet nobody said which mic is whose
+                let singer = singer.clone().filter(|_| !duet);
+                on_take_end.call(result.with_medley(medley.clone()).with_singer(singer));
             }
             current_take.set(take);
             views.iter().for_each(|v| v.reset());

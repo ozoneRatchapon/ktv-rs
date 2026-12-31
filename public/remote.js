@@ -12,6 +12,49 @@ const CLOSED_FOR_GOOD = { 4004: 'The booth made a new code. Scan the QR on the b
 const MIN_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30000;
 
+const STORE = 'ktv.phone.v1';
+/** `MAX_SINGER_NAME` in worker/protocol.js. */
+const MAX_NAME = 24;
+const MAX_FAVOURITES = 200;
+const PHONE_SECRET = /^[A-Za-z0-9_-]{22}$/;
+
+const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** What stands for this phone in the room, or '' where the browser cannot compute it (a plain http page). Must match
+ *  `owner_tag` in worker/protocol.js. */
+async function owner_tag(room, me) {
+    if (!globalThis.crypto?.subtle) return '';
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${room}:${me}`));
+    return base64url(new Uint8Array(digest)).slice(0, 16);
+}
+
+/** What this phone remembers: `{ me, name, favourites }`; anything unreadable starts over. */
+function read_phone(text) {
+    let saved = null;
+    try {
+        saved = JSON.parse(text);
+    } catch { /* starts over */ }
+    const is_song = (s) => SONG_CODE.test(s?.code ?? '') && typeof s.title === 'string';
+    return {
+        me: PHONE_SECRET.test(saved?.me ?? '') ? saved.me : base64url(crypto.getRandomValues(new Uint8Array(16))),
+        name: typeof saved?.name === 'string' ? saved.name.slice(0, MAX_NAME) : '',
+        favourites: (Array.isArray(saved?.favourites) ? saved.favourites : []).filter(is_song)
+            .map(({ code, title, artist }) => ({ code, title, artist: String(artist ?? '') })).slice(0, MAX_FAVOURITES),
+    };
+}
+
+/** This phone's waiting songs in a state message, in the order they go on. */
+function my_songs(state, tag) {
+    const list = Array.isArray(state?.owned) ? state.owned : [];
+    return tag ? list.filter((s) => s?.owner === tag && Number.isInteger(s.id) && typeof s.title === 'string') : [];
+}
+
+/** How long until a waiting song: "You are next" or how many go before it. */
+function place_text(ahead) {
+    if (ahead === 0) return 'You are next';
+    return ahead === 1 ? '1 song before yours' : `${ahead} songs before yours`;
+}
+
 /** The room from `#r=<room>`, or null. */
 function parse_room(hash) {
     const room = new URLSearchParams(hash.replace(/^#/, '')).get('r');
@@ -73,6 +116,85 @@ function main() {
     let backoff = MIN_BACKOFF_MS;
     let retry = null;
     let closed_for_good = false;
+    const load = () => {
+        try {
+            return localStorage.getItem(STORE);
+        } catch {
+            return null;
+        }
+    };
+    let mine = read_phone(load());
+    let tag = '';
+    let state = null;
+    let chosen = null; // the song picked from the search or the favourites
+    let swapping = null; // { id, title }: the next pick takes this waiting song's place
+
+    const save = () => {
+        try {
+            localStorage.setItem(STORE, JSON.stringify(mine));
+        } catch { /* private browsing: remembered until the page closes */ }
+    };
+    const element = (tag_name, props, ...children) => {
+        const node = Object.assign(document.createElement(tag_name), props);
+        node.append(...children);
+        return node;
+    };
+    const is_favourite = (code_) => mine.favourites.some((s) => s.code === code_);
+    const pick = (song) => {
+        chosen = song;
+        code.value = song.code;
+        render();
+        queue.focus();
+    };
+    const stop_swapping = () => {
+        swapping = null;
+        render();
+    };
+    const render_mine = () => {
+        const songs = my_songs(state, tag);
+        // It went on stage, or the host removed it, while its replacement was being chosen
+        if (swapping && !songs.some((s) => s.id === swapping.id)) swapping = null;
+        const on_stage = tag !== '' && state?.now?.owner === tag;
+        $('mine').replaceChildren(
+            ...(on_stage ? [element('li', { lang: 'th' }, element('span', { className: 'title', textContent: state.now.title }), element('span', { className: 'place', textContent: '🎤 You are on now' }))] : []),
+            ...songs.map((song) => {
+                const change = element('button', { type: 'button', textContent: 'Change', hidden: song.medley === true });
+                change.setAttribute('aria-label', `Change ${song.title}`);
+                change.addEventListener('click', () => {
+                    swapping = { id: song.id, title: song.title };
+                    render();
+                    $('song_search').focus();
+                });
+                const remove = element('button', { type: 'button', textContent: 'Remove' });
+                remove.setAttribute('aria-label', `Remove ${song.title}`);
+                remove.addEventListener('click', () => send({ t: 'remove', id: song.id, me: mine.me }));
+                return element('li', { lang: 'th' }, element('span', { className: 'title', textContent: song.title }),
+                    element('span', { className: 'place', textContent: place_text(song.ahead) }), change, remove);
+            }));
+        $('mine_section').hidden = !on_stage && songs.length === 0;
+    };
+    const render_favourites = () => {
+        $('favourites').replaceChildren(...mine.favourites.map((song) => {
+            const use = element('button', { type: 'button', className: 'title' }, element('span', { className: 'code', textContent: song.code }), song.title,
+                element('span', { className: 'artist', textContent: song.artist }));
+            use.addEventListener('click', () => pick(song));
+            const drop = element('button', { type: 'button', textContent: '★' });
+            drop.setAttribute('aria-label', `Remove ${song.title} from favourites`);
+            drop.addEventListener('click', () => toggle_favourite(song));
+            return element('li', { lang: 'th' }, use, drop);
+        }));
+        $('favourites_section').hidden = mine.favourites.length === 0;
+        $('forget').hidden = mine.favourites.length === 0 && mine.name === '';
+    };
+    const toggle_favourite = (song) => {
+        const { code: song_code, title, artist } = song;
+        mine.favourites = is_favourite(song_code)
+            ? mine.favourites.filter((s) => s.code !== song_code)
+            : [{ code: song_code, title, artist }, ...mine.favourites].slice(0, MAX_FAVOURITES);
+        save();
+        render_favourites();
+        render();
+    };
 
     const song_line = (song) => {
         const item = document.createElement('li');
@@ -83,6 +205,7 @@ function main() {
         if (song.requester === '★ TIP' || song.requester === '📱 Phone') {
             item.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: song.requester }));
         }
+        if (song.singer) item.append(element('span', { className: 'singer', textContent: ` 🎤 ${song.singer}` }));
         return item;
     };
     const medley_line = (medley) => {
@@ -91,16 +214,19 @@ function main() {
         title.append(Object.assign(document.createElement('span'), { className: 'artist', textContent: ` · ${medley.parts} parts` }));
         const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Queue' });
         button.setAttribute('aria-label', `Queue the medley ${medley.title}`);
-        button.addEventListener('click', () => send({ t: 'queue_medley', title: medley.title }));
+        button.addEventListener('click', () => send({ t: 'queue_medley', title: medley.title, ...asked_by() }));
         item.lang = 'th';
         item.append(title, button);
         return item;
     };
-    const render_state = (state) => {
+    const asked_by = () => ({ me: mine.me, ...(mine.name ? { name: mine.name } : {}) });
+    const render_state = (latest) => {
+        state = latest;
         $('room').textContent = state?.room ?? '';
         const now = state?.now;
         $('now_title').textContent = now ? now.title : 'Nothing on stage';
         $('now_artist').textContent = now ? now.artist : '';
+        $('now_singer').textContent = now?.singer ? `🎤 ${now.singer}` : '';
         const next = state?.next ?? [];
         $('next').replaceChildren(...next.map(song_line));
         const more = (state?.waiting ?? 0) - next.length;
@@ -118,6 +244,13 @@ function main() {
         $('controls').hidden = !(online && playback);
         const ready = online && SONG_CODE.test(code.value);
         queue.disabled = !ready;
+        render_mine();
+        queue.textContent = swapping ? 'Sing this instead' : 'Add to the queue';
+        $('swapping').hidden = !swapping;
+        $('swapping_text').textContent = swapping ? `Instead of ${swapping.title}` : '';
+        $('star').hidden = !chosen;
+        if (chosen) $('star').textContent = is_favourite(chosen.code) ? '★ In your favourites' : '☆ Keep in favourites';
+        for (const button of $('mine').querySelectorAll('button')) button.disabled = !online;
         for (const button of $('medleys').querySelectorAll('button')) button.disabled = !online;
     };
     const show_reply = ({ ok, text }) => {
@@ -172,12 +305,15 @@ function main() {
 
     code.addEventListener('input', () => {
         code.value = code.value.replace(/\D/g, '').slice(0, 5);
+        if (chosen?.code !== code.value) chosen = null;
         render();
     });
     $('form').addEventListener('submit', (e) => {
         e.preventDefault();
         if (!SONG_CODE.test(code.value)) return;
-        send({ t: 'queue', code: code.value });
+        send(swapping ? { t: 'swap', id: swapping.id, code: code.value, me: mine.me } : { t: 'queue', code: code.value, ...asked_by() });
+        swapping = null;
+        chosen = null;
         code.value = '';
         $('song_search').value = '';
         render();
@@ -185,16 +321,34 @@ function main() {
     for (const button of document.querySelectorAll('#controls button')) {
         button.addEventListener('click', () => send({ t: button.dataset.cmd }));
     }
-    attach_search($('song_search'), $('results'), (song) => {
-        code.value = song.code;
+    attach_search($('song_search'), $('results'), pick);
+    $('singer').value = mine.name;
+    $('singer').addEventListener('input', () => {
+        mine.name = [...$('singer').value.trim()].slice(0, MAX_NAME).join('');
+        save();
+        render_favourites();
+    });
+    $('star').addEventListener('click', () => chosen && toggle_favourite(chosen));
+    $('cancel_swap').addEventListener('click', stop_swapping);
+    // The phone's secret stays: songs already waiting are still its own
+    $('forget').addEventListener('click', () => {
+        mine = { ...mine, name: '', favourites: [] };
+        $('singer').value = '';
+        save();
+        render_favourites();
         render();
-        queue.focus();
+    });
+    save();
+    render_favourites();
+    owner_tag(room, mine.me).then((found) => {
+        tag = found;
+        render();
     });
     connect();
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { CLOSED_FOR_GOOD, next_backoff, parse_room, read_message, socket_url, state_medleys };
+    module.exports = { CLOSED_FOR_GOOD, my_songs, next_backoff, owner_tag, parse_room, place_text, read_phone, read_message, socket_url, state_medleys };
 } else {
     main();
 }
