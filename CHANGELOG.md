@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.73.0] - 2026-12-31
+## [0.73.0] - 2026-12-31 (`cb26b4bc`)
 ### Added
 - **A break between songs** (plan 011): when a song ends and another is waiting, the next singer's name and song show under the video with a countdown, so the mic can change hands. **Wait** (or Space) holds it, **Start now** skips it. The spoken MC calls the singer up during the break instead of over the intro. 8 seconds by default; the Queue tab's **Break** button changes it to 10, off or 5. No break inside a medley, after a skip, or when the queue is empty.
 ### Changed
