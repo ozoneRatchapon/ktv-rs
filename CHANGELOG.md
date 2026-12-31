@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.76.0] - 2026-12-31
+## [0.76.0] - 2026-12-31 (`d7ee94a5`)
 ### Added
 - **Joins well** in the medley builder (plan 010): under the last part, up to five songs close to it in speed and key, each with the reason ("same key · 4 BPM slower") and **Add**. It knows only songs with a chord sheet, and says so when a speed is unknown.
 
