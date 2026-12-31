@@ -17,6 +17,7 @@ pub mod score_card;
 pub mod settings;
 pub mod shortcuts;
 pub mod singer_tag;
+pub mod song_break;
 pub mod song_request;
 pub mod tempo;
 pub mod timing_report;

@@ -8,7 +8,8 @@ people someone had to keep asking whose song it is.
   player, said by the MC, put on the solo score (not in a duet: nobody said which mic is whose)
 - [x] K2. Fair turns (Queue tab, off by default): `src/booth/turns.rs`
 - [x] K3. A phone sees its own songs and how many go before, removes or changes them, keeps favourites
-- [ ] K4. A pause between songs: next singer's name and a 5-10 s countdown, below the video
+- [x] K4. A break between songs: next singer's name and a 5-10 s countdown, below the video (Queue tab, 8 s by default):
+  `src/booth/song_break.rs`, `src/components/song_break.rs`
 - [ ] K5. Cheers from phones (👏 ❤️ 🔥), below the video
 - [ ] K6. End-of-night summary to share
 

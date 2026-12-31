@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::booth::SongBreak;
 use crate::mc::McVoice;
 use crate::medley::MedleySlot;
 use crate::score::MedleyTake;
@@ -141,6 +142,9 @@ pub struct AppSettings {
     /// Singers take turns in the queue (off: first come, first served).
     #[serde(default)]
     pub fair_turns: bool,
+    /// Pause before the next queued song, to hand over the mic.
+    #[serde(default)]
+    pub song_break: SongBreak,
 }
 
 impl AppSettings {
@@ -183,6 +187,7 @@ impl Default for AppSettings {
             hidden_channels: Vec::new(),
             hide_unofficial: false,
             fair_turns: false,
+            song_break: SongBreak::default(),
         }
     }
 }

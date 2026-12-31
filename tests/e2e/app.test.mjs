@@ -678,6 +678,63 @@ test('singers in the queue: two phones with names take fair turns, each changes 
   }
 }));
 
+test('break between songs: the next singer is shown and called up, the countdown can wait, then the song starts by itself', () => with_page({}, async (page) => {
+  await page.eval(`(() => { const k = 'ktv.settings.v1', s = JSON.parse(localStorage.getItem(k)); s.show_timing_tools = true; s.mc_voice = 'thai'; localStorage.setItem(k, JSON.stringify(s)); })()`);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__spoken = []; const thai = Object.defineProperties(Object.create(SpeechSynthesisVoice.prototype), { lang: { value: 'th-TH' }, localService: { value: true } }); speechSynthesis.getVoices = () => [thai]; window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } }; speechSynthesis.speak = (u) => window.__spoken.push(u.text);` });
+  await page.reload();
+  const strip = `document.querySelector('.song-break')`;
+  const count = `document.querySelector('.song-break-count')?.textContent`;
+  const button = (text) => page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent === '${text}').click()`);
+  const next = `document.querySelector('.queue-item-card .item-title')?.textContent`;
+  await page.wait_for(`!!document.querySelector('.nav-btn')`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`);
+  await page.wait_for(`document.getElementById('song_break')?.textContent === 'Break: 8 s'`);
+  await page.click('.queue-item-card .singer-tag');
+  await page.wait_for(`!!document.querySelector('.singer-edit input')`);
+  await page.eval(`(() => { const i = document.querySelector('.singer-edit input'); i.value = 'แนน'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.eval(`[...document.querySelectorAll('.singer-edit button')].find((b) => b.textContent === 'Save').click()`);
+  await page.wait_for(`document.querySelector('.queue-item-card .singer-tag').textContent === '🎤 แนน'`);
+  const first = await page.eval(now_title);
+  const second = await page.eval(next);
+  await button('End Song');
+  await page.wait_for(`!!${strip}`);
+  assert.equal(await page.eval(now_title), first, 'the finished song stays until the break is over');
+  assert.equal(await page.eval(`document.querySelector('.song-break-singer').textContent`), '🎤 แนน');
+  assert.ok((await page.eval(`document.querySelector('.song-break-song').textContent`)).startsWith(second));
+  // Under the video, never over it
+  assert.ok(await page.eval(`${strip}.getBoundingClientRect().top >= document.getElementById('ktv-youtube-player').getBoundingClientRect().bottom - 1`), 'below the player');
+  await page.wait_for(`window.__spoken.length === 1`);
+  assert.ok((await page.eval(`window.__spoken[0]`)).includes('แนน'), 'the MC calls the next singer');
+  // Space holds it
+  await page.eval(`document.activeElement.blur()`);
+  await page.key(' ');
+  await page.wait_for(`${count} === '⏸'`);
+  await sleep(9000);
+  assert.equal(await page.eval(now_title), first, 'held for longer than the break');
+  await button('Continue');
+  await page.wait_for(`${now_title} === ${JSON.stringify(second)} && !${strip}`, 12000);
+  await sleep(700);
+  assert.equal(await page.eval(`window.__spoken.length`), 1, 'called up once, not again on stage');
+  // Start now skips the rest of the countdown
+  const third = await page.eval(next);
+  // The player's own ending, told twice as YouTube does: one break
+  await page.eval(`(() => {
+    const source = document.getElementById('ktv-youtube-player').contentWindow;
+    for (const state of [1, 0, 0]) dispatchEvent(new MessageEvent('message', { source, origin: 'https://www.youtube-nocookie.com', data: JSON.stringify({ event: 'onStateChange', info: state }) }));
+  })()`);
+  await page.wait_for(`!!${strip}`);
+  await button('Start now');
+  await page.wait_for(`${now_title} === ${JSON.stringify(third)} && !${strip}`, 2000);
+  // Off: straight on
+  await page.click('#song_break');
+  await page.click('#song_break');
+  await page.wait_for(`document.getElementById('song_break').textContent === 'Break: Off'`);
+  const fourth = await page.eval(next);
+  await button('End Song');
+  await page.wait_for(`${now_title} === ${JSON.stringify(fourth)}`, 2000);
+  assert.equal(await page.eval(`!!${strip}`), false);
+}));
+
 test('search: romanised alias and wrong keyboard layout both find Thai songs', () => with_page({}, async (page) => {
   const titles = `[...document.querySelectorAll('.song-title')].map((e) => e.textContent)`;
   for (const key of 'rak mai wai'.replace(/ /g, '')) await page.key(key);

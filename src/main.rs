@@ -3,7 +3,7 @@ use futures_util::StreamExt;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use app::booth::{self, Booth, Placement, Requester, SungBy};
+use app::booth::{self, Booth, Placement, Requester, Rest, SongBreak, SungBy};
 use app::catalog;
 use app::chords::SheetBook;
 use app::components;
@@ -37,6 +37,7 @@ use components::{
     settings::Settings,
     score_card::ScoreCard,
     shortcuts::ShortcutHelp,
+    song_break::SongBreakStrip,
     tip_qr::{self, TipQr, TipRequestWatch},
     tip_toast::TipToast,
     up_next::UpNext,
@@ -279,11 +280,32 @@ fn App() -> Element {
         anticipator.read().sleep_compute(candidates, &queued_ids, curr_id.as_deref(), 4)
     });
 
-    // Helper: Finish song and transition to next or Auto-DJ
-    let mut transition_to_next = move |completed_natural: bool| {
-        let elapsed_secs = ((js_sys::Date::now() - song_started_at()) / 1000.0).max(1.0);
+    // Plan 003 A3: the MC announces each song that goes on stage (not the one restored on load, not a replay).
+    // A short wait lets the finished take's score be said first.
+    let mut announced = use_signal(|| booth.peek().current.as_ref().map(|c| c.queue_id));
+    let call_up = move |item: &QueueItem| {
+        let voice = settings.peek().mc_voice;
+        let tipped = booth::is_tip_request(item);
+        let event = McEvent::SongUp { title: item.song.title.clone(), artist: item.song.artist.clone(), tipped, singer: item.singer.clone() };
+        let seed = mc::seed_of(&item.song.id);
+        spawn(async move {
+            app::browser::sleep_ms(MC_SONG_UP_DELAY_MS).await;
+            mc::announce(&event, voice, seed);
+        });
+    };
 
-        // Record telemetry for the finished/skipped song
+    // Plan 011 K4: the break between songs. The finished song stays on stage until it is over; whatever else puts a
+    // song on stage (Play now) ends it, because the break belongs to the song it follows.
+    let mut rest = use_signal(|| None::<Rest>);
+    let on_break = move || {
+        let after = rest.peek().as_ref().map(|r| r.after);
+        after.is_some() && after == booth.peek().current.as_ref().map(|c| c.queue_id)
+    };
+    let resting = use_memo(move || rest().is_some_and(|r| current_song().is_some_and(|c| c.queue_id == r.after)));
+
+    // Record telemetry for the finished/skipped song
+    let mut finish_song = move |completed_natural: bool| {
+        let elapsed_secs = ((js_sys::Date::now() - song_started_at()) / 1000.0).max(1.0);
         if let Some(curr) = current_song() {
             picks.write().record_sung(&curr.song.id, elapsed_secs);
             let tele = SongTelemetry {
@@ -300,7 +322,11 @@ fn App() -> Element {
             ant.record_song_playback(tele);
             anticipator.set(ant);
         }
+    };
 
+    // Next in the queue, or Auto-DJ's pick
+    let mut stage_next = move || {
+        rest.set(None);
         // Reset timer
         song_started_at.set(js_sys::Date::now());
 
@@ -318,19 +344,59 @@ fn App() -> Element {
         }
     };
 
+    // Helper: Finish song and transition to next or Auto-DJ (after a break the song was already finished)
+    let mut transition_to_next = move |completed_natural: bool| {
+        if !on_break() {
+            finish_song(completed_natural);
+        }
+        stage_next();
+    };
+
     // Next / Skip Song Handler (manual skip)
     let handle_next_song = move |_: ()| {
         transition_to_next(false);
     };
 
     // Video natural ended handler (via YouTube onStateChange: 0)
+    // With someone waiting, a break first: the take ends now, and the MC calls the next singer up while it is quiet
     let handle_video_ended = move |_: ()| {
-        transition_to_next(true);
+        if on_break() {
+            return;
+        }
+        let (after, next) = {
+            let booth = booth.peek();
+            (booth.current.as_ref().map(|c| c.queue_id), booth.handover().cloned())
+        };
+        match (after, next, settings.peek().song_break) {
+            (_, None, _) | (None, ..) | (.., SongBreak::Off) => transition_to_next(true),
+            (Some(after), Some(next), _) => {
+                finish_song(true);
+                rest.set(Some(Rest { after, held: false }));
+                song_started_at.set(js_sys::Date::now());
+                // A medley's last part ends before its video does, and the original singer's video may be longer
+                SyncCommand::Pause.run();
+                announced.set(Some(next.queue_id));
+                call_up(&next);
+            }
+        }
+    };
+    // Space, or a phone's play / pause: during a break it holds the countdown
+    let mut toggle_playback = move || match on_break() {
+        true => {
+            if let Some(r) = rest.write().as_mut() {
+                r.held = !r.held;
+            }
+        }
+        false => SyncCommand::TogglePlayback.run(),
     };
 
     // Replay current song in place (same iframe): seek to its start and resume
     let mut handle_replay_song = move |_: ()| {
         if let Some(curr) = current_song() {
+            // During a break: the same song once more, so the next one is called up again later
+            if rest.write().take().is_some() {
+                announced.set(Some(curr.queue_id));
+            }
             song_started_at.set(js_sys::Date::now());
             SyncCommand::Restart(curr.start_at(intro_skipped())).run();
         }
@@ -386,9 +452,6 @@ fn App() -> Element {
     let handle_play_song = move |song: Song| request(song, Requester::Singer, Placement::Now);
     let handle_queue_song = move |song: Song| request(song, Requester::Guest, Placement::Back);
     let handle_queue_next_song = move |song: Song| request(song, Requester::Priority, Placement::Next);
-    // Plan 003 A3: the MC announces each song that goes on stage (not the one restored on load, not a replay).
-    // A short wait lets the finished take's score be said first.
-    let mut announced = use_signal(|| booth.peek().current.as_ref().map(|c| c.queue_id));
     use_hook(|| {
         if settings.peek().mc_voice != app::mc::McVoice::Off {
             app::browser::load_voices();
@@ -396,7 +459,8 @@ fn App() -> Element {
     });
     use_effect(move || {
         let Some(item) = current_song() else { return };
-        if *announced.peek() == Some(item.queue_id) {
+        // During a break the finished song is still on stage, and the next one has been called up
+        if *announced.peek() == Some(item.queue_id) || on_break() {
             return;
         }
         announced.set(Some(item.queue_id));
@@ -404,14 +468,7 @@ fn App() -> Element {
         if item.is_medley_join() {
             return;
         }
-        let voice = settings.peek().mc_voice;
-        let tipped = booth::is_tip_request(&item);
-        let event = McEvent::SongUp { title: item.song.title.clone(), artist: item.song.artist.clone(), tipped, singer: item.singer.clone() };
-        let seed = mc::seed_of(&item.song.id);
-        spawn(async move {
-            app::browser::sleep_ms(MC_SONG_UP_DELAY_MS).await;
-            mc::announce(&event, voice, seed);
-        });
+        call_up(&item);
     });
 
     // Plan 003 S3: tips from both QRs. A request memo with enough USDC queues its song next as ★ TIP; every tip
@@ -498,7 +555,7 @@ fn App() -> Element {
                 Ok("Skipped to the next song".to_string())
             }
             PhoneCommand::Pause => {
-                SyncCommand::TogglePlayback.run();
+                toggle_playback();
                 Ok("Play / pause".to_string())
             }
             PhoneCommand::Replay => {
@@ -528,7 +585,8 @@ fn App() -> Element {
                         active_tab.set(KtvTab::Catalog);
                     }
                     KeyAction::ClearSearch => search_query.set(String::new()),
-                    KeyAction::TogglePlayback => SyncCommand::TogglePlayback.run(),
+                    KeyAction::TogglePlayback => toggle_playback(),
+                    KeyAction::SeekBy(_) if on_break() => {}
                     KeyAction::SeekBy(secs) => SyncCommand::SeekBy(secs).run(),
                     KeyAction::ToggleHelp => show_help.toggle(),
                     KeyAction::Submit => {
@@ -704,7 +762,7 @@ fn App() -> Element {
                         }),
                         on_take_end: move |result: TakeResult| {
                             // Between medley parts the MC stays quiet (the next part is already playing)
-                            let joined = current_song().is_some_and(|c| c.is_medley_join());
+                            let joined = current_song().is_some_and(|c| c.is_medley_join()) && !on_break();
                             score::record(&mut score_history.write(), result.clone());
                             // After a medley's last part the MC gives the medley's total, not the last part's
                             let total = score::medley_total(&score_history.peek(), &result).map(|t| t.score);
@@ -719,6 +777,15 @@ fn App() -> Element {
                             }
                             cards.push(result);
                         },
+                        resting: resting(),
+                        if resting() {
+                            SongBreakStrip {
+                                next: queue().first().cloned(),
+                                secs: settings.peek().song_break.secs(),
+                                rest,
+                                on_start: handle_next_song,
+                            }
+                        }
                     }
                     if let Some(item) = current_song() {
                         TipQr {
@@ -801,6 +868,8 @@ fn App() -> Element {
                                 on_singer: handle_singer,
                                 fair_turns: settings().fair_turns,
                                 on_fair_turns: handle_fair_turns,
+                                song_break: settings().song_break,
+                                on_song_break: move |b: SongBreak| settings.write().song_break = b,
                                 on_skip: handle_next_song,
                                 on_remove: handle_remove_queue,
                                 on_move_up: handle_move_up,
