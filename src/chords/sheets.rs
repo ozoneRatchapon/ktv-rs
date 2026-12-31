@@ -49,6 +49,11 @@ impl SheetBook {
         self.0.get(code).copied().unwrap_or_default()
     }
 
+    /// Every song with a sheet: its code and facts, in no order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, SheetFacts)> {
+        self.0.iter().map(|(code, facts)| (code.as_str(), *facts))
+    }
+
     /// The song has a sheet, published or on this device.
     pub fn has(&self, code: &str) -> bool {
         self.0.contains_key(code)

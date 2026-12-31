@@ -2,16 +2,20 @@ use dioxus::prelude::*;
 
 use crate::booth::Placement;
 use crate::browser;
-use crate::chords::{KeyStep, SheetBook};
+use crate::chords::{KeyStep, SheetBook, SheetFacts};
 use crate::components::chords::load_charts;
 use crate::components::practice::format_mark;
 use crate::components::tempo::load_grids;
+use crate::types::Song;
 use crate::medley::{
-    display_title, key_order, part_keys, share_fragment, shown_title, Edge, Medley, MedleyBook, Opened, PartSource, SharedMedley, MIN_PARTS,
+    display_title, joins_after, key_order, part_keys, share_fragment, shown_title, Edge, Medley, MedleyBook, Opened, PartSource, SharedMedley, MIN_PARTS,
 };
 
 /// Seconds one nudge moves a part's start or end.
 const NUDGE_SECS: f64 = 5.0;
+
+/// Songs offered to follow the last part.
+const JOINS_SHOWN: usize = 5;
 
 /// Outcome of the last action, shown under the add field.
 type Notice = Option<Result<String, String>>;
@@ -22,6 +26,8 @@ type Notice = Option<Result<String, String>>;
 pub fn MedleyPanel(
     /// Keypad code → add that song's part to the draft; the text to show.
     on_add_code: Callback<String, Result<String, String>>,
+    /// A song by its keypad code, unless it is hidden on this device.
+    on_find: Callback<String, Option<Song>>,
     /// Play now or queue a medley; the text to show.
     on_queue: Callback<(Medley, Placement), Result<String, String>>,
     /// A medley from the link this page was opened with, until opened or dismissed.
@@ -45,6 +51,18 @@ pub fn MedleyPanel(
     let smoother = key_order(&keys);
     // Beat grids tapped on this device: those parts are played on the beat (start on a beat, whole bars)
     let grids = use_hook(load_grids);
+    // What can follow the last part, by its key and tempo (a beat tapped here is closer than the sheet's)
+    let last = draft.parts.last().map(|part| {
+        let bpm = grids.get(&part.song_id).map(|g| g.bpm()).or(sheets.get(&part.code).bpm);
+        (part.clone(), SheetFacts { key: keys.last().copied().flatten(), bpm })
+    });
+    let used: Vec<&str> = draft.parts.iter().map(|p| p.code.as_str()).collect();
+    let joins: Vec<_> = last
+        .iter()
+        .flat_map(|(_, facts)| joins_after(*facts, &sheets, &used))
+        .filter_map(|join| Some((on_find.call(join.code.clone())?, join)))
+        .take(JOINS_SHOWN)
+        .collect();
 
     let mut add = move || {
         let typed = code();
@@ -196,6 +214,42 @@ pub fn MedleyPanel(
                                 button { class: "item-order-btn", title: "Move down", onclick: move |_| book.write().move_down(i), "▼" }
                             }
                             button { class: "item-delete-btn", title: "Remove from the medley", onclick: move |_| book.write().remove_part(i), "✕" }
+                        }
+                    }
+                }
+            }
+
+            if let Some((part, facts)) = &last {
+                div { class: "medley-joins",
+                    h4 { class: "dj-heading", "JOINS WELL AFTER " span { lang: "th", "{part.title}" } }
+                    p { class: "medley-hint",
+                        if facts.key.is_none() {
+                            "No suggestions: this song has no key yet. "
+                            a { href: "/chords#{part.code}", target: "_blank", "Write its chord sheet ↗" }
+                        } else if joins.is_empty() {
+                            "No other song with a chord sheet is close enough in key and speed."
+                        } else {
+                            "From the key and speed on the chord sheets, for songs that have one. Listen before you rely on it."
+                        }
+                    }
+                    ul { class: "medley-saved",
+                        for (song, join) in joins {
+                            li { key: "{song.id}", class: "medley-saved-item",
+                                div { class: "medley-join-song",
+                                    span { class: "item-title", lang: "th", "{song.title}" }
+                                    span { class: "item-artist", lang: "th", "{song.artist}" }
+                                    span { class: "medley-join-why",
+                                        "{join.key} · {join.key_step.label()} · {join.tempo.label()}"
+                                        if let Some(bpm) = join.bpm { " · ♩ {bpm:.0}" }
+                                    }
+                                }
+                                button {
+                                    class: "antic-btn queue",
+                                    aria_label: "Add {song.title} to the medley",
+                                    onclick: move |_| notice.set(Some(on_add_code.call(join.code.clone()))),
+                                    "Add"
+                                }
+                            }
                         }
                     }
                 }

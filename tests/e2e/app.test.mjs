@@ -1104,6 +1104,27 @@ test('medley key hint: with chord charts on this device, each join says same / n
   assert.equal(await page.eval(keys), JSON.stringify(['key C', 'C → G · near key', 'G → D · near key']));
 }));
 
+test('medley joins well: songs close in speed and key are offered after the last part with the reason, and Add puts one in', () => with_page({}, async (page) => {
+  const mine = ['10006', '10009', '10011'];
+  await page.eval(`localStorage.setItem('ktv.sheets.v1', JSON.stringify({ 10001: { key: 'Ebm', bpm: 210 }, 10006: { key: 'Ebm', bpm: 202 }, 10009: { key: 'F#', bpm: 105 }, 10011: { key: 'C', bpm: 210 } }))`);
+  await page.reload();
+  await page.wait_for(`!!document.querySelector('.nav-btn')`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`);
+  await page.wait_for(`!!document.getElementById('medley_code')`);
+  assert.equal(await page.eval(`!!document.querySelector('.medley-joins')`), false, 'nothing to follow yet');
+  await page.eval(`(() => { const i = document.getElementById('medley_code'); i.value = '10001'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.eval(`[...document.querySelectorAll('.medley-add button')].find((b) => b.textContent === 'Add').click()`);
+  await page.wait_for(`document.querySelectorAll('.medley-joins li').length >= 2`);
+  // Live, published sheets are listed too: these two still lead, and the far key is never there
+  const why = `[...document.querySelectorAll('.medley-join-why')].map((w) => w.textContent)`;
+  assert.deepEqual((await page.eval(why)).slice(0, 2), ['Ebm · same key · 8 BPM slower · ♩ 202', 'F# · near key · half-time feel · ♩ 105']);
+  assert.ok(!(await page.eval(why)).some((w) => w.startsWith('C ·')), 'a far key is left out');
+  await page.click('.medley-joins li button');
+  await page.wait_for(`document.querySelectorAll('.medley-part').length === 2`);
+  assert.equal(await page.eval(`document.querySelectorAll('.medley-part .item-code')[1].textContent`), `#${mine[0]}`);
+  assert.equal(await page.eval(`document.querySelectorAll('.medley-part .medley-key')[1].textContent`), 'Ebm → Ebm · same key');
+}));
+
 test('medley on the beat: with tapped beat grids, parts start on a beat and last whole bars, and a later part starts a bar (plus pre-roll) early to be clicked in', () => with_page({}, async (page) => {
   const open_queue = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
   const button = (scope, label) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((b) => b.textContent === ${JSON.stringify(label)})`;

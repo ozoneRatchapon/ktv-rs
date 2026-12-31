@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.76.0] - 2026-12-31
+### Added
+- **Joins well** in the medley builder (plan 010): under the last part, up to five songs close to it in speed and key, each with the reason ("same key · 4 BPM slower") and **Add**. It knows only songs with a chord sheet, and says so when a speed is unknown.
+
 ## [0.75.0] - 2026-12-31 (`6bca1ecd`)
 ### Added
 - **Cheers from phones** (plan 011): guests on the phone remote tap 👏 ❤️ 🔥 for the singer, and the counts show in a strip under the video, also in fullscreen and during the break. Tapping fast never uses up a guest's song requests. The host can turn it off under **Keypad → Phone remote**. **Tonight** and its picture name the most cheered singer.
