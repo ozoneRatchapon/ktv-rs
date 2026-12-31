@@ -15,7 +15,7 @@ pub const SESSION_KEY: &str = "ktv.session.v1";
 pub const GUIDES_KEY: &str = "ktv.guides.v1";
 /// [`crate::score::TakeResult`] history, newest first.
 pub const SCORES_KEY: &str = "ktv.scores.v1";
-/// [`crate::picks::Picks`]: favourites and recently sung songs.
+/// [`crate::picks::Picks`]: favourites, recently sung songs and times sung.
 pub const PICKS_KEY: &str = "ktv.picks.v1";
 /// [`crate::night::NightLog`]: who sang what tonight.
 pub const NIGHT_KEY: &str = "ktv.night.v1";

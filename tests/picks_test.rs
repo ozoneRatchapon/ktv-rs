@@ -1,6 +1,6 @@
 use app::catalog::builtin_catalog;
 use app::library::Library;
-use app::picks::{Picks, Shelf, MAX_RECENT, MIN_SUNG_SECS};
+use app::picks::{Picks, Shelf, SungCount, MAX_COUNTED, MAX_RECENT, MIN_SUNG_SECS};
 use app::storage::decode;
 
 fn ids<'a>(songs: &[&'a app::types::Song]) -> Vec<&'a str> {
@@ -46,6 +46,36 @@ fn test_shelves() {
     assert_eq!(ids(&picks.shelf(cat, Library::default(), &Shelf::Favourites)), [cat[1].id.as_str(), cat[5].id.as_str()], "catalog order");
     assert_eq!(ids(&picks.shelf(cat, Library::default(), &Shelf::Recent)), [cat[0].id.as_str(), cat[3].id.as_str()], "newest first, unknown ids skipped");
     assert!(picks.shelf(cat, Library::default(), &Shelf::Category("Rock")).iter().all(|s| s.category == "Rock"));
+}
+
+#[test]
+fn test_most_sung_counts_real_takes_and_orders_by_times_then_latest() {
+    let cat = builtin_catalog();
+    let mut picks = Picks::default();
+    let half = |i: usize| f64::from(cat[i].duration_secs) / 2.0;
+    picks.count_sung(&cat[0], half(0) - 1.0);
+    assert_eq!(picks.times_sung(&cat[0].id), 0, "less than half is not counted");
+    for i in [0, 1, 1, 2] {
+        picks.count_sung(&cat[i], half(i));
+    }
+    assert_eq!([0, 1, 2, 3].map(|i| picks.times_sung(&cat[i].id)), [1, 2, 1, 0]);
+    let shelf = picks.shelf(cat, Library::default(), &Shelf::MostSung);
+    assert_eq!(ids(&shelf), [cat[1].id.as_str(), cat[2].id.as_str(), cat[0].id.as_str()]);
+    // A very short song still needs the usual 30 seconds
+    let short = app::types::Song { id: "short".into(), duration_secs: 40, ..cat[0].clone() };
+    picks.count_sung(&short, 25.0);
+    assert_eq!(picks.times_sung("short"), 0);
+}
+
+#[test]
+fn test_a_full_count_drops_the_rarest_oldest_song() {
+    let count = |i: usize, times| SungCount { song_id: format!("s{i}"), times };
+    let sung = (0..MAX_COUNTED).map(|i| count(i, if i == MAX_COUNTED - 1 { 5 } else { 1 })).collect();
+    let mut picks = Picks { sung, ..Default::default() };
+    picks.count_sung(&builtin_catalog()[0], 1000.0);
+    assert_eq!(picks.sung.len(), MAX_COUNTED);
+    assert_eq!(picks.times_sung(&format!("s{}", MAX_COUNTED - 1)), 5, "often sung: kept, however long ago");
+    assert_eq!(picks.times_sung(&format!("s{}", MAX_COUNTED - 2)), 0);
 }
 
 #[test]

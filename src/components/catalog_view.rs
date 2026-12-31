@@ -27,7 +27,7 @@ pub fn CatalogView(
     let mut shelf = use_signal(|| Shelf::All);
     // One label only (None: every label not hidden)
     let mut label = use_signal(|| None::<String>);
-    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Hits, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
+    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Hits, Shelf::MostSung, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
         .into_iter()
         .chain(CATEGORIES.into_iter().map(Shelf::Category))
         .collect();
@@ -121,6 +121,7 @@ pub fn CatalogView(
                 if total == 0 && search_query().is_empty() {
                     match shelf() {
                         Shelf::Favourites => rsx! { span { class: "shelf-hint", "Tap ☆ on a song to keep it here." } },
+                        Shelf::MostSung => rsx! { span { class: "shelf-hint", "Songs sung here for at least half their length are counted, on this device only." } },
                         Shelf::Recent => rsx! { span { class: "shelf-hint", "Songs you sing for 30 seconds or more show up here." } },
                         Shelf::Hits => rsx! { span { class: "shelf-hint", "The list is still loading, or this label has no view counts." } },
                         _ => rsx! {},
@@ -167,6 +168,14 @@ pub fn CatalogView(
                                 div { class: "song-badges",
                                     if let Some(number) = top.get(song.id.as_str()) {
                                         span { class: "genre-badge hit-badge", "No. {number}" }
+                                    }
+                                    if shelf() == Shelf::MostSung {
+                                        span { class: "genre-badge sung-badge",
+                                            match picks.times_sung(&song.id) {
+                                                1 => "Sung once".to_string(),
+                                                n => format!("Sung {n} times"),
+                                            }
+                                        }
                                     }
                                     if !song.category.is_empty() {
                                         span { class: "genre-badge", "{song.category}" }

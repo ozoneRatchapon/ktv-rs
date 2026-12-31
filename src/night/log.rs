@@ -40,13 +40,17 @@ pub struct NightLog {
     pub songs: Vec<SungSong>,
 }
 
+/// Auto-DJ played it and nobody took the mic: not a song someone sang.
+pub fn is_unattended(item: &QueueItem) -> bool {
+    item.requester == Requester::AutoDj.label() && item.singer.is_none()
+}
+
 impl NightLog {
     /// Note that `item` left the stage after `secs`. A song cut off early is left out, and so is one Auto-DJ played to
     /// an empty mic; a medley counts once.
     pub fn record(&mut self, item: &QueueItem, secs: f64, now_ms: f64) {
         let medley = item.part.is_some();
-        let nobody = item.requester == Requester::AutoDj.label() && item.singer.is_none();
-        if nobody || (!medley && secs < MIN_SUNG_SECS) {
+        if is_unattended(item) || (!medley && secs < MIN_SUNG_SECS) {
             return;
         }
         if self.songs.last().is_some_and(|s| now_ms - s.at_ms > NIGHT_GAP_MS) {

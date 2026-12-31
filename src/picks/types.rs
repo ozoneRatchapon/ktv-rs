@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+/// How many times a song was sung on this device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SungCount {
+    pub song_id: String,
+    pub times: u32,
+}
+
 /// Song ids the singer starred, and the ones they sang lately (newest first).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Picks {
@@ -7,6 +14,9 @@ pub struct Picks {
     pub favourites: Vec<String>,
     #[serde(default)]
     pub recent: Vec<String>,
+    /// Last sung first.
+    #[serde(default)]
+    pub sung: Vec<SungCount>,
 }
 
 /// Which songs the songbook lists.
@@ -15,6 +25,8 @@ pub enum Shelf {
     All,
     /// Most viewed first, a few songs per artist (see `top_hits`).
     Hits,
+    /// Sung most often on this device.
+    MostSung,
     Favourites,
     /// Newest first.
     Recent,
@@ -28,6 +40,7 @@ impl Shelf {
         match self {
             Self::All => "All",
             Self::Hits => "🔥 Top hits",
+            Self::MostSung => "🎤 Sung most here",
             Self::Favourites => "★ Favourites",
             Self::Recent => "Recently sung",
             Self::Duets => "Duets",
