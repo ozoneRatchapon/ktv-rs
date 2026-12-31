@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.81.0] - 2026-12-31
+## [0.81.0] - 2026-12-31 (`a129c0de`)
 ### Added
 - **Chords on the band's own phones and tablets** (plan 010): scan the booth's **Phone remote** code and tap **🎸 Chords for the band**. The song on stage comes up with its chords, changes with the queue, and says what is next and in which key. Up to 8 chord screens per booth; they only listen.
 - **Tap the bar you hear now**: while a chord sheet follows the player, one tap on a bar tells it where the song is. From there the bars follow the song, through pauses and jumps, with no need to know the second of bar 1. Kept on that device.
