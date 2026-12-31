@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.72.0] - 2026-12-31
+## [0.72.0] - 2026-12-31 (`9b38a210`)
 ### Added
 - **Singers' names in the queue** (plan 011): a guest types their name once on the phone remote, or the host taps **＋ Singer** on a queue card. The name shows in the queue, TV mode's Up next and under the player, the spoken MC calls the singer up, and a solo score gets the name by itself.
 - **Fair turns** (Queue tab, off by default): singers take turns, so one person asking for five songs does not make the others wait for all five. A medley is one turn; tips and "queue next" stay in front.
