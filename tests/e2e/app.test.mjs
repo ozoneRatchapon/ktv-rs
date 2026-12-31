@@ -1047,7 +1047,7 @@ test('medley: parts added by code are guessed, a nudge or A/B marks them, Play n
   const [from, to] = rows[0][1].split(' → ');
   await set_input('medley_title', 'Test medley');
   await page.eval(`${button('.medley-actions button', 'Save')}.click()`);
-  await page.wait_for(`document.querySelector('.medley-saved-item .item-title')?.textContent === 'Test medley'`);
+  await page.wait_for(`document.querySelector('.medley-saved-item:has(.queue-count-pill) .item-title')?.textContent === 'Test medley'`);
 
   await page.eval(`${button('.medley-actions button', 'Play now')}.click()`);
   await page.wait_for(`document.querySelector('.medley-banner')?.textContent.startsWith('Medley 1/2 · Test medley')`);
@@ -1074,7 +1074,7 @@ test('medley: parts added by code are guessed, a nudge or A/B marks them, Play n
 
   await page.reload();
   await page.eval(open_queue);
-  await page.wait_for(`document.querySelector('.medley-saved-item .item-title')?.textContent === 'Test medley' && document.querySelectorAll('.medley-part').length === 3`);
+  await page.wait_for(`document.querySelector('.medley-saved-item:has(.queue-count-pill) .item-title')?.textContent === 'Test medley' && document.querySelectorAll('.medley-part').length === 3`);
 }));
 
 test('medley share: Share gives a link that opens the medley in another builder (songs missing there are skipped), and the link leaves the address bar', () => with_page({}, async (page) => {
