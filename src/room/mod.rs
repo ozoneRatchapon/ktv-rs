@@ -4,6 +4,7 @@
 mod link;
 #[cfg(target_arch = "wasm32")]
 mod socket;
+mod stage;
 mod types;
 #[cfg(not(target_arch = "wasm32"))]
 mod unsupported;
@@ -11,9 +12,10 @@ mod unsupported;
 pub use link::{booth_state, is_valid_key, key_from_bytes, phone_url, room_of, socket_url, STATE_MEDLEYS, STATE_NEXT, STATE_OWNED};
 #[cfg(target_arch = "wasm32")]
 pub use socket::Socket;
+pub use stage::StageClock;
 pub use types::{
     BoothMessage, BoothState, LinkStatus, PhoneCommand, RemoteConfig, RoomId, RoomKey, ServerMessage, SocketEvent,
-    StateMedley, StateOwned, StateSong, CLOSE_REPLACED,
+    StateMedley, StateOwned, StagePosition, StateSong, CLOSE_REPLACED,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use unsupported::Socket;

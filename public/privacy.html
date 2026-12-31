@@ -47,7 +47,7 @@
         <tr><td><code>ktv.tempo.v1</code></td><td>Song tempos you tapped for the count-in (beats per minute and where the beat falls, per song)</td></tr>
         <tr><td><code>ktv.medleys.v1</code></td><td>Medleys you built or saved (their titles and each part's song and times) and the parts you marked per song</td></tr>
         <tr><td><code>ktv.sheets.v1</code></td><td>Chord sheets you wrote on /chords (key, tempo, theme, chords by section, per song)</td></tr>
-        <tr><td><code>ktv.sheet_view.v1</code></td><td>How you look at chord sheets (chord size, the key you moved each song to)</td></tr>
+        <tr><td><code>ktv.sheet_view.v1</code></td><td>How you look at chord sheets (chord size, the key you moved each song to, where bar 1 is if you tapped it)</td></tr>
         <tr><td><code>ktv.band_view.v1</code></td><td>How you look at a medley's band sheet (/band): chord size, keys, sections left out, for the last 20 medleys</td></tr>
         <tr><td><code>ktv.phone.v1</code></td><td>On a guest's phone (<code>/remote</code>): the name you typed, your favourites, and a random key that says which waiting songs are yours. The server turns the key into a tag for the room and keeps no copy of the key. <em>Forget my name and favourites</em> on that page clears the first two</td></tr>
         <tr><td><code>ktv.room.v1</code></td><td>The booth's secret phone-remote key (a new link makes a new one)</td></tr>
@@ -67,7 +67,7 @@
         <li><strong>Phone remote (Cloudflare)</strong>: only if the host turns it on under <em>Keypad → Phone remote</em>. The booth
             and guests' phones then connect to this site's server (a Cloudflare Worker), which passes along the room name, the
             song on stage and the next five (code, title, artist, and whether it was a tip or phone request, and the singer's name if one was given), which waiting songs came from which phone (a tag, not who), the titles and part
-            counts of the booth's saved medleys (up to 12), and the song codes and medley titles phones ask for, and how many 👏 ❤️ 🔥 a phone taps (passed on, not kept). It keeps the last of that list for up to a day after the booth was last connected so a phone that
+            counts of the booth's saved medleys (up to 12), and the song codes and medley titles phones ask for, and how many 👏 ❤️ 🔥 a phone taps (passed on, not kept). While a band screen shows the chords, also where in the song the booth is (passed on, not kept). It keeps the last of that list for up to a day after the booth was last connected so a phone that
             joins sees it; no scores, no history, no IP logs of our own. <em>New link</em> deletes it at once.</li>
         <li><strong>What you send to the owner (Cloudflare)</strong>: only when you press send. <em>Not in the songbook?</em> sends the YouTube
             link; <em>Send this timing</em> sends two video ids, the timing and the song's name; <em>Report video</em> and <em>Ask for karaoke</em> send the

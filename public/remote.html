@@ -19,6 +19,7 @@
         #error { color: #fca5a5; }
         .now { padding: 14px 16px; border-radius: 12px; border: 1px solid #2a3142; background: #141926; }
         #now_title { font-size: 20px; font-weight: 800; display: block; }
+        #band { display: block; width: fit-content; margin-top: 8px; padding: 8px 0; font-size: 14px; color: #00f5d4; }
         #now_artist { color: #8a97ab; }
         ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
         ol li { padding: 8px 12px; border-radius: 10px; background: #141926; }
@@ -82,6 +83,7 @@
             <span id="now_title" lang="th">…</span>
             <span id="now_artist" lang="th"></span>
             <span id="now_singer" class="singer" lang="th"></span>
+            <a id="band" target="_blank" rel="noopener" href="/chords">🎸 Chords for the band ↗</a>
         </section>
         <div id="cheers" role="group" aria-label="Cheer for the singer" hidden>
             <button type="button" data-cheer="clap" aria-label="Clap">👏<span></span></button>
@@ -138,6 +140,7 @@
         Your favourites stay on this phone. <a href="/privacy.html">Privacy</a></p>
 </main>
 <script src="/song_search.js"></script>
+<script src="/room_link.js"></script>
 <script src="/remote.js"></script>
 </body>
 </html>

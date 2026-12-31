@@ -3,7 +3,14 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.80.0] - 2026-12-31
+## [0.81.0] - 2026-12-31
+### Added
+- **Chords on the band's own phones and tablets** (plan 010): scan the booth's **Phone remote** code and tap **🎸 Chords for the band**. The song on stage comes up with its chords, changes with the queue, and says what is next and in which key. Up to 8 chord screens per booth; they only listen.
+- **Tap the bar you hear now**: while a chord sheet follows the player, one tap on a bar tells it where the song is. From there the bars follow the song, through pauses and jumps, with no need to know the second of bar 1. Kept on that device.
+### Changed
+- A sheet with a tempo but no bar 1 can be played by tempo while following, and the next song still comes up by itself.
+
+## [0.80.0] - 2026-12-31 (`9e100f19`)
 ### Added
 - **Band sheet** (plan 010): **Band sheet ↗** in the medley builder opens every part's chords on one page for a live band, with what changes between the songs (key and speed). Put the whole medley in one key, move a single song, leave sections out, make it bigger or print it. A share link's medley works too: it stays in the address and never reaches the server.
 - **Themes** (plan 010): a chord sheet can say what its song is about (falling in love, in love, missing someone, one-sided love, heartbreak, comfort, fun). **Joins well** uses it after speed and key, and says when the story goes on. The owner sets themes in the list on `/chords`.

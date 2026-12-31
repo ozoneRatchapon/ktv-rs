@@ -4,13 +4,9 @@
 'use strict';
 
 const { attach_search } = typeof module !== 'undefined' ? require('./song_search.js') : KtvSongSearch;
+const { CLOSED_FOR_GOOD, next_backoff, open_room, parse_room, socket_url } = typeof module !== 'undefined' ? require('./room_link.js') : KtvRoomLink;
 
-const ROOM_ID = /^[A-Za-z0-9_-]{22}$/;
 const SONG_CODE = /^[0-9]{5}$/;
-/** worker/protocol.js `CLOSE`: codes after which reconnecting cannot help. */
-const CLOSED_FOR_GOOD = { 4004: 'The booth made a new code. Scan the QR on the booth again.' };
-const MIN_BACKOFF_MS = 1000;
-const MAX_BACKOFF_MS = 30000;
 
 const STORE = 'ktv.phone.v1';
 /** `MAX_SINGER_NAME` in worker/protocol.js. */
@@ -58,18 +54,6 @@ function place_text(ahead) {
     return ahead === 1 ? '1 song before yours' : `${ahead} songs before yours`;
 }
 
-/** The room from `#r=<room>`, or null. */
-function parse_room(hash) {
-    const room = new URLSearchParams(hash.replace(/^#/, '')).get('r');
-    return ROOM_ID.test(room ?? '') ? room : null;
-}
-
-/** `wss://host/api/room/<room>?role=phone` (`ws://` on a local http page). */
-function socket_url(location, room) {
-    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${scheme}://${location.host}/api/room/${room}?role=phone`;
-}
-
 /** Taps gathered into messages: `tap(kind)` sends the first at once and the rest once per `CHEER_EVERY_MS`. */
 function cheer_sender(send, later = setTimeout) {
     let waiting = {};
@@ -85,11 +69,6 @@ function cheer_sender(send, later = setTimeout) {
         waiting[kind] = Math.min((waiting[kind] ?? 0) + 1, MAX_CHEERS);
         if (!resting) flush();
     };
-}
-
-/** Next reconnect wait: doubles up to the cap. */
-function next_backoff(ms) {
-    return Math.min(ms * 2, MAX_BACKOFF_MS);
 }
 
 /** What the page shows for a server message: `{ state, online }`, `{ online }` or `{ reply }`; null if unknown. */
@@ -130,12 +109,9 @@ function main() {
     const queue = $('queue');
     const status = $('status');
     const reply = $('reply');
-    let ws = null;
+    let link = null; // the room's connection (public/room_link.js)
     let online = false;
     let playback = false;
-    let backoff = MIN_BACKOFF_MS;
-    let retry = null;
-    let closed_for_good = false;
     const load = () => {
         try {
             return localStorage.getItem(STORE);
@@ -269,8 +245,8 @@ function main() {
         }
     };
     const render = () => {
-        const open = ws?.readyState === WebSocket.OPEN;
-        status.textContent = closed_for_good || (online ? 'Connected to the booth' : open ? 'The booth is offline' : 'Connecting…');
+        const open = link?.is_open();
+        status.textContent = link?.closed_for_good() || (online ? 'Connected to the booth' : open ? 'The booth is offline' : 'Connecting…');
         status.dataset.online = String(online);
         $('controls').hidden = !(online && playback);
         const ready = online && SONG_CODE.test(code.value);
@@ -289,51 +265,20 @@ function main() {
         reply.textContent = text;
         reply.dataset.ok = String(ok);
     };
-    const send = (msg) => {
-        if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-    };
+    const send = (msg) => link?.send(msg);
 
-    const connect = () => {
-        clearTimeout(retry);
-        if (closed_for_good || document.hidden) return;
-        const socket = new WebSocket(socket_url(location, room));
-        ws = socket;
-        socket.addEventListener('open', () => {
-            backoff = MIN_BACKOFF_MS;
-            render();
-        });
-        socket.addEventListener('message', (event) => {
-            const msg = read_message(event.data);
-            if (!msg) return;
-            if ('state' in msg) render_state(msg.state);
-            if ('online' in msg) online = msg.online;
-            if (msg.reply) show_reply(msg.reply);
-            render();
-        });
-        socket.addEventListener('close', (event) => {
-            if (ws !== socket) return;
-            ws = null;
-            online = false;
-            closed_for_good = CLOSED_FOR_GOOD[event.code] ?? false;
-            render();
-            if (!closed_for_good && !document.hidden) {
-                retry = setTimeout(connect, backoff);
-                backoff = next_backoff(backoff);
-            }
-        });
+    const on_text = (text) => {
+        const msg = read_message(text);
+        if (!msg) return;
+        if ('state' in msg) render_state(msg.state);
+        if ('online' in msg) online = msg.online;
+        if (msg.reply) show_reply(msg.reply);
         render();
     };
-    // A phone in a pocket holds no connection: close when hidden, reconnect when shown again
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-            const socket = ws;
-            ws = null;
-            socket?.close(1000);
-        } else if (!ws) {
-            backoff = MIN_BACKOFF_MS;
-            connect();
-        }
-    });
+    const on_change = () => {
+        if (!link?.is_open()) online = false;
+        render();
+    };
 
     code.addEventListener('input', () => {
         code.value = code.value.replace(/\D/g, '').slice(0, 5);
@@ -385,7 +330,8 @@ function main() {
         tag = found;
         render();
     });
-    connect();
+    $('band').href = `/chords#r=${room}`;
+    link = open_room(room, 'phone', on_text, on_change);
 }
 
 if (typeof module !== 'undefined') {

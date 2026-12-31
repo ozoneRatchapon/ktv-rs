@@ -21,7 +21,9 @@ makes a join work; tempo comes first, then key, then what the songs are about, t
 - [x] C4. Medley sheet for a live band (`/band`, v0.80.0): every part's chords on one page, moved to one key, sections left out by tapping
   (a sheet covers the whole song: with no bar 1 time a part's seconds cannot pick its sections)
 - [ ] Sheets for the 20-30 songs the owner plays most (needs the list, and the keys the band uses)
-- [ ] Follow the player from another device (over the phone remote's room)
+- [x] C5. Follow the player from another device (v0.81.0): `/chords#r=<room>` joins the phone remote's room as role `sheet`; the booth
+  (`src/room/stage.rs`) sends the position only while a screen listens and only when the screen's own count would be wrong. A tap on
+  the bar heard now sets bar 1 on that device (no published sheet has one yet)
 
 Limits: a YouTube video cannot change key, so a karaoke medley needs songs whose keys already fit; a live band can move
 any song. Following is by a fixed tempo from bar 1: a song that speeds up or slows down drifts.

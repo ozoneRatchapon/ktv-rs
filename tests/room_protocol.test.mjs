@@ -10,6 +10,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const remote = require('../public/remote.js');
+const room_link = require('../public/room_link.js');
 
 // Same vector as tests/room_test.rs (Rust `room_of`)
 const KEY = 'A'.repeat(43);
@@ -42,6 +43,9 @@ test('booth messages: hello needs a key-shaped key, replies are capped, junk is 
     assert.equal(reply.text.length, MAX_REPLY_TEXT);
     assert.equal(parse_booth('{"t":"reply","to":"3","ok":true,"text":"x"}'), null);
     assert.deepEqual(parse_booth('{"t":"close_room"}'), { t: 'close_room' });
+    const at = { t: 'at', code: '10004', secs: 12.5, moving: true };
+    assert.deepEqual(parse_booth(JSON.stringify({ ...at, extra: 1 })), at);
+    for (const bad of [{ code: '1' }, { secs: -1 }, { secs: '12' }, { secs: 1e9 }, { moving: 1 }]) assert.equal(parse_booth(JSON.stringify({ ...at, ...bad })), null);
     assert.equal(parse_booth(JSON.stringify({ t: 'state', state: { pad: 'x'.repeat(MAX_BOOTH_MESSAGE) } })), null);
 });
 
@@ -67,6 +71,7 @@ test('phone page: room from the fragment, socket on the same host', () => {
     assert.equal(remote.parse_room(''), null);
     assert.equal(remote.socket_url({ protocol: 'https:', host: 'ktv.example' }, ROOM), `wss://ktv.example/api/room/${ROOM}?role=phone`);
     assert.equal(remote.socket_url({ protocol: 'http:', host: 'localhost:8788' }, ROOM), `ws://localhost:8788/api/room/${ROOM}?role=phone`);
+    assert.equal(room_link.socket_url({ protocol: 'https:', host: 'ktv.example' }, ROOM, 'sheet'), `wss://ktv.example/api/room/${ROOM}?role=sheet`);
     assert.equal(remote.next_backoff(1000), 2000);
     assert.equal(remote.next_backoff(20000), 30000);
     assert.ok(remote.CLOSED_FOR_GOOD[4004], 'a replaced link stops reconnecting');
