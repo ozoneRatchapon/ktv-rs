@@ -59,6 +59,7 @@ pub fn booth_state(room: &str, current: Option<&QueueItem>, queue: &[QueueItem],
         waiting: queue.len(),
         owned: owned_songs(queue),
         playback,
+        cheers: false,
         volume,
         medleys: Vec::new(),
     }
@@ -82,6 +83,10 @@ fn owned_songs(queue: &[QueueItem]) -> Vec<StateOwned> {
 }
 
 impl BoothState {
+    pub fn with_cheers(self, cheers: bool) -> Self {
+        Self { cheers, ..self }
+    }
+
     /// The state with the booth's saved medleys listed for phones (titles and part counts only).
     pub fn with_medleys(self, saved: &[Medley]) -> Self {
         let medleys = saved

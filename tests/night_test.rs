@@ -120,6 +120,22 @@ fn a_singer_named_only_on_a_duet_card_has_their_song() {
 }
 
 #[test]
+fn cheers_go_to_the_singer_of_the_song_that_got_them() {
+    let mut log = NightLog::default();
+    log.record(&item(1, 0, Some("A")), 200.0, MIN);
+    log.cheered(1, 12);
+    log.record(&item(2, 1, Some("B")), 200.0, 5.0 * MIN);
+    log.record(&item(3, 2, Some("B")), 200.0, 9.0 * MIN);
+    log.cheered(3, 5);
+    log.cheered(9, 99); // a song too short to be logged
+    let night = NightSummary::of(&log, &[]).unwrap();
+    assert_eq!(night.most_cheered(), Some(("A", 12)));
+    assert!(night.text("R", "D").contains("👏 A: 12 cheers\n"));
+    log.cheered(3, 12);
+    assert_eq!(NightSummary::of(&log, &[]).unwrap().most_cheered(), None, "a tie");
+}
+
+#[test]
 fn no_prize_for_a_tie() {
     let mut log = NightLog::default();
     for (i, name) in ["A", "B", "A", "B"].into_iter().enumerate() {

@@ -85,11 +85,14 @@ pub fn use_room_link(
                         SocketEvent::Message(text) => match serde_json::from_str::<ServerMessage>(&text) {
                             Ok(ServerMessage::Phones { n }) => status.set(LinkStatus::Online { phones: n }),
                             Ok(ServerMessage::Cmd { from, cmd }) => {
+                                let silent = matches!(cmd, PhoneCommand::Cheer(_));
                                 let (ok, text) = match on_command.call(cmd) {
                                     Ok(text) => (true, text),
                                     Err(text) => (false, text),
                                 };
-                                send(&conn, &BoothMessage::Reply { to: from, ok, text });
+                                if !silent {
+                                    send(&conn, &BoothMessage::Reply { to: from, ok, text });
+                                }
                             }
                             Err(err) => dioxus::logger::tracing::warn!("room: unreadable message: {err}"),
                         },
@@ -184,6 +187,16 @@ pub fn PhoneRemotePanel(
                                     onchange: move |e| on_config.call(RemoteConfig { allow_playback: e.checked(), ..config }),
                                 }
                                 "Phones may skip, pause, replay and change the volume (off: queue songs only)"
+                            }
+                            label { class: "phone-remote-check",
+                                input {
+                                    r#type: "checkbox",
+                                    id: "remote_cheers",
+                                    name: "remote_cheers",
+                                    checked: !config.mute_cheers,
+                                    onchange: move |e| on_config.call(RemoteConfig { mute_cheers: !e.checked(), ..config }),
+                                }
+                                "Phones may cheer (👏 ❤️ 🔥, shown under the video)"
                             }
                             button {
                                 class: "ctrl-btn action-btn",

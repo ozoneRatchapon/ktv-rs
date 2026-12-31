@@ -1,4 +1,5 @@
 pub mod catalog_view;
+pub mod cheer_strip;
 pub mod chord_sheet;
 pub mod chords;
 pub mod custom_add;

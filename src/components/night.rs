@@ -32,6 +32,9 @@ pub fn NightPanel(log: Signal<NightLog>, scores: ReadSignal<Vec<TakeResult>>, ro
                     li { key: "{row.name}", class: "night-row",
                         div { class: "night-who", lang: "th",
                             strong { "{row.name}" }
+                            if row.cheers > 0 {
+                                span { class: "night-cheers", title: "Cheers from phones", "👏 {row.cheers}" }
+                            }
                             if let Some((score, _)) = &row.best {
                                 span { class: "night-score", title: "Best tuning score", "{score}" }
                             }

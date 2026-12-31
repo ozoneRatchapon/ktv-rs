@@ -3,7 +3,11 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.74.0] - 2026-12-31
+## [0.75.0] - 2026-12-31
+### Added
+- **Cheers from phones** (plan 011): guests on the phone remote tap 👏 ❤️ 🔥 for the singer, and the counts show in a strip under the video, also in fullscreen and during the break. Tapping fast never uses up a guest's song requests. The host can turn it off under **Keypad → Phone remote**. **Tonight** and its picture name the most cheered singer.
+
+## [0.74.0] - 2026-12-31 (`996af9ec`)
 ### Added
 - **Tonight** (Queue tab, plan 011): who sang what, with each singer's best score when the mic was on. **Make a picture** draws a summary to save and share, **Copy as text** makes a message for a chat, and **Start over** forgets the songs so far (after a sound check, say). It works without the mic. Songs cut off within half a minute and songs Auto-DJ played by itself are left out. Kept on this device only.
 

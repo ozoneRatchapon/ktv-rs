@@ -37,6 +37,11 @@
         #controls:not([hidden]) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
         #controls .volume { display: flex; align-items: center; justify-content: center; font-weight: 800; color: #00f5d4; font-variant-numeric: tabular-nums; }
         #controls button { font: inherit; font-weight: 700; padding: 14px 0; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; }
+        #cheers:not([hidden]) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        #cheers button { font: inherit; font-size: 28px; line-height: 1.2; padding: 10px 0; border-radius: 12px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+        #cheers button:active { transform: scale(0.94); border-color: #00f5d4; }
+        #cheers button:disabled { opacity: 0.5; }
+        #cheers span { margin-left: 6px; font-size: 16px; font-weight: 800; color: #00f5d4; font-variant-numeric: tabular-nums; }
         #medleys_section:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
         #medleys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
         #medleys li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #141926; }
@@ -76,6 +81,11 @@
             <span id="now_artist" lang="th"></span>
             <span id="now_singer" class="singer" lang="th"></span>
         </section>
+        <div id="cheers" role="group" aria-label="Cheer for the singer" hidden>
+            <button type="button" data-cheer="clap" aria-label="Clap">👏<span></span></button>
+            <button type="button" data-cheer="heart" aria-label="Love it">❤️<span></span></button>
+            <button type="button" data-cheer="fire" aria-label="On fire">🔥<span></span></button>
+        </div>
         <section id="mine_section" aria-labelledby="mine_label" hidden>
             <h2 id="mine_label">Your songs</h2>
             <ul id="mine"></ul>

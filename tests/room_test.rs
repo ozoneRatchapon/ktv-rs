@@ -90,8 +90,8 @@ fn test_state_sends_the_next_few_and_counts_the_rest() {
 
 #[test]
 fn test_phones_queue_only_unless_the_host_allows_playback() {
-    let queue_only = RemoteConfig { enabled: true, allow_playback: false };
-    let playback = RemoteConfig { enabled: true, allow_playback: true };
+    let queue_only = RemoteConfig { enabled: true, allow_playback: false, mute_cheers: false };
+    let playback = RemoteConfig { enabled: true, allow_playback: true, mute_cheers: false };
     assert_eq!(refusal(&PhoneCommand::Queue { code: "10004".into(), by: SungBy::default() }, &queue_only), None);
     assert_eq!(refusal(&PhoneCommand::QueueMedley { title: "Mix".into(), by: SungBy::default() }, &queue_only), None, "a medley is queued, not playback");
     for cmd in [PhoneCommand::Skip, PhoneCommand::Pause, PhoneCommand::Replay, PhoneCommand::VolumeUp, PhoneCommand::VolumeDown] {
@@ -102,10 +102,9 @@ fn test_phones_queue_only_unless_the_host_allows_playback() {
 
 #[test]
 fn test_remote_config_defaults_off_for_old_settings() {
-    let json = serde_json::to_string(&app::types::AppSettings::default()).unwrap();
-    let before_remote = json.replace(r#","remote":{"enabled":false,"allow_playback":false}"#, "");
-    assert!(!before_remote.contains("remote"), "{before_remote}");
-    let old: app::types::AppSettings = serde_json::from_str(&before_remote).unwrap();
+    let mut saved = serde_json::to_value(app::types::AppSettings::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("remote").unwrap();
+    let old: app::types::AppSettings = serde_json::from_value(saved).unwrap();
     assert_eq!(old.remote, RemoteConfig::default());
 }
 
@@ -170,7 +169,7 @@ fn test_phone_songs_carry_the_name_and_tag_the_worker_adds() {
     let swap = parse(r#"{"t":"cmd","from":7,"cmd":"swap","id":12,"code":"10005","owner":"tag1"}"#);
     assert_eq!(remove, PhoneCommand::Remove { id: 12, owner: "tag1".into() });
     assert_eq!(swap, PhoneCommand::Swap { id: 12, owner: "tag1".into(), code: "10005".into() });
-    let queue_only = RemoteConfig { enabled: true, allow_playback: false };
+    let queue_only = RemoteConfig { enabled: true, allow_playback: false, mute_cheers: false };
     assert_eq!(refusal(&remove, &queue_only), None, "guests may always change their own songs");
     assert_eq!(refusal(&swap, &queue_only), None);
 }
@@ -202,4 +201,14 @@ fn test_state_tells_each_phone_its_songs_past_the_first_few_and_fits_the_worker_
     state.medleys = vec![app::room::StateMedley { title: "ค".repeat(60), parts: 12 }; STATE_MEDLEYS];
     let text = serde_json::to_string(&BoothMessage::State { state }).unwrap();
     assert!(text.chars().count() < 16384, "{} characters", text.chars().count());
+}
+
+#[test]
+fn cheers_are_open_to_every_phone_until_the_host_turns_them_off() {
+    let msg: ServerMessage = serde_json::from_str(r#"{"t":"cmd","from":3,"cmd":"cheer","clap":4,"heart":0,"fire":1}"#).unwrap();
+    let cheer = PhoneCommand::Cheer(app::booth::CheerCount { clap: 4, heart: 0, fire: 1 });
+    assert_eq!(msg, ServerMessage::Cmd { from: 3, cmd: cheer.clone() });
+    let open: RemoteConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+    assert_eq!(refusal(&cheer, &open), None, "settings saved before cheers allow them");
+    assert!(refusal(&cheer, &RemoteConfig { mute_cheers: true, ..open }).is_some());
 }

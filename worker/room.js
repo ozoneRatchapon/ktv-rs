@@ -6,7 +6,7 @@
 // band's tip summary (amount, bank, name, message per tip) for 3 days (LOG_MS), which only key holders can read.
 import { DurableObject } from 'cloudflare:workers';
 import {
-    CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
+    CHEER_BUCKET_SIZE, CHEER_REFILL_MS, CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
     cents_of, owner_tag, room_of, take_token,
 } from './protocol.js';
 import { LOG_MS, LOG_PREFIX, claim_status, new_tip_state, on_claim, on_tip, tip_summary } from './tip_pairs.js';
@@ -220,6 +220,14 @@ export class Room extends DurableObject {
     async from_phone(ws, meta, text) {
         const cmd = parse_phone(text);
         if (!cmd) return;
+        // Too fast, or no booth: dropped without a word (nobody waits for an answer to a clap)
+        if (cmd.cmd === 'cheer') {
+            const [heard, cheers] = take_token(meta.cheers, Date.now(), CHEER_BUCKET_SIZE, CHEER_REFILL_MS);
+            ws.serializeAttachment({ ...meta, cheers });
+            const stage = this.booth();
+            if (heard && stage) send(stage, JSON.stringify({ t: 'cmd', from: meta.id, ...cmd }));
+            return;
+        }
         const [allowed, bucket] = take_token(meta.bucket, Date.now());
         ws.serializeAttachment({ ...meta, bucket });
         // The booth and the other phones get the tag, never the phone's secret

@@ -78,6 +78,7 @@ mod web {
         let awards: Vec<String> = [
             summary.top_score().map(|(name, score, title)| format!("🏆 {name} · {score} · {title}")),
             summary.most_songs().map(|(name, songs)| format!("🔥 {name} · {songs} songs")),
+            summary.most_cheered().map(|(name, n)| format!("👏 {name} · {n} {}", if n == 1 { "cheer" } else { "cheers" })),
         ]
         .into_iter()
         .flatten()

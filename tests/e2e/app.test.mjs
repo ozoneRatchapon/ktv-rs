@@ -771,6 +771,51 @@ test('tonight: songs sung are listed by singer, kept over a reload, and drawn as
   assert.equal(await page.eval(`JSON.parse(localStorage.getItem('ktv.night.v1')).songs.length`), 0);
 }));
 
+test('cheers: taps on a phone show under the video, do not use up song requests, reach tonight, and the host can turn them off', () => with_page({}, async (booth) => {
+  const status = `document.querySelector('.phone-remote [role=status]')?.textContent ?? ''`;
+  const tab = (name) => booth.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('${name}')).click()`);
+  const counts = `[...document.querySelectorAll('.cheer-count')].map((c) => c.textContent).join('|')`;
+  assert.equal(await booth.eval(`!!document.querySelector('.cheer-strip')`), false, 'no strip without phones');
+  await tab('Keypad');
+  await booth.wait_for(`!!document.querySelector('.phone-remote .toggle-btn')`);
+  await booth.click('.phone-remote .toggle-btn');
+  await booth.wait_for(`${status}.startsWith('Online')`);
+  await booth.wait_for(`!!document.querySelector('.cheer-hint')`);
+  const height = await booth.eval(`document.getElementById('ktv-youtube-player').getBoundingClientRect().height`);
+  const url = await booth.eval(`document.querySelector('.phone-remote-qr-link').href`);
+  const phone = await browser.new_page({ width: 390, height: 844 });
+  try {
+    await phone.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await phone.send('Page.navigate', { url });
+    await phone.wait_for(`document.getElementById('status')?.textContent === 'Connected to the booth' && !document.getElementById('cheers').hidden`);
+    // Eight quick taps: more than a phone may ask for songs
+    await phone.eval(`(() => { for (let i = 0; i < 7; i++) document.querySelector('[data-cheer=clap]').click(); document.querySelector('[data-cheer=fire]').click(); })()`);
+    await booth.wait_for(`${counts} === '👏 7|🔥 1'`);
+    assert.equal(await phone.eval(`document.querySelector('[data-cheer=clap]').textContent`), '👏7');
+    assert.ok(await booth.eval(`document.querySelector('.cheer-strip').getBoundingClientRect().top >= document.getElementById('ktv-youtube-player').getBoundingClientRect().bottom - 1`), 'below the player');
+    assert.equal(await booth.eval(`document.getElementById('ktv-youtube-player').getBoundingClientRect().height`), height, 'the video keeps its size');
+    await phone.eval(`(() => { const c = document.getElementById('code'); c.value = '10001'; c.dispatchEvent(new Event('input')); document.getElementById('queue').click(); })()`);
+    await phone.wait_for(`document.getElementById('reply').textContent.startsWith('Queued 10001')`);
+    // The song was sung for three minutes (the clock jumps); its cheers are in the log, the next one starts at none
+    await tab('Queue');
+    await booth.wait_for(`!!document.querySelector('.now-actions .skip-btn')`);
+    await booth.eval(`(() => { const now = Date.now; Date.now = () => now() + 180000; document.querySelector('.now-actions .skip-btn').click(); })()`);
+    await booth.wait_for(`!!document.querySelector('.cheer-hint')`);
+    await booth.wait_for(`JSON.parse(localStorage.getItem('ktv.night.v1')).songs[0]?.cheers === 8`);
+    await phone.wait_for(`document.querySelector('[data-cheer=clap]').textContent === '👏'`);
+    // Off
+    await tab('Keypad');
+    await booth.wait_for(`!!document.getElementById('remote_cheers')`);
+    await booth.click('#remote_cheers');
+    await booth.wait_for(`!document.querySelector('.cheer-strip')`);
+    await phone.wait_for(`document.getElementById('cheers').hidden`);
+    assert.deepEqual(await phone.eval('window.__csp'), [], 'phone CSP violations');
+    assert.deepEqual(phone.errors, [], 'phone console errors');
+  } finally {
+    await phone.close();
+  }
+}));
+
 test('search: romanised alias and wrong keyboard layout both find Thai songs', () => with_page({}, async (page) => {
   const titles = `[...document.querySelectorAll('.song-title')].map((e) => e.textContent)`;
   for (const key of 'rak mai wai'.replace(/ /g, '')) await page.key(key);

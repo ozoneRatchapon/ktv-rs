@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::booth::SungBy;
+use crate::booth::{CheerCount, SungBy};
 
 /// The booth's secret: 43 base64url chars (32 random bytes). Whoever holds it is the room's booth.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,9 @@ pub struct RemoteConfig {
     /// full of guests).
     #[serde(default)]
     pub allow_playback: bool,
+    /// Phones may not send cheers (👏 ❤️ 🔥, shown under the video).
+    #[serde(default)]
+    pub mute_cheers: bool,
 }
 
 /// What a phone asked for. Codes are checked (5 digits) by the Worker and again by the booth.
@@ -43,6 +46,8 @@ pub enum PhoneCommand {
     Remove { id: u64, owner: String },
     /// Another song in the place of the phone's own waiting one.
     Swap { id: u64, owner: String, code: String },
+    /// Taps on 👏 ❤️ 🔥 since the phone's last message. Not answered: the phone shows its own taps.
+    Cheer(CheerCount),
     Skip,
     Pause,
     Replay,
@@ -53,7 +58,7 @@ pub enum PhoneCommand {
 impl PhoneCommand {
     /// Skip / pause / replay / volume: allowed only when the host turned on [`RemoteConfig::allow_playback`].
     pub fn is_playback(&self) -> bool {
-        !matches!(self, Self::Queue { .. } | Self::QueueMedley { .. } | Self::Remove { .. } | Self::Swap { .. })
+        !matches!(self, Self::Queue { .. } | Self::QueueMedley { .. } | Self::Remove { .. } | Self::Swap { .. } | Self::Cheer(_))
     }
 }
 
@@ -95,6 +100,8 @@ pub struct BoothState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub owned: Vec<StateOwned>,
     pub playback: bool,
+    /// Whether phones show the cheer buttons.
+    pub cheers: bool,
     /// Booth volume 0-100, shown beside the phone's volume buttons.
     pub volume: u32,
     /// The booth's saved medleys (the first [`super::STATE_MEDLEYS`]), which a phone can queue by title.

@@ -10,7 +10,8 @@ people someone had to keep asking whose song it is.
 - [x] K3. A phone sees its own songs and how many go before, removes or changes them, keeps favourites
 - [x] K4. A break between songs: next singer's name and a 5-10 s countdown, below the video (Queue tab, 8 s by default):
   `src/booth/song_break.rs`, `src/components/song_break.rs`
-- [ ] K5. Cheers from phones (👏 ❤️ 🔥), below the video
+- [x] K5. Cheers from phones (👏 ❤️ 🔥), below the video: `src/booth/cheers.rs`, `src/components/cheer_strip.rs`; own rate limit,
+  taps gathered to one message a second
 - [x] K6. End-of-night summary to share (Queue tab, "Tonight"): `src/night/`; picture drawn in the browser, nothing uploaded
 
 ## How it works

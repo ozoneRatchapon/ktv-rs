@@ -11,6 +11,8 @@ pub struct SingerRow {
     pub songs: Vec<String>,
     /// Best tuning score and the song it was for, when the mic was on.
     pub best: Option<(u8, String)>,
+    /// Cheers from phones over all their songs.
+    pub cheers: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,7 +34,9 @@ impl NightSummary {
         let mut singers: Vec<SingerRow> = Vec::new();
         for song in &log.songs {
             let Some(name) = &song.singer else { continue };
-            row(&mut singers, name).songs.push(song.title.clone());
+            let singer = row(&mut singers, name);
+            singer.songs.push(song.title.clone());
+            singer.cheers = singer.cheers.saturating_add(song.cheers);
         }
         for leader in leaderboard_since(scores, first.at_ms) {
             let best = leader.best.score().map(|score| (score, leader.best.title.clone()));
@@ -69,6 +73,16 @@ impl NightSummary {
         }
     }
 
+    /// Who got the most cheers; `None` when nobody cheered, or two singers tie.
+    pub fn most_cheered(&self) -> Option<(&str, u32)> {
+        let most = self.singers.iter().map(|s| s.cheers).max().filter(|&n| n > 0)?;
+        let mut loved = self.singers.iter().filter(|s| s.cheers == most);
+        match (loved.next(), loved.next()) {
+            (Some(one), None) => Some((&one.name, most)),
+            _ => None,
+        }
+    }
+
     /// "24 songs · 6 singers · 3 h 20 min"
     pub fn headline(&self) -> String {
         let mut parts = vec![count(self.songs, "song")];
@@ -93,6 +107,9 @@ impl NightSummary {
         if let Some((name, songs)) = self.most_songs() {
             lines.push(format!("🔥 {name}: {songs} songs"));
         }
+        if let Some((name, cheers)) = self.most_cheered() {
+            lines.push(format!("👏 {name}: {}", count(cheers as usize, "cheer")));
+        }
         lines.push(String::new());
         for singer in &self.singers {
             let songs = singer.songs.join(", ");
@@ -114,7 +131,7 @@ fn count(n: usize, one: &str) -> String {
 fn row<'a>(singers: &'a mut Vec<SingerRow>, name: &str) -> &'a mut SingerRow {
     let key = name.to_lowercase();
     let at = singers.iter().position(|s| s.name.to_lowercase() == key).unwrap_or_else(|| {
-        singers.push(SingerRow { name: name.to_string(), songs: Vec::new(), best: None });
+        singers.push(SingerRow { name: name.to_string(), songs: Vec::new(), best: None, cheers: 0 });
         singers.len() - 1
     });
     &mut singers[at]
