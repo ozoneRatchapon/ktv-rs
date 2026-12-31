@@ -1303,7 +1303,7 @@ test('chord sheet: written on /chords, moved to another key, played by tempo, fo
 
   // Find the song and write its sheet; the sheet draws as it is typed
   await go('/chords');
-  await page.wait_for(`document.getElementById('written_count')?.textContent !== ''`);
+  await page.wait_for(`!!document.getElementById('written_count')?.textContent`);
   await set('song_search', code);
   await page.wait_for(`document.querySelector('#results .code')?.textContent === '${code}'`);
   await page.eval(`document.querySelector('#results button').click()`);
