@@ -3,7 +3,7 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.77.0] - 2026-12-31
+## [0.77.0] - 2026-12-31 (`89bf7898`)
 ### Added
 - **🔥 Top hits** in the songbook: the 100 most viewed karaoke videos, numbered, up to 3 songs per artist. Pick a label to see that label's own list. The order comes from the labels' YouTube view counts and is refreshed with the weekly songbook update; the counts themselves are not shown.
 ### Changed
