@@ -125,6 +125,22 @@ pub fn touch_only() -> bool {
     }
 }
 
+/// A moment as this device's local date, "31 Dec 2026". Empty on the host.
+pub fn local_date(ms: f64) -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms));
+        let month = MONTHS.get(date.get_month() as usize).copied().unwrap_or_default();
+        format!("{} {month} {}", date.get_date(), date.get_full_year())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = ms;
+        String::new()
+    }
+}
+
 /// This page's origin (`https://host`), for links a phone opens. `None` on the host.
 pub fn page_origin() -> Option<String> {
     #[cfg(target_arch = "wasm32")]

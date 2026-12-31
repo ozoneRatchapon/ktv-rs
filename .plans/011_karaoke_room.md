@@ -11,7 +11,7 @@ people someone had to keep asking whose song it is.
 - [x] K4. A break between songs: next singer's name and a 5-10 s countdown, below the video (Queue tab, 8 s by default):
   `src/booth/song_break.rs`, `src/components/song_break.rs`
 - [ ] K5. Cheers from phones (👏 ❤️ 🔥), below the video
-- [ ] K6. End-of-night summary to share
+- [x] K6. End-of-night summary to share (Queue tab, "Tonight"): `src/night/`; picture drawn in the browser, nothing uploaded
 
 ## How it works
 - Whose song: each phone keeps a random secret (`ktv.phone.v1`) and sends it with its commands. The room object turns

@@ -623,6 +623,8 @@ test('singers in the queue: two phones with names take fair turns, each changes 
   try {
     // Both pages share one browser profile, so each phone gets its own memory before it loads
     for (const [i, phone] of phones.entries()) {
+      // Both screens on: Chrome may call one of two tabs hidden, and a hidden phone page drops its connection
+      await phone.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await phone.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const kept = {}; const own = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }; Object.defineProperty(window, 'localStorage', { value: own }); window.__phone = ${i}; })()` });
       await phone.send('Page.navigate', { url });
       await phone.wait_for(`document.getElementById('status').textContent === 'Connected to the booth'`);
@@ -733,6 +735,40 @@ test('break between songs: the next singer is shown and called up, the countdown
   await button('End Song');
   await page.wait_for(`${now_title} === ${JSON.stringify(fourth)}`, 2000);
   assert.equal(await page.eval(`!!${strip}`), false);
+}));
+
+test('tonight: songs sung are listed by singer, kept over a reload, and drawn as a picture on this device', () => with_page({}, async (page) => {
+  const queue_tab = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
+  const rows = `[...document.querySelectorAll('.night-row')].map((r) => r.querySelector('strong').textContent + ':' + r.querySelector('.night-songs').textContent).join('|')`;
+  await page.eval(queue_tab);
+  await page.wait_for(`!!document.querySelector('.night-panel')`);
+  assert.equal(await page.eval(`!!document.getElementById('night_picture')`), false, 'nothing sung yet');
+  await page.click('.queue-item-card .singer-tag');
+  await page.wait_for(`!!document.querySelector('.singer-edit input')`);
+  await page.eval(`(() => { const i = document.querySelector('.singer-edit input'); i.value = 'แนน'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.eval(`[...document.querySelectorAll('.singer-edit button')].find((b) => b.textContent === 'Save').click()`);
+  await page.wait_for(`document.querySelector('.queue-item-card .singer-tag').textContent === '🎤 แนน'`);
+  const title = await page.eval(`document.querySelector('.queue-item-card .item-title').textContent`);
+  // Each song is sung for three minutes: the clock jumps, not the test
+  const skip_after_3_min = `(() => { const now = Date.now; const at = now() + 180000; Date.now = () => at + now() - (at - 180000); document.querySelector('.now-actions .skip-btn').click(); })()`;
+  await page.eval(skip_after_3_min);
+  await page.wait_for(`document.querySelector('.now-singer')?.textContent === '🎤 แนน'`);
+  await page.eval(skip_after_3_min);
+  await page.wait_for(`${rows} === ${JSON.stringify('แนน:' + title)}`);
+  assert.equal(await page.eval(`document.querySelector('.night-headline').textContent`), '2 songs · 1 singer · 3 min');
+  await page.reload();
+  await page.wait_for(`!!document.querySelector('.nav-btn')`);
+  await page.eval(queue_tab);
+  await page.wait_for(`${rows} === ${JSON.stringify('แนน:' + title)}`);
+  await page.click('#night_picture');
+  await page.wait_for(`document.querySelector('.night-picture img')?.naturalWidth === 1080`);
+  assert.ok((await page.eval(`document.querySelector('.night-picture a').href.slice(0, 22)`)) === 'data:image/png;base64,');
+  // Two taps to forget
+  await page.click('#night_clear');
+  await page.wait_for(`document.getElementById('night_clear').textContent === 'Tap again to start over'`);
+  await page.click('#night_clear');
+  await page.wait_for(`!document.getElementById('night_clear')`);
+  assert.equal(await page.eval(`JSON.parse(localStorage.getItem('ktv.night.v1')).songs.length`), 0);
 }));
 
 test('search: romanised alias and wrong keyboard layout both find Thai songs', () => with_page({}, async (page) => {

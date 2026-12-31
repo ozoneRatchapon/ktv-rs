@@ -62,7 +62,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 
 ### 8. Install as an App
 * Chrome/Edge: **Install**; iPhone/iPad Safari: **Share → Add to Home Screen**. KTV-RS then opens in its own window, which suits a booth PC or TV.
-* **Phone remote** (Keypad tab): guests scan a code to queue songs, with their name if they like. Each phone sees how many songs go before its own and can change or remove them, and nobody else's. **Fair turns** (Queue tab) makes singers take turns, and a short **Break** between songs shows who is next.
+* **Phone remote** (Keypad tab): guests scan a code to queue songs, with their name if they like. Each phone sees how many songs go before its own and can change or remove them, and nobody else's. **Fair turns** (Queue tab) makes singers take turns, and a short **Break** between songs shows who is next. **Tonight** (Queue tab) lists who sang what and makes a picture to share.
 * **TV** (header): bigger text and player, plus **Up next** under the video, readable from across the room.
 
 ### 9. Mic Pitch Meter & Tuning Score

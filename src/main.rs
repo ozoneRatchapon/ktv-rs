@@ -13,9 +13,10 @@ use app::mc::{self, McEvent};
 use app::medley::{self, Medley, MedleyBook, SharedMedley};
 use app::recommendation;
 use app::room::{self, PhoneCommand};
+use app::night::NightLog;
 use app::picks::Picks;
 use app::score::{self, TakeResult};
-use app::storage::{self, Session, GUIDES_KEY, MEDLEYS_KEY, PICKS_KEY, SCORES_KEY, SESSION_KEY, SETTINGS_KEY, SHEETS_KEY};
+use app::storage::{self, Session, GUIDES_KEY, MEDLEYS_KEY, NIGHT_KEY, PICKS_KEY, SCORES_KEY, SESSION_KEY, SETTINGS_KEY, SHEETS_KEY};
 use app::sync::SyncCommand;
 use app::timing::{self, GuideOverrides, SavedTiming};
 use app::tip::{self, ConfirmedTip, TipAction};
@@ -27,6 +28,7 @@ use components::{
     catalog_view::CatalogView,
     custom_add::CustomAdd,
     header::Header,
+    night::NightPanel,
     medley::MedleyPanel,
     phone_remote::{use_room_link, PhoneRemotePanel},
     player::Player,
@@ -154,6 +156,9 @@ fn App() -> Element {
     // Favourites and recently sung songs on this device
     let mut picks = use_signal(|| storage::load::<Picks>(PICKS_KEY).unwrap_or_default());
     use_effect(move || storage::save(PICKS_KEY, &*picks.read()));
+    // Plan 011 K6: who sang what tonight
+    let mut night = use_signal(|| storage::load::<NightLog>(NIGHT_KEY).unwrap_or_default());
+    use_effect(move || storage::save(NIGHT_KEY, &*night.read()));
     // Medleys (plan 004): shared through context so the practice row can add a marked part
     let mut medleys = use_signal(|| storage::load::<MedleyBook>(MEDLEYS_KEY).unwrap_or_default().sanitized());
     use_effect(move || storage::save(MEDLEYS_KEY, &*medleys.read()));
@@ -308,6 +313,7 @@ fn App() -> Element {
         let elapsed_secs = ((js_sys::Date::now() - song_started_at()) / 1000.0).max(1.0);
         if let Some(curr) = current_song() {
             picks.write().record_sung(&curr.song.id, elapsed_secs);
+            night.write().record(&curr, elapsed_secs, js_sys::Date::now());
             let tele = SongTelemetry {
                 song_id: curr.song.id.clone(),
                 code: curr.song.code.clone(),
@@ -408,9 +414,20 @@ fn App() -> Element {
         Placement::Back if settings.peek().fair_turns => Placement::Turn,
         other => other,
     };
+    // "Play now" cuts a song off without finishing it: it was still sung (unless a break had already finished it)
+    let mut cut_off = move |placement: Placement| {
+        if placement != Placement::Now || on_break() {
+            return;
+        }
+        if let Some(curr) = booth.peek().current.as_ref() {
+            let now = js_sys::Date::now();
+            night.write().record(curr, (now - *song_started_at.peek()) / 1000.0, now);
+        }
+    };
     let mut request_by = move |mut song: Song, requester: Requester, placement: Placement, by: SungBy| {
         // Library songs are not in `catalog`, so a guide timed on this device is applied as they are requested
         timing::apply_overrides([&mut song], &guide_overrides.peek());
+        cut_off(placement);
         if booth.write().add_by(song, requester, in_turn(placement), &by) {
             song_started_at.set(js_sys::Date::now());
         }
@@ -433,6 +450,7 @@ fn App() -> Element {
             parts.push((song, slot));
         }
         let (title, count) = (medley::display_title(&medley).to_string(), parts.len());
+        cut_off(placement);
         if booth.write().add_medley_by(parts, requester, in_turn(placement), &by) {
             song_started_at.set(js_sys::Date::now());
             return Ok(format!("Playing {title} ({count} parts)"));
@@ -826,6 +844,9 @@ fn App() -> Element {
                                 let Some(result) = cards.get_mut(i) else { return };
                                 result.singer = name.as_deref().and_then(score::clean_name);
                                 score::name_take(&mut score_history.write(), result.sung_at_ms, result.part, result.singer.clone());
+                                if result.part.is_none() {
+                                    night.write().name(&result.song_id, result.sung_at_ms, result.singer.as_deref());
+                                }
                             },
                             on_close: move |_| {
                                 last_results.write().remove(i);
@@ -885,6 +906,7 @@ fn App() -> Element {
                                     shared: shared_medley,
                                     on_open_shared: handle_open_shared_medley,
                                 }
+                                NightPanel { log: night, scores: score_history, room_name: settings().room_name }
                             }
                         },
                         KtvTab::Remote => rsx! {
