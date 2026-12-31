@@ -221,7 +221,7 @@ fn test_song_index_for_the_phone_page_has_every_song_once_with_four_fields() {
     let library = app::library::parse(include_str!("../assets/library.json")).expect("library parses");
     let lib = app::library::Library::new(Box::leak(Box::new(app::library::Songbook::new(library))));
     let songs: Vec<_> = builtin_catalog().iter().chain(lib.songs()).collect();
-    let index = app::library::song_index(songs.iter().copied());
+    let index = app::library::song_index(songs.iter().copied(), &[]);
     let lines: Vec<&str> = index.lines().collect();
     assert_eq!(lines.len(), songs.len());
     assert!(lines.iter().all(|line| line.split('\t').count() == 4), "four fields per line");
@@ -300,8 +300,10 @@ fn mv_songs_come_last_are_marked_and_leave_when_a_request_brings_the_karaoke() {
     let songs = app::library::parse_with(library, &add).unwrap();
     assert_eq!(songs.iter().map(|s| s.code.as_str()).collect::<Vec<_>>(), ["30001", "85001", "21002"]);
     assert!(app::library::is_mv_only("MVs") && !app::library::is_mv_only("Label"));
-    let index = app::library::song_index(&songs);
-    assert_eq!(index.lines().map(|l| l.split('\t').count()).collect::<Vec<_>>(), [4, 4, 5], "the phone page tells an MV from karaoke");
+    let index = app::library::song_index(&songs, &[&songs[1], &songs[2]]);
+    assert_eq!(index.lines().map(|l| l.split('\t').count()).collect::<Vec<_>>(), [4, 5, 5]);
+    let kinds: Vec<_> = index.lines().map(|l| l.split('\t').nth(4).unwrap_or_default()).collect();
+    assert_eq!(kinds, ["", "hit", "mv"], "the phone page tells an MV from karaoke, and knows the top hits");
 }
 
 #[test]

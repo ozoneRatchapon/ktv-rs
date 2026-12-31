@@ -73,6 +73,7 @@ live in about a minute, checked, without touching the app.
 ## Popularity (v0.77.0)
 - [x] P1. `popularity` tool: view counts from the same weekly listing -> `assets/popularity.json` (codes only, most viewed first)
   and `tools/views.tsv` (last 5 weeks). Top hits shelf, genre chips and equal search matches use it.
+- [x] P1b. Top hits on /remote and /request (v0.79.0): `songs.txt` marks them `hit`, so phones show the booth's own list.
 - [ ] P2. "Rising" shelf from the weekly change: needs at least 2 weekly runs. YouTube rounds counts above 1,000, so big songs may
   need exact counts read one by one.
 - [x] P3. "Sung most here" (v0.78.0): songs sung for at least half their length, counted on this device only (`Picks::count_sung`).

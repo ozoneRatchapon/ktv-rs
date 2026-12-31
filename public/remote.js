@@ -362,7 +362,7 @@ function main() {
             render_cheers();
         });
     }
-    attach_search($('song_search'), $('results'), pick);
+    attach_search($('song_search'), $('results'), pick, $('hits'));
     $('singer').value = mine.name;
     $('singer').addEventListener('input', () => {
         mine.name = [...$('singer').value.trim()].slice(0, MAX_NAME).join('');

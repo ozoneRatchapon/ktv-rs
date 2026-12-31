@@ -30,6 +30,8 @@
         input { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #fff; }
         #code { font-size: 28px; letter-spacing: 0.2em; }
         #results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 45vh; overflow-y: auto; }
+        #hits { align-self: flex-start; font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 999px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; }
+        #hits[aria-expanded="true"] { border-color: #00f5d4; color: #00f5d4; }
         #results:empty { display: none; }
         #results button { width: 100%; text-align: left; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; }
         button.primary { font: inherit; font-weight: 800; padding: 16px; border-radius: 12px; border: 0; background: #00f5d4; color: #0b0d13; }
@@ -106,6 +108,7 @@
             <label for="song_search">Find a song
                 <input id="song_search" name="song_search" type="search" autocomplete="off" placeholder="Title or artist (ไทย / English)" />
             </label>
+            <button id="hits" type="button" aria-expanded="false" aria-controls="results">🔥 Top hits</button>
             <ul id="results" aria-label="Songs found"></ul>
             <label for="code">Song code (5 digits)
                 <input id="code" name="code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" />

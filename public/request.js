@@ -63,7 +63,7 @@ function main() {
     attach_search(document.getElementById('song_search'), document.getElementById('results'), (song) => {
         code.value = song.code;
         update();
-    });
+    }, document.getElementById('hits'));
 }
 
 if (typeof module !== 'undefined') {
