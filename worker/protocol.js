@@ -10,6 +10,10 @@ export const MAX_MEDLEY_TITLE = 60;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
 
 export const MAX_PHONES = 32;
+/** Chord screens (/chords#r=…) in one room: they hear the state and where the song is, and send nothing. */
+export const MAX_SHEETS = 8;
+/** Longest position in a song a booth may send, in seconds. */
+const MAX_STAGE_SECS = 36_000;
 /** Band backdrop screens (/tip) listening for tips in one room. */
 export const MAX_BOARDS = 4;
 /** Booth sockets that have not sent a valid `hello` yet (the real booth sends it as soon as it connects). */
@@ -89,6 +93,7 @@ export function parse_phone(text) {
 }
 
 /** A booth message, or null: `hello` (proves the key), `state` (relayed to phones), `reply` (to one phone),
+ *  `at` (where the song on stage is, for chord screens; never stored),
  *  `close_room` (the booth made a new link; phones on this one are told to scan again). */
 export function parse_booth(text) {
     const msg = parse(text, MAX_BOOTH_MESSAGE);
@@ -100,6 +105,10 @@ export function parse_booth(text) {
         case 'reply':
             return Number.isInteger(msg.to) && typeof msg.ok === 'boolean' && typeof msg.text === 'string'
                 ? { t: 'reply', to: msg.to, ok: msg.ok, text: msg.text.slice(0, MAX_REPLY_TEXT) }
+                : null;
+        case 'at':
+            return typeof msg.code === 'string' && SONG_CODE.test(msg.code) && Number.isFinite(msg.secs) && msg.secs >= 0 && msg.secs <= MAX_STAGE_SECS && typeof msg.moving === 'boolean'
+                ? { t: 'at', code: msg.code, secs: msg.secs, moving: msg.moving }
                 : null;
         case 'close_room':
             return { t: 'close_room' };

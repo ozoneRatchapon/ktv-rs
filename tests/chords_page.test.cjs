@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { position, stage_secs, tapped_bpm, wasm_reader } = require('../public/chords.js');
+const { position, stage_secs, start_from_tap, tapped_bpm, wasm_reader } = require('../public/chords.js');
 
 function wasm_path() {
     if (process.env.CHORDSHEET_WASM) return process.env.CHORDSHEET_WASM;
@@ -48,6 +48,14 @@ test('four taps make a tempo; the player coasts between messages only while it m
     assert.equal(stage_secs({ secs: 10, at: 1000, moving: true }, 1400), 10.4);
     assert.equal(stage_secs({ secs: 10, at: 1000, moving: true }, 9000), 10.9);
     assert.equal(stage_secs({ secs: 10, at: 1000, moving: false }, 1400), 10);
+    assert.equal(stage_secs({ secs: 10, at: 1000, moving: true }, 9000, Infinity), 18, 'over a room it counts on');
+});
+
+test('a tap on the bar sounding now says where bar 1 is', () => {
+    assert.equal(start_from_tap(20, [2], 4), 12);
+    assert.equal(start_from_tap(20, [2, 10], 4), 12, 'the first time through');
+    assert.equal(start_from_tap(53, [2, 10], 4, 9.6), 13, 'or the nearest one once it follows');
+    assert.equal(start_from_tap(5, [2], 4), null, 'the song is not that far yet');
 });
 
 test('band sheet: reads a share link, moves every song the short way into one key family, says what changes', () => {

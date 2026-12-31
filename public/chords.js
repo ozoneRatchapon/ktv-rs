@@ -1,10 +1,12 @@
 // Chord sheets for the stage (/chords, plan 010): a song's key, tempo and chords by section, in any key, following
-// the tempo or the KTV-RS player open in another window of this browser. Reading, moving and spelling chords is Rust
+// the tempo or the KTV-RS player: in another window of this browser, or on another device over the booth's room
+// (/chords#r=<room>, from the phone remote's QR). Reading, moving and spelling chords is Rust
 // (chordsheet/, built to /chordsheet.wasm). Sheets come from /api/data/chords.json (approved by the owner,
 // worker/chords.js) under the ones written on this device (localStorage ktv.sheets.v1).
 'use strict';
 
 const { SHEETS_STORE, THEMES, load, load_published, load_reader, store, wasm_reader } = typeof module !== 'undefined' ? require('./chord_reader.js') : KtvChordReader;
+const { open_room, parse_room } = typeof module !== 'undefined' ? require('./room_link.js') : KtvRoomLink;
 const VIEW_STORE = 'ktv.sheet_view.v1';
 const OWNER_STORE = 'ktv.admin_key';
 /** Without word from the player for this long, it is closed or on another device. */
@@ -29,10 +31,20 @@ function tapped_bpm(taps) {
     return bpm >= 40 && bpm <= 240 ? Math.round(bpm * 10) / 10 : null;
 }
 
-/** The player's position now, from its last two messages: it coasts only while they show it moving. */
-function stage_secs(last, now_ms) {
+/** The player's position now: it coasts only while it moves, for `coast_ms` after its last message (without limit over
+ *  a room, where the booth speaks up when the count goes wrong). */
+function stage_secs(last, now_ms, coast_ms = STAGE_COAST_MS) {
     const age = now_ms - last.at;
-    return last.moving ? last.secs + Math.min(age, STAGE_COAST_MS) / 1000 : last.secs;
+    return last.moving ? last.secs + Math.min(age, coast_ms) / 1000 : last.secs;
+}
+
+/** Second of bar 1 when the bar sounding at `secs` is one of `bars` (its places in the playing order): the place nearest
+ *  `expected` (a bar number), else the first; null when the song is not that far yet. */
+function start_from_tap(secs, bars, bar_secs, expected = null) {
+    const fits = bars.filter((bar) => secs - bar * bar_secs >= 0);
+    if (fits.length === 0) return null;
+    const bar = expected === null ? fits[0] : fits.reduce((best, b) => (Math.abs(b - expected) < Math.abs(best - expected) ? b : best));
+    return Math.round((secs - bar * bar_secs) * 100) / 100;
 }
 
 function main() {
@@ -50,7 +62,7 @@ function main() {
     let read = null; // wasm reader, once loaded
     let published = {};
     let drafts = load(SHEETS_STORE);
-    const view = { size: 1, shift: {}, ...load(VIEW_STORE) };
+    const view = { size: 1, shift: {}, start: {}, ...load(VIEW_STORE) }; // start: bar 1 as tapped on this device
     let songs = new Map(); // code -> songbook entry
     let song = null; // { code, title, artist }
     let sheet = null; // the open song's sheet as stored
@@ -58,7 +70,10 @@ function main() {
     let bars = []; // bar elements, by `section:bar`
     let playing = null; // performance.now() of bar 1
     let lit = [];
-    let stage = null; // { code, secs, at, moving }
+    let stage = null; // { code, secs, at, moving }; over a room `secs` is null until the booth says it
+    const room = parse_room(location.hash);
+    let link = null; // the room's connection
+    const booth = { online: false, state: null };
     let follow = true; // follow the player whenever it is there
     let taps = [];
     let wake = null;
@@ -66,8 +81,12 @@ function main() {
     const saved = (code) => drafts[code] ?? published[code] ?? null;
     const facts = (s) => [s.key, s.bpm ? `${Math.round(s.bpm)} BPM` : null, THEMES[s.theme]?.split(' · ')[1]].filter(Boolean).join(' · ');
     const owner_key = () => localStorage.getItem(OWNER_STORE);
-    const on_stage = () => stage !== null && performance.now() - stage.at < STAGE_GONE_MS;
+    const on_stage = () => stage !== null && (room ? booth.online : performance.now() - stage.at < STAGE_GONE_MS);
+    const stage_now = () => stage_secs(stage, performance.now(), room ? Infinity : STAGE_COAST_MS);
     const following = () => follow && on_stage() && song !== null && stage.code === song.code;
+    /** Following, and the bars can: where bar 1 is in the song, and where the song is, are both known. */
+    const synced = () => following() && stage.secs !== null && Boolean(sheet?.bpm) && sheet.start_secs !== null;
+    const bar_secs = () => (60 / sheet.bpm) * (sheet.beats ?? 4);
 
     // ---- list ----
     const theme_options = () => [element('option', { value: '', textContent: 'Theme?' }), ...Object.entries(THEMES).map(([value, textContent]) => element('option', { value, textContent }))];
@@ -127,10 +146,12 @@ function main() {
                 span.style.setProperty('--share', share);
                 return span;
             }))));
-        // A tap on a bar plays from there (its first time through)
+        // A tap on a bar plays from there (its first time through). While following it means "this bar sounds now"
         bars.forEach((row, s) => row.forEach((node, b) => node.addEventListener('click', () => {
-            const at = drawn.order.findIndex(([x, y]) => x === s && y === b);
-            if (sheet.bpm && !following()) start_at(at);
+            const places = drawn.order.flatMap(([x, y], i) => (x === s && y === b ? [i] : []));
+            if (!sheet.bpm) return;
+            if (following() && stage.secs !== null) sync_to(places);
+            else start_at(places[0]);
         })));
         $('sheet').replaceChildren(...drawn.sections.map((section, s) => element('div', { className: 'section' },
             element('h3', { textContent: section.times > 1 ? `${section.name} ×${section.times}`.trim() : section.name }),
@@ -145,6 +166,18 @@ function main() {
         const guess = !sheet.key && drawn.guess;
         $('use_guess').hidden = !guess;
         $('use_guess').textContent = guess ? `Sounds like ${drawn.guess}: use it as the key` : '';
+    };
+
+    /** The bar sounding now, tapped: the bars follow the song from here on, on this device. */
+    const sync_to = (places) => {
+        const expected = sheet.start_secs === null ? null : (stage_now() - sheet.start_secs) / bar_secs();
+        const start = start_from_tap(stage_now(), places, bar_secs(), expected);
+        if (start === null) return say('The song is not that far yet. Tap the bar you hear now.', true);
+        sheet.start_secs = start;
+        view.start[song.code] = start;
+        store(VIEW_STORE, view);
+        $('start').value = start;
+        say(owner_key() ? 'Following from this bar. Edit, then Publish, gives it to every screen.' : 'Following from this bar. A little off? Tap again.');
     };
 
     const fill_editor = () => {
@@ -164,14 +197,19 @@ function main() {
         const known = songs.get(next.code);
         song = { code: next.code, title: known?.title ?? next.title ?? '', artist: known?.artist ?? next.artist ?? '' };
         sheet = { key: null, bpm: null, beats: 4, start_secs: null, text: '', theme: published[song.code]?.theme ?? null, ...saved(song.code) };
+        sheet.start_secs = view.start[song.code] ?? sheet.start_secs ?? null;
+        const custom = Number(song.code) >= FIRST_LOCAL_CODE; // added on the booth: no sheet can be kept for it
         taps = [];
         $('tap').textContent = 'Tap';
-        history.replaceState(null, '', `#${song.code}`);
+        if (!room) history.replaceState(null, '', `#${song.code}`);
         $('song').hidden = false;
         $('list').hidden = true;
         $('song_title').textContent = [song.title || `#${song.code}`, song.artist].filter(Boolean).join(' · ');
-        $('editor').hidden = by_player || saved(song.code) !== null;
-        say(saved(song.code) ? '' : 'No chord sheet yet. Write one with Edit: a key and a tempo alone are useful too.');
+        $('editor').hidden = by_player || custom || saved(song.code) !== null;
+        $('edit').hidden = custom;
+        if (custom) say('This song was added on the booth, so it has no chord sheet.');
+        else if (!saved(song.code)) say('No chord sheet yet. Write one with Edit: a key and a tempo alone are useful too.');
+        else say(by_player && sheet.bpm && sheet.text && sheet.start_secs === null ? 'Tap the bar you hear now: the chords then follow the song.' : '');
         fill_editor();
         draw();
     };
@@ -181,7 +219,7 @@ function main() {
         song = null;
         sheet = null;
         follow = false;
-        history.replaceState(null, '', location.pathname);
+        if (!room) history.replaceState(null, '', location.pathname);
         $('song').hidden = true;
         $('list').hidden = false;
         say('');
@@ -226,14 +264,14 @@ function main() {
         const there = on_stage();
         $('follow').hidden = !there;
         $('follow').setAttribute('aria-pressed', String(follow));
-        $('start_now_label').hidden = !(there && song && stage.code === song.code);
+        $('booth_song').hidden = !(room && there && !following() && $('editor').hidden);
+        $('start_now_label').hidden = !(there && stage.secs !== null && song && stage.code === song.code);
         if (!drawn || !sheet?.bpm) return;
         const beats = sheet.beats ?? 4;
         let secs;
-        if (following()) {
-            if (sheet.start_secs === null) return;
+        if (synced()) {
             if (playing !== null) stop();
-            secs = stage_secs(stage, performance.now()) - sheet.start_secs;
+            secs = stage_now() - sheet.start_secs;
         } else if (playing !== null) {
             secs = (performance.now() - playing) / 1000;
         } else {
@@ -246,7 +284,7 @@ function main() {
     };
 
     // The player in another window of this browser says what it plays and where (src/components/chord_sheet.rs)
-    if ('BroadcastChannel' in globalThis) {
+    if (!room && 'BroadcastChannel' in globalThis) {
         new BroadcastChannel('ktv.stage').addEventListener('message', (event) => {
             let msg;
             try {
@@ -262,6 +300,57 @@ function main() {
             if (changed && follow && song?.code !== msg.code && $('editor').hidden) open({ code: msg.code }, true);
         });
     }
+
+    // Or the booth on another device says it, over its room (src/components/phone_remote.rs)
+    const show_booth = () => {
+        const { online, state } = booth;
+        const name = state?.room ? ` · ${state.room}` : '';
+        $('booth_status').textContent = link?.closed_for_good() || (online ? `${state?.now ? 'Following the booth' : 'Nothing on stage'}${name}` : link?.is_open() ? 'The booth is offline' : 'Connecting…');
+        $('booth_status').dataset.online = String(online);
+        const next = state?.next?.[0];
+        const key = next && saved(next.code)?.key;
+        $('booth_next').textContent = next ? `Next: ${next.title}${key ? ` · ${key}` : ''}` : '';
+    };
+    const show_stage = () => {
+        follow = true;
+        if (stage && song?.code !== stage.code && $('editor').hidden) open({ ...booth.state?.now, code: stage.code }, true);
+    };
+    const on_room_text = (text) => {
+        let msg;
+        try {
+            msg = JSON.parse(text);
+        } catch {
+            return;
+        }
+        if (msg?.t === 'at' && typeof msg.code === 'string' && Number.isFinite(msg.secs)) {
+            stage = { code: msg.code, secs: msg.secs, at: performance.now(), moving: msg.moving === true };
+        }
+        if (msg?.t === 'online' || msg?.t === 'state') booth.online = msg.online === true;
+        if (msg?.t === 'state') {
+            booth.state = msg.state ?? null;
+            const now = booth.state?.now?.code ?? null;
+            if (now === null) stage = null;
+            else if (stage?.code !== now) {
+                stage = { code: now, secs: null, at: performance.now(), moving: false };
+                if (follow) show_stage();
+            }
+        }
+        show_booth();
+    };
+    // The screen stays on beside a player for the whole show (the browser lets go of it when the page is hidden)
+    const stay_on = () => {
+        if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {});
+    };
+    const join_room = () => {
+        $('booth').hidden = false;
+        link = open_room(room, 'sheet', on_room_text, () => {
+            if (!link?.is_open()) booth.online = false;
+            show_booth();
+        });
+        stay_on();
+        document.addEventListener('visibilitychange', stay_on);
+    };
+    $('booth_song').addEventListener('click', show_stage);
 
     // ---- controls ----
     const set_shift = (n) => {
@@ -285,14 +374,15 @@ function main() {
     $('bigger').addEventListener('click', () => resize(1));
     $('play').addEventListener('click', () => {
         if (playing !== null) return stop();
-        follow = false;
+        // With no bar 1 yet it plays by tempo and the next song still comes up by itself
+        if (synced()) follow = false;
         start_at(0);
     });
     $('follow').addEventListener('click', () => {
         follow = !follow;
         if (!follow) return stop();
         if (stage && song?.code !== stage.code && $('editor').hidden) open({ code: stage.code }, true);
-        else if (sheet && sheet.start_secs === null) say('Say where bar 1 is first: Edit, then press "Bar 1 is now" as it comes.');
+        else if (sheet && sheet.start_secs === null) say('Tap the bar you hear now: the chords then follow the song.');
     });
     $('edit').addEventListener('click', () => { $('editor').hidden = !$('editor').hidden; });
     $('close').addEventListener('click', close);
@@ -322,7 +412,7 @@ function main() {
         }
     });
     $('start_now').addEventListener('click', () => {
-        $('start').value = Math.round(Math.max(0, stage_secs(stage, performance.now())) * 100) / 100;
+        $('start').value = Math.round(Math.max(0, stage_now()) * 100) / 100;
         follow = true;
         from_editor();
     });
@@ -340,6 +430,9 @@ function main() {
     const keep = (value) => {
         // Another window may have written since: change only this song
         drafts = load(SHEETS_STORE);
+        // The sheet says where bar 1 is from here on
+        delete view.start[song.code];
+        store(VIEW_STORE, view);
         if (value) drafts[song.code] = value;
         else delete drafts[song.code];
         $('discard').hidden = !value;
@@ -390,7 +483,7 @@ function main() {
     });
     const code_of_hash = () => {
         const code = location.hash.slice(1);
-        return /^\d{5}$/.test(code) && Number(code) < FIRST_LOCAL_CODE ? code : null;
+        return !room && /^\d{5}$/.test(code) && Number(code) < FIRST_LOCAL_CODE ? code : null;
     };
     const start = async () => {
         const [reader, sheets] = await Promise.all([load_reader(), load_published()]);
@@ -400,6 +493,8 @@ function main() {
         show_list();
         if (song) open(song);
         else if (code_of_hash()) open({ code: code_of_hash() });
+        // Only now: the song on stage opens with its sheet
+        if (room) join_room();
         // Titles for a sheet opened by its code (a link from the player)
         songs = new Map((await KtvSongSearch.load_songs()).map((s) => [s.code, s]));
         if (song && songs.has(song.code)) {
@@ -408,6 +503,7 @@ function main() {
         }
     };
     addEventListener('hashchange', () => {
+        if (parse_room(location.hash) !== room) return location.reload();
         const code = code_of_hash();
         if (code && code !== song?.code) open({ code });
     });
@@ -415,5 +511,5 @@ function main() {
     start();
 }
 
-if (typeof module !== 'undefined') module.exports = { position, stage_secs, tapped_bpm, wasm_reader };
+if (typeof module !== 'undefined') module.exports = { position, stage_secs, start_from_tap, tapped_bpm, wasm_reader };
 else main();

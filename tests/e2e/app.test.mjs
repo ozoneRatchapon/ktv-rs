@@ -1123,6 +1123,9 @@ test('medley share: Share gives a link that opens the medley in another builder 
 }));
 
 test('medley key hint: with chord charts on this device, each join says same / near / far key, and Order by key makes the joins smoother', () => with_page({}, async (page) => {
+  // The live site has published sheets; this test starts from none
+  await page.mock_json('*/api/data/chords.json*', () => ({}));
+  await page.reload();
   const open_queue = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
   const button = (scope, label) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((b) => b.textContent === ${JSON.stringify(label)})`;
   const set_input = (id, value) => page.eval(`(() => { const i = document.getElementById(${JSON.stringify(id)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -1181,6 +1184,9 @@ test('medley joins well: songs close in speed and key are offered after the last
 }));
 
 test('medley on the beat: with tapped beat grids, parts start on a beat and last whole bars, and a later part starts a bar (plus pre-roll) early to be clicked in', () => with_page({}, async (page) => {
+  // The live site has published sheets; this test starts from none
+  await page.mock_json('*/api/data/chords.json*', () => ({}));
+  await page.reload();
   const open_queue = `[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`;
   const button = (scope, label) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((b) => b.textContent === ${JSON.stringify(label)})`;
   const set_input = (id, value) => page.eval(`(() => { const i = document.getElementById(${JSON.stringify(id)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -1535,6 +1541,68 @@ test('band sheet: the medley builder links it; all parts in one key, sections le
   await page.eval(`document.getElementById('reset').click()`);
   await page.wait_for(`${bars} === 'G D|Em|C|D|Am F|G'`);
   assert.deepEqual(await page.eval('window.__csp'), [], 'CSP violations');
+}));
+
+test('chords on another device: the phone page links them, the song on stage comes up, a tap on the bar heard now makes them follow, pause and the next song too', () => with_page({}, async (booth) => {
+  const tab = (name) => booth.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('${name}')).click()`);
+  const status = `document.querySelector('.phone-remote [role=status]')?.textContent ?? ''`;
+  const play = (code) => booth.eval(`[...document.querySelectorAll('.song-card')].find((c) => c.querySelector('.song-code-tag').textContent === '#${code}').querySelector('.play-now').click()`);
+  await play('10005');
+  // The song's clock without YouTube: a steady one the test can stop
+  await booth.eval(`(() => { window.__clock = { secs: 40, at: performance.now(), moving: true }; window.KtvSync.time = () => { const c = window.__clock; return c.secs + (c.moving ? (performance.now() - c.at) / 1000 : 0); }; })()`);
+  await tab('Keypad');
+  await booth.wait_for(`!!document.querySelector('.phone-remote .toggle-btn')`);
+  await booth.click('.phone-remote .toggle-btn');
+  await booth.wait_for(`${status}.startsWith('Online')`);
+  const url = await booth.eval(`document.querySelector('.phone-remote-qr-link').href`);
+  const screen = await browser.new_page({ width: 390, height: 844 });
+  try {
+    await screen.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await screen.send('Page.navigate', { url });
+    await screen.wait_for(`document.getElementById('status')?.textContent === 'Connected to the booth'`);
+    const chords = await screen.eval(`document.getElementById('band').href`);
+    assert.equal(chords, url.replace('/remote', '/chords'));
+    // 10005: 60 BPM, a bar is 4 s; 10001: no chords yet
+    await screen.eval(`localStorage.setItem('ktv.sheets.v1', JSON.stringify({ 10005: { key: 'G', bpm: 60, beats: 4, start_secs: null, title: 'x', text: '[Verse] x2\\nG | D | Em | C\\n[Chorus] x8\\nAm | F' } }))`);
+    await screen.send('Page.navigate', { url: chords });
+    const bars = `[...document.querySelectorAll('.bar')].map((b) => b.textContent).join('|')`;
+    await screen.wait_for(`${bars} === 'G|D|Em|C|Am|F'`);
+    await booth.wait_for(`${status} === 'Online · 1 chord screen connected'`);
+    await screen.wait_for(`document.getElementById('booth_status').textContent.startsWith('Following the booth')`);
+    await screen.wait_for(`document.getElementById('note').textContent.startsWith('Tap the bar you hear now')`);
+    assert.equal(await screen.eval(`document.querySelectorAll('.bar.now').length`), 0);
+    // "D sounds now" (its position has arrived once Follow can count): the bars go on by themselves from there
+    await screen.wait_for(`(document.querySelectorAll('.bar')[1].click(), document.querySelector('.bar.now')?.textContent === 'D')`);
+    assert.match(await screen.eval(`document.getElementById('note').textContent`), /^Following from this bar/);
+    await screen.wait_for(`document.querySelector('.bar.now')?.textContent === 'Em'`);
+    // Paused on the booth: the bar stays; a jump of 8 s is two bars on
+    await booth.eval(`window.__clock = { secs: window.KtvSync.time(), at: 0, moving: false }`);
+    await sleep(1200);
+    const held = await screen.eval(`document.getElementById('count').textContent + document.querySelector('.bar.now').textContent`);
+    await sleep(1500);
+    assert.equal(await screen.eval(`document.getElementById('count').textContent + document.querySelector('.bar.now').textContent`), held);
+    await booth.eval(`window.__clock.secs += 8`);
+    await screen.wait_for(`document.querySelector('.bar.now')?.textContent === 'G'`);
+    // The tap is kept on this device
+    await screen.eval(`window.__before = true`);
+    await screen.send('Page.reload');
+    await screen.wait_for(`!window.__before && document.querySelector('.bar.now')?.textContent === 'G'`);
+    // The next song comes up by itself, and says it has no chords
+    await tab('Song');
+    await booth.wait_for(`document.querySelectorAll('.song-card').length > 0`);
+    await play('10001');
+    await screen.wait_for(`document.getElementById('song_title').textContent.startsWith('รักแล้วยอมได้')`);
+    assert.equal(await screen.eval(`document.getElementById('editor').hidden`), true);
+    // Looking at another song stops following until asked back
+    await screen.click('#close');
+    await screen.wait_for(`!document.getElementById('booth_song').hidden`);
+    await screen.click('#booth_song');
+    await screen.wait_for(`!document.getElementById('song').hidden && document.getElementById('booth_song').hidden`);
+    assert.deepEqual(await screen.eval('window.__csp'), [], 'CSP violations');
+    assert.deepEqual(screen.errors, [], 'console errors');
+  } finally {
+    await screen.close();
+  }
 }));
 
 test('chord sheet: written on /chords, moved to another key, played by tempo, follows the player, and the owner\'s approval gives it to every screen', () => with_page({}, async (page) => {

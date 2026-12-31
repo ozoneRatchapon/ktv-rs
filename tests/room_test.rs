@@ -2,7 +2,7 @@ use app::booth::{Booth, Placement, Requester, SungBy};
 use app::catalog::builtin_catalog;
 use app::room::{
     booth_state, is_valid_key, key_from_bytes, phone_url, refusal, room_of, socket_url, BoothMessage, PhoneCommand,
-    RemoteConfig, RoomId, RoomKey, ServerMessage, STATE_MEDLEYS, STATE_NEXT,
+    RemoteConfig, RoomId, RoomKey, ServerMessage, StageClock, StagePosition, STATE_MEDLEYS, STATE_NEXT,
 };
 
 /// The same vector is checked against `room_of` in worker/protocol.js (tests/room_protocol.test.mjs).
@@ -49,7 +49,8 @@ fn test_phone_commands_parse_as_the_worker_forwards_them() {
         parse(r#"{"t":"cmd","from":2,"cmd":"queue_medley","title":"ยาวๆ"}"#),
         Some(ServerMessage::Cmd { from: 2, cmd: PhoneCommand::QueueMedley { title: "ยาวๆ".into(), by: SungBy::default() } })
     );
-    assert_eq!(parse(r#"{"t":"phones","n":3}"#), Some(ServerMessage::Phones { n: 3 }));
+    assert_eq!(parse(r#"{"t":"phones","n":3}"#), Some(ServerMessage::Phones { n: 3, sheets: 0 }));
+    assert_eq!(parse(r#"{"t":"phones","n":3,"sheets":2}"#), Some(ServerMessage::Phones { n: 3, sheets: 2 }));
     assert_eq!(parse(r#"{"t":"cmd","from":1,"cmd":"eject"}"#), None);
     assert_eq!(parse(r#"{"t":"hello"}"#), None);
 }
@@ -63,6 +64,10 @@ fn test_booth_messages_have_the_worker_shape() {
         serde_json::json!({ "t": "reply", "to": 7, "ok": false, "text": "No" })
     );
     assert_eq!(json(&BoothMessage::CloseRoom), serde_json::json!({ "t": "close_room" }));
+    assert_eq!(
+        json(&BoothMessage::At(StagePosition { code: "10004".into(), secs: 12.5, moving: true })),
+        serde_json::json!({ "t": "at", "code": "10004", "secs": 12.5, "moving": true })
+    );
     let state = json(&BoothMessage::State { state: booth_state("Room 1", None, &[], false, 85) });
     assert_eq!(state["t"], "state");
     assert_eq!(state["state"]["now"], serde_json::Value::Null);
@@ -211,4 +216,38 @@ fn cheers_are_open_to_every_phone_until_the_host_turns_them_off() {
     let open: RemoteConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
     assert_eq!(refusal(&cheer, &open), None, "settings saved before cheers allow them");
     assert!(refusal(&cheer, &RemoteConfig { mute_cheers: true, ..open }).is_some());
+}
+
+/// `(secs, moving)` of what is sent for looks at `(ms, secs)`.
+fn told(clock: &mut StageClock, looks: &[(f64, f64)]) -> Vec<(f64, bool)> {
+    looks.iter().filter_map(|&(ms, secs)| clock.look("10004", secs, ms)).map(|p| (p.secs, p.moving)).collect()
+}
+
+#[test]
+fn test_chord_screens_hear_the_position_only_when_their_own_count_would_be_wrong() {
+    let mut clock = StageClock::default();
+    assert_eq!(told(&mut clock, &[(0.0, 5.0), (500.0, 5.5)]), [], "nobody listens");
+    clock.listeners(1);
+    // At once (the first look cannot know it plays), then nothing while it plays on evenly
+    assert_eq!(told(&mut clock, &[(1000.0, 6.0), (1500.0, 6.5), (2000.0, 7.0), (2500.0, 7.6)]), [(6.0, false), (6.5, true)]);
+    // Paused, still paused, a seek while paused, playing again
+    assert_eq!(told(&mut clock, &[(3000.0, 7.6), (3500.0, 7.6)]), [(7.6, false)]);
+    assert_eq!(told(&mut clock, &[(4000.0, 60.0), (4500.0, 60.0)]), [(60.0, false)]);
+    assert_eq!(told(&mut clock, &[(5000.0, 60.4), (5500.0, 60.9)]), [(60.4, true)]);
+    // A seek while playing, back or on
+    assert_eq!(told(&mut clock, &[(6000.0, 30.0), (6500.0, 30.5)]), [(30.0, true)]);
+    // Another song, and a screen that joins, hear it at once
+    assert!(clock.look("10005", 0.0, 7000.0).is_some_and(|p| p.code == "10005" && !p.moving));
+    clock.listeners(2);
+    assert!(clock.look("10005", 0.0, 7500.0).is_some());
+    assert_eq!(clock.look("10005", f64::NAN, 8000.0), None);
+}
+
+#[test]
+fn test_chord_screens_are_told_again_every_ten_seconds() {
+    let mut clock = StageClock::default();
+    clock.listeners(1);
+    let looks: Vec<_> = (0..60).map(|i| (f64::from(i) * 500.0, f64::from(i) * 0.5)).collect();
+    // First look (not known to be moving), then moving, then every 10 s
+    assert_eq!(told(&mut clock, &looks), [(0.0, false), (0.5, true), (10.5, true), (20.5, true)]);
 }

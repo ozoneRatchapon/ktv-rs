@@ -6,7 +6,7 @@
 // band's tip summary (amount, bank, name, message per tip) for 3 days (LOG_MS), which only key holders can read.
 import { DurableObject } from 'cloudflare:workers';
 import {
-    CHEER_BUCKET_SIZE, CHEER_REFILL_MS, CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
+    CHEER_BUCKET_SIZE, CHEER_REFILL_MS, CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, MAX_SHEETS, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
     cents_of, owner_tag, room_of, take_token,
 } from './protocol.js';
 import { LOG_MS, LOG_PREFIX, claim_status, new_tip_state, on_claim, on_tip, tip_summary } from './tip_pairs.js';
@@ -15,6 +15,8 @@ const STATE_KEY = 'state';
 const TIPS_KEY = 'tips';
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const OPEN = 1;
+/** Roles that see the booth's state: phones, and chord screens (which send nothing). */
+const GUESTS = ['phone', 'sheet'];
 /** Keys per storage `put` / `delete` call (the Durable Object limit). */
 const STORAGE_BATCH = 128;
 
@@ -45,6 +47,9 @@ export class Room extends DurableObject {
         if (role === 'phone' && this.ctx.getWebSockets('phone').length >= MAX_PHONES) {
             return new Response('Room full', { status: 429 });
         }
+        if (role === 'sheet' && this.ctx.getWebSockets('sheet').length >= MAX_SHEETS) {
+            return new Response('Too many chord screens', { status: 429 });
+        }
         if (role === 'board' && this.boards().length >= MAX_BOARDS) {
             return new Response('Too many screens', { status: 429 });
         }
@@ -59,7 +64,7 @@ export class Room extends DurableObject {
         this.ctx.acceptWebSocket(server, [role]);
         const id = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
         server.serializeAttachment({ role, room, id, authed: false, bucket: null });
-        if (role === 'phone') {
+        if (GUESTS.includes(role)) {
             const state = (await this.ctx.storage.get(STATE_KEY)) ?? null;
             send(server, JSON.stringify({ t: 'state', state, online: this.booth() !== null }));
             this.send_phone_count();
@@ -205,13 +210,18 @@ export class Room extends DurableObject {
                 this.broadcast(`{"t":"state","online":true,"state":${state}}`);
                 break;
             }
+            case 'at': {
+                const at = JSON.stringify(msg);
+                for (const sheet of this.ctx.getWebSockets('sheet')) send(sheet, at);
+                break;
+            }
             case 'reply': {
                 const phone = this.ctx.getWebSockets('phone').find((p) => p.deserializeAttachment().id === msg.to);
                 if (phone) send(phone, JSON.stringify({ t: 'reply', ok: msg.ok, text: msg.text }));
                 break;
             }
             case 'close_room':
-                for (const phone of this.ctx.getWebSockets('phone')) phone.close(CLOSE.room_closed, 'the booth made a new link');
+                for (const guest of this.guests()) guest.close(CLOSE.room_closed, 'the booth made a new link');
                 await this.ctx.storage.deleteAll();
                 break;
         }
@@ -245,7 +255,7 @@ export class Room extends DurableObject {
         try {
             ws.close(code === 1005 || code === 1006 ? 1000 : code, 'closed');
         } catch { /* already closed */ }
-        if (meta.role === 'phone') this.send_phone_count(ws);
+        if (GUESTS.includes(meta.role)) this.send_phone_count(ws);
         else if (meta.authed && !this.booth(ws)) this.broadcast({ t: 'online', online: false });
     }
 
@@ -273,14 +283,19 @@ export class Room extends DurableObject {
         return this.ctx.getWebSockets('booth').find((b) => b !== closing && b.readyState === OPEN && b.deserializeAttachment().authed) ?? null;
     }
 
+    /** Every phone and chord screen. */
+    guests() {
+        return GUESTS.flatMap((role) => this.ctx.getWebSockets(role));
+    }
+
     send_phone_count(closing) {
-        const n = this.ctx.getWebSockets('phone').filter((p) => p !== closing && p.readyState === OPEN).length;
+        const [n, sheets] = GUESTS.map((role) => this.ctx.getWebSockets(role).filter((p) => p !== closing && p.readyState === OPEN).length);
         const booth = this.booth();
-        if (booth) send(booth, JSON.stringify({ t: 'phones', n }));
+        if (booth) send(booth, JSON.stringify({ t: 'phones', n, sheets }));
     }
 
     broadcast(msg) {
         const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
-        for (const phone of this.ctx.getWebSockets('phone')) send(phone, text);
+        for (const guest of this.guests()) send(guest, text);
     }
 }

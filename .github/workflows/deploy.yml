@@ -112,7 +112,7 @@ jobs:
         env:
           KTV_URL: https://ktv-rs.solana-thailand.workers.dev/
         run: |
-          paths="/ /tip /tip.js /tipqr.wasm /chords /chords.js /chord_reader.js /band /band.js /chordsheet.wasm $(cd dist && ls assets/*.wasm assets/*.js assets/*.css assets/*.json | sed 's|^|/|')"
+          paths="/ /tip /tip.js /tipqr.wasm /chords /chords.js /chord_reader.js /room_link.js /remote /remote.js /band /band.js /chordsheet.wasm $(cd dist && ls assets/*.wasm assets/*.js assets/*.css assets/*.json | sed 's|^|/|')"
           for round in 1 2; do
             for path in $paths; do
               curl -fsS --max-time 60 -o /dev/null "${KTV_URL%/}$path" || echo "warm-up $round: $path failed"

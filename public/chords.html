@@ -51,12 +51,19 @@
         #text { min-height: 11em; font: 18px/1.5 ui-monospace, Menlo, monospace; }
         #bpm, #start { width: 7em; }
         .error { color: #fca5a5; }
+        #booth:not([hidden]) { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: center; }
+        #booth_status[data-online=true] { color: #00f5d4; }
         #note { min-height: 1.4em; margin: 0; }
     </style>
 </head>
 <body>
 <main>
     <div class="row"><h1>Chord sheets · คอร์ดเพลง</h1><a href="/">KTV-RS</a></div>
+    <section id="booth" hidden aria-label="The booth">
+        <p id="booth_status" role="status" class="muted">Connecting…</p>
+        <p id="booth_next" lang="th" class="muted"></p>
+        <button id="booth_song" type="button" hidden>Show the song on stage</button>
+    </section>
     <form id="find" role="search">
         <input id="song_search" name="song_search" type="search" autocomplete="off" aria-label="Find a song" placeholder="Title, artist or code (ไทย / English)" />
     </form>
@@ -109,6 +116,7 @@
 </main>
 <script src="/song_search.js"></script>
 <script src="/chord_reader.js"></script>
+<script src="/room_link.js"></script>
 <script src="/chords.js"></script>
 </body>
 </html>

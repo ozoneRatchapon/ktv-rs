@@ -7,14 +7,17 @@ use super::tip_qr::QrSvg;
 use crate::browser;
 use crate::room::{
     self, BoothMessage, BoothState, LinkStatus, PhoneCommand, RemoteConfig, RoomKey, ServerMessage, Socket,
-    SocketEvent, CLOSE_REPLACED,
+    SocketEvent, StageClock, CLOSE_REPLACED,
 };
 use crate::storage::{self, ROOM_KEY};
+use crate::sync;
 use crate::tip;
 
 /// Reconnect waits double from this after each failed connection, up to `MAX_BACKOFF_MS`.
 const MIN_BACKOFF_MS: i32 = 1_000;
 const MAX_BACKOFF_MS: i32 = 30_000;
+/// How often the player is looked at for chord screens (most looks send nothing).
+const STAGE_LOOK_MS: i32 = 500;
 
 /// The booth's side of the phone remote, owned by the app for the whole session (not just the Keypad tab).
 #[derive(Clone, Copy)]
@@ -54,6 +57,7 @@ pub fn use_room_link(
     });
     let mut status = use_signal(LinkStatus::default);
     let mut socket = use_signal(|| None::<Rc<Socket>>);
+    let mut stage = use_signal(StageClock::default);
     let phone_url = use_memo(move || {
         let origin = browser::page_origin()?;
         Some(room::phone_url(&origin, &room::room_of(&key.read())))
@@ -78,12 +82,15 @@ pub fn use_room_link(
                         SocketEvent::Open => {
                             backoff = MIN_BACKOFF_MS;
                             send(&conn, &BoothMessage::Hello { key: key.0.clone() });
-                            status.set(LinkStatus::Online { phones: 0 });
+                            status.set(LinkStatus::Online { phones: 0, sheets: 0 });
                             // The state effect below sends the current state once the socket is set
                             socket.set(Some(conn.clone()));
                         }
                         SocketEvent::Message(text) => match serde_json::from_str::<ServerMessage>(&text) {
-                            Ok(ServerMessage::Phones { n }) => status.set(LinkStatus::Online { phones: n }),
+                            Ok(ServerMessage::Phones { n, sheets }) => {
+                                stage.write().listeners(sheets);
+                                status.set(LinkStatus::Online { phones: n, sheets });
+                            }
                             Ok(ServerMessage::Cmd { from, cmd }) => {
                                 let silent = matches!(cmd, PhoneCommand::Cheer(_));
                                 let (ok, text) = match on_command.call(cmd) {
@@ -103,6 +110,7 @@ pub fn use_room_link(
                     }
                 }
                 socket.set(None);
+                stage.write().listeners(0);
                 if close_code == Some(CLOSE_REPLACED) {
                     status.set(LinkStatus::Replaced);
                     return;
@@ -119,6 +127,20 @@ pub fn use_room_link(
         let state = state();
         if let Some(conn) = socket() {
             send(&conn, &BoothMessage::State { state });
+        }
+    });
+
+    // Chord screens on other devices hear where the song is, when their own count would be wrong
+    use_future(move || async move {
+        loop {
+            browser::sleep_ms(STAGE_LOOK_MS).await;
+            let Some(conn) = socket.peek().clone() else { continue };
+            let Some(code) = state.peek().now.as_ref().map(|song| song.code.clone()) else { continue };
+            let Some(secs) = sync::karaoke_time() else { continue };
+            let position = stage.write().look(&code, secs, js_sys::Date::now());
+            if let Some(position) = position {
+                send(&conn, &BoothMessage::At(position));
+            }
         }
     });
 
@@ -151,9 +173,15 @@ pub fn PhoneRemotePanel(
     let status_text = match status {
         LinkStatus::Off => "Off: phones cannot reach this booth".to_string(),
         LinkStatus::Connecting => "Connecting…".to_string(),
-        LinkStatus::Online { phones: 0 } => "Online: scan the code with a phone camera".to_string(),
-        LinkStatus::Online { phones: 1 } => "Online · 1 phone connected".to_string(),
-        LinkStatus::Online { phones } => format!("Online · {phones} phones connected"),
+        LinkStatus::Online { phones: 0, sheets: 0 } => "Online: scan the code with a phone camera".to_string(),
+        LinkStatus::Online { phones, sheets } => {
+            let count = |n: u32, one: &str| match n {
+                0 => String::new(),
+                1 => format!(" · 1 {one}"),
+                _ => format!(" · {n} {one}s"),
+            };
+            format!("Online{}{} connected", count(phones, "phone"), count(sheets, "chord screen"))
+        }
         LinkStatus::Replaced => "Another tab is the booth for this room now. Reload to take it back.".to_string(),
     };
 
@@ -209,6 +237,9 @@ pub fn PhoneRemotePanel(
                                     }
                                 },
                                 if confirm_new() { "Tap again: phones on the old code are disconnected" } else { "New link" }
+                            }
+                            span { class: "setting-sub",
+                                "Band: scan the same code, then tap \"Chords for the band\". The chords change with the song on this screen."
                             }
                             span { class: "setting-sub",
                                 "Song titles in the queue, and names guests type, pass through this site's server to the phones. The last list is deleted within a day of the booth closing, or at once by New link."

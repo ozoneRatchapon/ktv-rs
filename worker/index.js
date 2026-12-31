@@ -14,7 +14,7 @@ export { Room } from './room.js';
 
 const text = (body, status) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const ROLES = ['booth', 'phone', 'board'];
+const ROLES = ['booth', 'phone', 'board', 'sheet'];
 
 /** `POST /api/tip` `{key, id, subject, body}`: from a server (Google Apps Script), so no Origin; the key is the
  *  secret only the backdrop and its owner's script hold. Answers how many screens showed it. */
@@ -72,7 +72,7 @@ function get_note_status(url, env) {
 }
 
 export default {
-    /** `GET /api/room/<room>?role=booth|phone|board` with `Upgrade: websocket`, from a page on this site; `POST /api/tip`. */
+    /** `GET /api/room/<room>?role=booth|phone|board|sheet` with `Upgrade: websocket`, from a page on this site; `POST /api/tip`. */
     fetch(request, env) {
         const url = new URL(request.url);
         if (url.pathname === '/api/tip') return request.method === 'POST' ? post_tip(request, env) : text('Use POST', 405);

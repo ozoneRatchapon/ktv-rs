@@ -66,8 +66,12 @@ impl PhoneCommand {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ServerMessage {
-    /// Phones connected to the room right now.
-    Phones { n: u32 },
+    /// Phones and chord screens connected to the room right now.
+    Phones {
+        n: u32,
+        #[serde(default)]
+        sheets: u32,
+    },
     Cmd {
         from: u32,
         #[serde(flatten)]
@@ -84,8 +88,18 @@ pub enum BoothMessage {
     Hello { key: String },
     State { state: BoothState },
     Reply { to: u32, ok: bool, text: String },
+    /// Where the song on stage is, for chord screens (see [`super::StageClock`]).
+    At(StagePosition),
     /// The booth made a new link: phones on this room are disconnected and told to scan again.
     CloseRoom,
+}
+
+/// A place in the song on stage: seconds of its karaoke video, and whether it plays on from there.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StagePosition {
+    pub code: String,
+    pub secs: f64,
+    pub moving: bool,
 }
 
 /// What phones see: the song on stage, the next few, and whether playback buttons work.
@@ -155,7 +169,7 @@ pub enum LinkStatus {
     #[default]
     Off,
     Connecting,
-    Online { phones: u32 },
+    Online { phones: u32, sheets: u32 },
     /// Another tab or device opened this room as the booth; this one stopped (so two tabs never fight).
     Replaced,
 }
