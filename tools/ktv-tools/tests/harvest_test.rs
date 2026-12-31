@@ -508,6 +508,7 @@ fn a_pinned_video_not_read_now_keeps_its_previous_row() {
         vid: "bbbbbbbbbbb".into(),
         secs: 200,
         title: "เพลงบี - ศิลปินบี | คาราโอเกะ".into(),
+        views: None,
     }];
     let old_rows = HashMap::from([(
         "aaaaaaaaaaa".to_owned(),
@@ -563,6 +564,7 @@ fn guides_of_songs_that_left_are_dropped() {
         ),
     ];
     let curated = [Curated {
+        code: None,
         youtube_id: "curatedvid1".into(),
         title: String::new(),
         artist: String::new(),

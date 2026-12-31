@@ -13,6 +13,8 @@ pub struct Picks {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shelf {
     All,
+    /// Most viewed first, a few songs per artist (see `top_hits`).
+    Hits,
     Favourites,
     /// Newest first.
     Recent,
@@ -25,6 +27,7 @@ impl Shelf {
     pub fn label(&self) -> &'static str {
         match self {
             Self::All => "All",
+            Self::Hits => "🔥 Top hits",
             Self::Favourites => "★ Favourites",
             Self::Recent => "Recently sung",
             Self::Duets => "Duets",

@@ -5,4 +5,5 @@ pub mod links;
 pub mod mv;
 pub mod oembed;
 pub mod pool;
+pub mod popularity;
 pub mod types;

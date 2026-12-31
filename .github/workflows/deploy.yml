@@ -93,6 +93,7 @@ jobs:
           $WRANGLER r2 object put ktv-data/library.json --file assets/library.json --content-type application/json --remote
           $WRANGLER r2 object put ktv-data/mv_guides.json --file assets/mv_guides.json --content-type application/json --remote
           $WRANGLER r2 object put ktv-data/mv_songs.json --file assets/mv_songs.json --content-type application/json --remote
+          $WRANGLER r2 object put ktv-data/popularity.json --file assets/popularity.json --content-type application/json --remote
           $WRANGLER r2 object put ktv-data/songs.txt --file dist/songs.txt --content-type "text/plain; charset=utf-8" --remote
           # Approved requests and timings are the Worker's, never overwritten; only restored from git's weekly copy when
           # R2 lost them

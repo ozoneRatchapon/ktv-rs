@@ -69,3 +69,10 @@ live in about a minute, checked, without touching the app.
 - 2026-12-26: RIIR of the harvester: `tools/ktv-tools --bin harvest_library` (src/harvest/). Byte-identical to `tools/harvest_library.py` on the full live listing (10,808 titles) and on edited listings (retire, prune guides, pinned kept, fresh songbook, cut-short stop); golden fixture in `tools/ktv-tools/tests/fixtures/harvest`. The weekly refresh runs the Rust one and keeps the listing as an artifact (`--listings` replays it). Python stays only for `tools/match_mv.py` (imports CHANNELS, to_json); its RustPort test keeps both in step. Next: port match_mv.py + official_audio.py, then delete the Python tools.
 - 2026-12-26: RIIR step 2 done: `--bin match_mv` (src/mv/), byte-identical on all 8,471 GMM songs from the same cached listings (library, guides, candidates) and on a live 60-song run; golden fixture in `tools/ktv-tools/tests/fixtures/mv`. Python songbook tools and their test deleted.
 - 2026-12-26: first real `match_mv` run (published): vocals 2,773 → 3,076, +73 MV suggestions, +53 genre tags, nothing lost. YouTube bot-check failed 147 lookups on the first pass, all got an answer on a retry from the same cache (`~/.cache/ktv-rs/mv`; delete its `*.tsv` to re-list channels, keep `audio_karaoke_gmm.json`, or seed it with the existing auto guides so their Vocal buttons are not re-decided).
+
+## Popularity (v0.77.0)
+- [x] P1. `popularity` tool: view counts from the same weekly listing -> `assets/popularity.json` (codes only, most viewed first)
+  and `tools/views.tsv` (last 5 weeks). Top hits shelf, genre chips and equal search matches use it.
+- [ ] P2. "Rising" shelf from the weekly change: needs at least 2 weekly runs. YouTube rounds counts above 1,000, so big songs may
+  need exact counts read one by one.
+- [ ] P3. "Sung most here": count finished songs on this device only.

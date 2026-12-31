@@ -56,6 +56,10 @@ cargo test --test catalog_test           # unique ids/codes, known category, val
 
 ## Original-vocal video for library songs
 
+[`assets/popularity.json`](../assets/popularity.json) ranks the songbook by the channels' view counts (Top hits, search order). The
+weekly refresh writes it; by hand: `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin popularity` (about 3 minutes).
+`tools/views.tsv` keeps the last 5 weeks' counts. YouTube rounds counts above 1,000 (658K, 1.3M), so a small rise of a big song does not show.
+
 Library songs get their **Vocal** button from [`assets/mv_guides.json`](../assets/mv_guides.json), keyed by the karaoke
 video id. `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin match_mv -- [--top 200]` finds the official MV / lyric video for the most-watched GMM Karaoke
 songs on the labels' channels (GMM GRAMMY OFFICIAL, Genierock, GRAMMY GOLD): metadata only, title **and** artist must

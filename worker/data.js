@@ -7,6 +7,7 @@ export const DATA_FILES = {
     'library.json': 'application/json',
     'mv_guides.json': 'application/json',
     'mv_songs.json': 'application/json',
+    'popularity.json': 'application/json',
     'songs.txt': 'text/plain; charset=utf-8',
     // Songs the owner approved from requests (worker/requests.js): written by the Worker, never by a deploy
     'extras.json': 'application/json',

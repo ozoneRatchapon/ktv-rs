@@ -5,12 +5,15 @@
 use std::io::{self, Write};
 
 use app::catalog::builtin_catalog;
+use app::picks::by_popularity;
 use app::library::{parse_with, song_index, Additions, Library, Songbook};
 
 fn main() -> io::Result<()> {
     let add = Additions { mv_songs: Some(include_str!("../assets/mv_songs.json")), ..Default::default() };
     let library = parse_with(include_str!("../assets/library.json"), &add).map_err(io::Error::other)?;
     // Library wants the songbook for the whole run (the app keeps it in a static)
-    let lib = Library::new(Box::leak(Box::new(Songbook::new(library))));
-    io::stdout().lock().write_all(song_index(builtin_catalog().iter().chain(lib.songs())).as_bytes())
+    let lib = Library::new(Box::leak(Box::new(Songbook::new(library).with_popularity(Some(include_str!("../assets/popularity.json"))))));
+    // Most viewed first: the phone page lists equal matches in file order
+    let songs = by_popularity(builtin_catalog().iter().chain(lib.songs()).collect(), lib);
+    io::stdout().lock().write_all(song_index(songs).as_bytes())
 }

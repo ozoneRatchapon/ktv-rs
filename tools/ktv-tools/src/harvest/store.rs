@@ -27,6 +27,10 @@ pub struct Paths {
     pub mv_songs: PathBuf,
     /// {"code": "youtube id it belonged to"}
     pub retired: PathBuf,
+    /// Keypad codes, most viewed first (`popularity`)
+    pub popularity: PathBuf,
+    /// The last weeks' view counts per code (`popularity`)
+    pub views: PathBuf,
 }
 
 impl Paths {
@@ -37,6 +41,8 @@ impl Paths {
             guides: root.join("assets").join("mv_guides.json"),
             mv_songs: root.join("assets").join("mv_songs.json"),
             retired: root.join("tools").join("retired_codes.json"),
+            popularity: root.join("assets").join("popularity.json"),
+            views: root.join("tools").join("views.tsv"),
         }
     }
 }
@@ -63,6 +69,7 @@ pub fn read_catalog(path: &Path) -> Result<Vec<Curated>, String> {
         .ok_or_else(|| format!("{}: not a list", path.display()))?
         .iter()
         .map(|song| Curated {
+            code: field(song, "code").parse().ok(),
             youtube_id: field(song, "youtube_id"),
             title: field(song, "title"),
             artist: field(song, "artist"),
@@ -232,7 +239,7 @@ pub fn read_listings(path: &Path) -> Result<IndexMap<String, Vec<Listed>>, Strin
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut by_channel: IndexMap<String, Vec<Listed>> = IndexMap::new();
     for line in text.lines() {
-        let mut cells = line.splitn(4, '\t');
+        let mut cells = line.splitn(5, '\t');
         let (Some(name), Some(vid), Some(secs), Some(title)) =
             (cells.next(), cells.next(), cells.next(), cells.next())
         else {
@@ -245,6 +252,7 @@ pub fn read_listings(path: &Path) -> Result<IndexMap<String, Vec<Listed>>, Strin
             vid: vid.to_owned(),
             secs,
             title: title.to_owned(),
+            views: cells.next().and_then(|v| v.parse().ok()),
         });
     }
     Ok(by_channel)
@@ -252,5 +260,9 @@ pub fn read_listings(path: &Path) -> Result<IndexMap<String, Vec<Listed>>, Strin
 
 /// One listing line, as `read_listings` reads it back
 pub fn listing_line(channel: &str, item: &Listed) -> String {
-    format!("{channel}\t{}\t{}\t{}\n", item.vid, item.secs, item.title)
+    let views = item.views.map_or_else(String::new, |n| format!("\t{n}"));
+    format!(
+        "{channel}\t{}\t{}\t{}{views}\n",
+        item.vid, item.secs, item.title
+    )
 }

@@ -92,6 +92,26 @@ test('shortcut help: never opens by itself on a touch screen with no mouse; the 
   await page.wait_for(help_open);
 }));
 
+test('top hits: numbered, most viewed first, a label gets its own list, All goes back', () => with_page({}, async (page) => {
+  const count = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10)`;
+  const chip = (name) => page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === '${name}').click()`);
+  const badges = `[...document.querySelectorAll('.hit-badge')].map((e) => e.textContent)`;
+  const codes = `[...document.querySelectorAll('.song-code-tag')].map((e) => e.textContent.replace('#', ''))`;
+  await page.wait_for(`${count} > 5000`);
+  await chip('🔥 Top hits');
+  await page.wait_for(`${count} === 100`);
+  assert.deepEqual((await page.eval(badges)).slice(0, 3), ['No. 1', 'No. 2', 'No. 3']);
+  const places = new Map(JSON.parse(readFileSync(new URL('../../assets/popularity.json', import.meta.url), 'utf8')).codes.map((code, i) => [String(code), i]));
+  const order = (await page.eval(codes)).map((code) => places.get(code));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  // One label's own top list, numbered from 1
+  await page.eval(`(() => { const s = document.getElementById('label_filter'); s.value = 'Smallroom Karaoke'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.wait_for(`[...document.querySelectorAll('.song-artist')].every((e) => e.textContent.includes('Smallroom Karaoke')) && ${badges}[0] === 'No. 1'`);
+  await page.eval(`(() => { const s = document.getElementById('label_filter'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await chip('All');
+  await page.wait_for(`${count} > 5000 && ${badges}.length === 0`);
+}));
+
 test('labels and duets: pick one label, list duets, hide a label in Settings (gone from songbook and search)', () => with_page({}, async (page) => {
   const count = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10)`;
   await page.wait_for(`${count} > 5000`);
@@ -837,7 +857,7 @@ test('full library: joins after first paint, capped list grows, alias search, a 
   await page.wait_for(`${total} > 5000`);
   // The published copy (R2, plan 006) is asked first; with none (a local run) the bundled copy fills in
   const asked = await page.eval(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith('/api/data/')).sort()`);
-  assert.deepEqual(asked, ['/api/data/chords.json', '/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/mv_songs.json', '/api/data/timings.json']);
+  assert.deepEqual(asked, ['/api/data/chords.json', '/api/data/extras.json', '/api/data/hidden.json', '/api/data/library.json', '/api/data/mv_guides.json', '/api/data/mv_songs.json', '/api/data/popularity.json', '/api/data/timings.json']);
   assert.equal(await page.eval(cards), 60, 'only the first page of cards is rendered');
   await page.eval(`document.querySelector('.catalog-more-row button').click()`);
   await page.wait_for(`${cards} === 120`);
