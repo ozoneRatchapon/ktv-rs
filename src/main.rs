@@ -3,7 +3,7 @@ use futures_util::StreamExt;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use app::booth::{self, Booth, Placement, Requester, Rest, SongBreak, SungBy};
+use app::booth::{self, Booth, Cheers, Placement, Requester, Rest, SongBreak, SungBy};
 use app::catalog;
 use app::chords::SheetBook;
 use app::components;
@@ -26,6 +26,7 @@ use catalog::builtin_catalog;
 use components::{
     booth_toast::BoothToast,
     catalog_view::CatalogView,
+    cheer_strip::CheerStrip,
     custom_add::CustomAdd,
     header::Header,
     night::NightPanel,
@@ -330,8 +331,18 @@ fn App() -> Element {
         }
     };
 
+    // Plan 011 K5: cheers from phones for the song on stage; they reach the night's log as it leaves
+    let mut cheers = use_signal(Cheers::default);
+    let mut log_cheers = move || {
+        let entry = booth.peek().current.as_ref().map(|c| c.entry_id());
+        if let Some((entry, n)) = entry.map(|e| (e, cheers.peek().total(e))).filter(|(_, n)| *n > 0) {
+            night.write().cheered(entry, n);
+        }
+    };
+
     // Next in the queue, or Auto-DJ's pick
     let mut stage_next = move || {
+        log_cheers();
         rest.set(None);
         // Reset timer
         song_started_at.set(js_sys::Date::now());
@@ -416,13 +427,14 @@ fn App() -> Element {
     };
     // "Play now" cuts a song off without finishing it: it was still sung (unless a break had already finished it)
     let mut cut_off = move |placement: Placement| {
-        if placement != Placement::Now || on_break() {
+        if placement != Placement::Now {
             return;
         }
-        if let Some(curr) = booth.peek().current.as_ref() {
+        if let (Some(curr), false) = (booth.peek().current.as_ref(), on_break()) {
             let now = js_sys::Date::now();
             night.write().record(curr, (now - *song_started_at.peek()) / 1000.0, now);
         }
+        log_cheers();
     };
     let mut request_by = move |mut song: Song, requester: Requester, placement: Placement, by: SungBy| {
         // Library songs are not in `catalog`, so a guide timed on this device is applied as they are requested
@@ -534,6 +546,7 @@ fn App() -> Element {
         let playback = remote_config().allow_playback;
         room::booth_state(&settings().room_name, current_song().as_ref(), &queue(), playback, volume())
             .with_medleys(&medleys.read().saved)
+            .with_cheers(!remote_config().mute_cheers)
     });
     let on_phone_command = use_callback(move |cmd: PhoneCommand| -> Result<String, String> {
         if let Some(reason) = room::refusal(&cmd, &remote_config.peek()) {
@@ -567,6 +580,12 @@ fn App() -> Element {
                     true => Ok(text),
                     false => Err(NOT_WAITING.to_string()),
                 }
+            }
+            PhoneCommand::Cheer(more) => {
+                if let Some(entry) = booth.peek().current.as_ref().map(|c| c.entry_id()) {
+                    cheers.write().add(entry, more);
+                }
+                Ok(String::new())
             }
             PhoneCommand::Skip => {
                 transition_to_next(false);
@@ -796,6 +815,9 @@ fn App() -> Element {
                             cards.push(result);
                         },
                         resting: resting(),
+                        if let (true, false, Some(item)) = (remote_config().enabled, remote_config().mute_cheers, current_song()) {
+                            CheerStrip { cheers, entry: item.entry_id() }
+                        }
                         if resting() {
                             SongBreakStrip {
                                 next: queue().first().cloned(),

@@ -20,6 +20,9 @@ pub use unsupported::Socket;
 
 /// Why the booth refuses a phone's command, or `None` to carry it out.
 pub fn refusal(cmd: &PhoneCommand, config: &RemoteConfig) -> Option<&'static str> {
+    if matches!(cmd, PhoneCommand::Cheer(_)) && config.mute_cheers {
+        return Some("The host turned cheers off");
+    }
     match (cmd.is_playback(), config.allow_playback) {
         (true, false) => Some("The host lets phones queue songs only"),
         _ => None,

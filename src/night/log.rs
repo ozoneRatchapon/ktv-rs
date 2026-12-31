@@ -24,6 +24,13 @@ pub struct SungSong {
     pub singer: Option<String>,
     #[serde(default)]
     pub medley: bool,
+    /// Cheers from phones.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cheers: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// The songs of the latest night, oldest first.
@@ -58,10 +65,18 @@ impl NightLog {
                 title: item.entry_title().to_string(),
                 singer: item.singer.clone(),
                 medley,
+                cheers: 0,
             }),
         }
         let extra = self.songs.len().saturating_sub(MAX_SONGS);
         self.songs.drain(..extra);
+    }
+
+    /// All the cheers `entry` got, once it has left the stage (some come after its last note).
+    pub fn cheered(&mut self, entry: u64, cheers: u32) {
+        if let Some(song) = self.songs.last_mut().filter(|s| s.entry == entry) {
+            song.cheers = cheers;
+        }
     }
 
     /// A name typed on the result card of the take that ended at `sung_at_ms` goes on its song too.

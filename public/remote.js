@@ -16,6 +16,9 @@ const STORE = 'ktv.phone.v1';
 /** `MAX_SINGER_NAME` in worker/protocol.js. */
 const MAX_NAME = 24;
 const MAX_FAVOURITES = 200;
+/** `CHEER_REFILL_MS` and `MAX_CHEERS` in worker/protocol.js. */
+const CHEER_EVERY_MS = 1000;
+const MAX_CHEERS = 10;
 const PHONE_SECRET = /^[A-Za-z0-9_-]{22}$/;
 
 const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -65,6 +68,23 @@ function parse_room(hash) {
 function socket_url(location, room) {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     return `${scheme}://${location.host}/api/room/${room}?role=phone`;
+}
+
+/** Taps gathered into messages: `tap(kind)` sends the first at once and the rest once per `CHEER_EVERY_MS`. */
+function cheer_sender(send, later = setTimeout) {
+    let waiting = {};
+    let resting = false;
+    const flush = () => {
+        resting = Object.keys(waiting).length > 0;
+        if (!resting) return;
+        send({ t: 'cheer', ...waiting });
+        waiting = {};
+        later(flush, CHEER_EVERY_MS);
+    };
+    return (kind) => {
+        waiting[kind] = Math.min((waiting[kind] ?? 0) + 1, MAX_CHEERS);
+        if (!resting) flush();
+    };
 }
 
 /** Next reconnect wait: doubles up to the cap. */
@@ -237,6 +257,17 @@ function main() {
         $('medleys').replaceChildren(...medleys.map(medley_line));
         $('medleys_section').hidden = medleys.length === 0;
     };
+    // This phone's taps for the song on stage
+    let cheered = { song: '', taps: {} };
+    const render_cheers = () => {
+        const song = state?.now ? `${state.now.code} ${state.now.singer ?? ''}` : '';
+        if (cheered.song !== song) cheered = { song, taps: {} };
+        $('cheers').hidden = !(state?.cheers === true && song);
+        for (const button of $('cheers').querySelectorAll('button')) {
+            button.disabled = !online;
+            button.querySelector('span').textContent = cheered.taps[button.dataset.cheer] ?? '';
+        }
+    };
     const render = () => {
         const open = ws?.readyState === WebSocket.OPEN;
         status.textContent = closed_for_good || (online ? 'Connected to the booth' : open ? 'The booth is offline' : 'Connecting…');
@@ -245,6 +276,7 @@ function main() {
         const ready = online && SONG_CODE.test(code.value);
         queue.disabled = !ready;
         render_mine();
+        render_cheers();
         queue.textContent = swapping ? 'Sing this instead' : 'Add to the queue';
         $('swapping').hidden = !swapping;
         $('swapping_text').textContent = swapping ? `Instead of ${swapping.title}` : '';
@@ -321,6 +353,15 @@ function main() {
     for (const button of document.querySelectorAll('#controls button')) {
         button.addEventListener('click', () => send({ t: button.dataset.cmd }));
     }
+    const cheer = cheer_sender((msg) => send(msg));
+    for (const button of $('cheers').querySelectorAll('button')) {
+        button.addEventListener('click', () => {
+            const { taps } = cheered;
+            taps[button.dataset.cheer] = (taps[button.dataset.cheer] ?? 0) + 1;
+            cheer(button.dataset.cheer);
+            render_cheers();
+        });
+    }
     attach_search($('song_search'), $('results'), pick);
     $('singer').value = mine.name;
     $('singer').addEventListener('input', () => {
@@ -348,7 +389,7 @@ function main() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { CLOSED_FOR_GOOD, my_songs, next_backoff, owner_tag, parse_room, place_text, read_phone, read_message, socket_url, state_medleys };
+    module.exports = { CHEER_EVERY_MS, CLOSED_FOR_GOOD, cheer_sender, my_songs, next_backoff, owner_tag, parse_room, place_text, read_phone, read_message, socket_url, state_medleys };
 } else {
     main();
 }

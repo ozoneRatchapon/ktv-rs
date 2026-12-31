@@ -24,6 +24,12 @@ export const MAX_REPLY_TEXT = 200;
 /** Phone commands: a burst of `BUCKET_SIZE`, then one per `REFILL_MS` (a group queues a few songs, not a flood). */
 export const BUCKET_SIZE = 5;
 export const REFILL_MS = 10_000;
+/** Cheers have their own bucket, so clapping never uses up a guest's song requests. The phone page gathers taps and
+ *  sends at most one message a second. */
+export const CHEER_BUCKET_SIZE = 5;
+export const CHEER_REFILL_MS = 1000;
+/** Most taps of one kind in one message. */
+export const MAX_CHEERS = 10;
 /** Room state is kept this long after the booth was last heard from, then deleted. */
 export const IDLE_MS = 24 * 60 * 60 * 1000;
 
@@ -49,10 +55,11 @@ const asked_by = (msg) => {
     return { ...(name ? { name } : {}), ...(is_secret(msg.me) ? { me: msg.me } : {}) };
 };
 const is_secret = (me) => typeof me === 'string' && PHONE_SECRET.test(me);
+const cheers = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, MAX_CHEERS) : 0);
 const is_queue_id = (id) => Number.isSafeInteger(id) && id >= 0;
 
 /** A phone's command, or null: `queue` a 5-digit code, `queue_medley` one of the booth's saved medleys by title,
- *  `remove` or `swap` its own waiting song (the room turns `me` into an `owner_tag` first), or `skip` / `pause` / `replay` / `volume_up` / `volume_down` (the booth decides if allowed). */
+ *  `remove` or `swap` its own waiting song (the room turns `me` into an `owner_tag` first), `cheer` for the song on stage, or `skip` / `pause` / `replay` / `volume_up` / `volume_down` (the booth decides if allowed). */
 export function parse_phone(text) {
     const msg = parse(text, MAX_PHONE_MESSAGE);
     switch (msg?.t) {
@@ -66,6 +73,10 @@ export function parse_phone(text) {
             return is_queue_id(msg.id) && is_secret(msg.me) && typeof msg.code === 'string' && SONG_CODE.test(msg.code)
                 ? { cmd: 'swap', id: msg.id, code: msg.code, me: msg.me }
                 : null;
+        case 'cheer': {
+            const [clap, heart, fire] = [msg.clap, msg.heart, msg.fire].map(cheers);
+            return clap + heart + fire > 0 ? { cmd: 'cheer', clap, heart, fire } : null;
+        }
         case 'skip':
         case 'pause':
         case 'replay':

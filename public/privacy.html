@@ -42,7 +42,7 @@
         <tr><td><code>ktv.scores.v1</code></td><td>Tuning scores of your last 100 songs (song, when it ended, notes held, average cents off, melody score if the song had one, which duet singer) and the singer's name from the queue or typed for the party leaderboard</td></tr>
         <tr><td><code>ktv.chords.v1</code></td><td>Chord changes you entered by ear (chord names and times, per song)</td></tr>
         <tr><td><code>ktv.guides.v1</code></td><td>Guide timings you saved in Guide Timing Tools</td></tr>
-        <tr><td><code>ktv.night.v1</code></td><td>Songs sung on the latest night: title, when it ended and the singer's name. The summary picture is made from it on this device and sent nowhere; a new night, or <em>Start over</em>, replaces it</td></tr>
+        <tr><td><code>ktv.night.v1</code></td><td>Songs sung on the latest night: title, when it ended, the singer's name and how many cheers it got. The summary picture is made from it on this device and sent nowhere; a new night, or <em>Start over</em>, replaces it</td></tr>
         <tr><td><code>ktv.melodies.v1</code></td><td>Melodies for the melody score, if any were saved on this device (per song: note times and pitches)</td></tr>
         <tr><td><code>ktv.tempo.v1</code></td><td>Song tempos you tapped for the count-in (beats per minute and where the beat falls, per song)</td></tr>
         <tr><td><code>ktv.medleys.v1</code></td><td>Medleys you built or saved (their titles and each part's song and times) and the parts you marked per song</td></tr>
@@ -66,7 +66,7 @@
         <li><strong>Phone remote (Cloudflare)</strong>: only if the host turns it on under <em>Keypad → Phone remote</em>. The booth
             and guests' phones then connect to this site's server (a Cloudflare Worker), which passes along the room name, the
             song on stage and the next five (code, title, artist, and whether it was a tip or phone request, and the singer's name if one was given), which waiting songs came from which phone (a tag, not who), the titles and part
-            counts of the booth's saved medleys (up to 12), and the song codes and medley titles phones ask for. It keeps the last of that list for up to a day after the booth was last connected so a phone that
+            counts of the booth's saved medleys (up to 12), and the song codes and medley titles phones ask for, and how many 👏 ❤️ 🔥 a phone taps (passed on, not kept). It keeps the last of that list for up to a day after the booth was last connected so a phone that
             joins sees it; no scores, no history, no IP logs of our own. <em>New link</em> deletes it at once.</li>
         <li><strong>What you send to the owner (Cloudflare)</strong>: only when you press send. <em>Not in the songbook?</em> sends the YouTube
             link; <em>Send this timing</em> sends two video ids, the timing and the song's name; <em>Report video</em> and <em>Ask for karaoke</em> send the

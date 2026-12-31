@@ -3519,3 +3519,68 @@ details.tuning-score {
     max-width: 540px;
     border-radius: 8px;
 }
+
+/* Cheers from phones: a strip of fixed height under the video, never over it */
+.cheer-strip {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0 18px;
+    overflow: hidden;
+    border-top: 1px solid var(--border-glass);
+    background: var(--bg-dark);
+}
+
+.cheer-hint {
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.cheer-count {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+    animation: cheer-pop 0.3s ease-out;
+}
+
+.cheer-lane {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    overflow: hidden;
+    container-type: inline-size;
+}
+
+.cheer-fly {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    font-size: 24px;
+    line-height: 32px;
+    animation: cheer-fly 2.2s linear both;
+}
+
+@keyframes cheer-pop {
+    from { transform: scale(1.35); }
+}
+
+@keyframes cheer-fly {
+    from { transform: translateX(-32px); opacity: 1; }
+    80% { opacity: 1; }
+    to { transform: translateX(100cqw); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cheer-count { animation: none; }
+    .cheer-lane { display: none; }
+}
+
+.night-cheers {
+    margin-left: auto;
+    color: var(--text-secondary);
+}

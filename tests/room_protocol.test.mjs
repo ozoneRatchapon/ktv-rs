@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import {
-    BUCKET_SIZE, MAX_BOOTH_MESSAGE, MAX_MEDLEY_TITLE, MAX_PHONE_MESSAGE, MAX_REPLY_TEXT, REFILL_MS, ROOM_ID, owner_tag, parse_booth, parse_phone,
+    BUCKET_SIZE, CHEER_REFILL_MS, MAX_BOOTH_MESSAGE, MAX_CHEERS, MAX_MEDLEY_TITLE, MAX_PHONE_MESSAGE, MAX_REPLY_TEXT, REFILL_MS, ROOM_ID, owner_tag, parse_booth, parse_phone,
     room_of, take_token,
 } from '../worker/protocol.js';
 
@@ -96,6 +96,32 @@ test('phone page lists only well-formed medleys from the state', () => {
     assert.deepEqual(remote.state_medleys({ medleys: 'x' }), []);
     const good = { title: 'Mix', parts: 3 };
     assert.deepEqual(remote.state_medleys({ medleys: [good, { title: '', parts: 2 }, { title: 'x' }, null, { title: 5, parts: 2 }] }), [good]);
+});
+
+test('cheers: counts only, capped, and nothing else in the message gets through', () => {
+    const ask = (msg) => parse_phone(JSON.stringify({ t: 'cheer', ...msg }));
+    assert.deepEqual(ask({ clap: 3, fire: 1 }), { cmd: 'cheer', clap: 3, heart: 0, fire: 1 });
+    assert.deepEqual(ask({ heart: 9999, from: 1, name: 'x' }), { cmd: 'cheer', clap: 0, heart: MAX_CHEERS, fire: 0 });
+    for (const bad of [{}, { clap: 0 }, { clap: -1 }, { clap: 1.5 }, { clap: '3' }, { boo: 3 }]) assert.equal(ask(bad), null, JSON.stringify(bad));
+});
+
+test('phone page: the first tap goes at once, the rest together once a second', () => {
+    const sent = [];
+    const timers = [];
+    const tap = remote.cheer_sender((msg) => sent.push(msg), (run, ms) => timers.push({ run, ms }));
+    tap('clap');
+    assert.deepEqual(sent, [{ t: 'cheer', clap: 1 }]);
+    for (let i = 0; i < 15; i++) tap('clap');
+    tap('fire');
+    assert.equal(sent.length, 1);
+    assert.equal(timers[0].ms, CHEER_REFILL_MS, 'as fast as the room takes them');
+    timers.shift().run();
+    assert.deepEqual(sent[1], { t: 'cheer', clap: MAX_CHEERS, fire: 1 });
+    timers.shift().run();
+    assert.equal(sent.length, 2, 'nothing waiting, nothing sent');
+    assert.equal(timers.length, 0);
+    tap('heart');
+    assert.deepEqual(sent[2], { t: 'cheer', heart: 1 }, 'after a rest, at once again');
 });
 
 const SECRET = 'abcdefghijklmnopqrstu-';
