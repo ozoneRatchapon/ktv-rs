@@ -3,7 +3,16 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.71.0] - 2026-12-30
+## [0.72.0] - 2026-12-31
+### Added
+- **Singers' names in the queue** (plan 011): a guest types their name once on the phone remote, or the host taps **＋ Singer** on a queue card. The name shows in the queue, TV mode's Up next and under the player, the spoken MC calls the singer up, and a solo score gets the name by itself.
+- **Fair turns** (Queue tab, off by default): singers take turns, so one person asking for five songs does not make the others wait for all five. A medley is one turn; tips and "queue next" stay in front.
+- **Your songs** on the phone remote: each guest sees how many songs go before theirs and can remove a song or change it for another in the same place. A phone can only change songs it asked for.
+- **Favourites on the phone**: ☆ keeps a song on that phone for next time.
+### Changed
+- Names typed on phones pass through the site's server with the queue and are deleted with it, within a day after the booth closes (privacy page updated).
+
+## [0.71.0] - 2026-12-30 (`47d2b2e9`)
 ### Added
 - **Chord sheets** (`/chords`, plan 010): a song's key, tempo and chords by section, in big type for a music stand or tablet. Move it to any key (chords are respelled for the new key), play it by tempo with a bar counted in, or let it follow the KTV-RS player open in another window of the same browser. **Chord sheet ↗** under the player opens the song's sheet.
 - Write a sheet in plain text (`[Verse] x2`, `Am | F | C . . G | %`), tap the tempo, and send it: the owner approves it on **/approve** and every screen has it after a reload, no deploy. With the owner key in the browser it is published at once. A key and a tempo alone are enough. Only chords are accepted, never lyrics.

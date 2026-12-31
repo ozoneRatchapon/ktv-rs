@@ -3,7 +3,7 @@ use futures_util::StreamExt;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use app::booth::{self, Booth, Placement, Requester};
+use app::booth::{self, Booth, Placement, Requester, SungBy};
 use app::catalog;
 use app::chords::SheetBook;
 use app::components;
@@ -60,8 +60,18 @@ const FS_IDLE_MS: f64 = 3000.0;
 /// The MC waits this long before announcing a song, so the last take's score is said first.
 const MC_SONG_UP_DELAY_MS: i32 = 400;
 
+/// Names offered for one tap when saying who sings.
+const SINGERS_OFFERED: usize = 8;
+/// A phone changed a song that went on stage, was removed at the booth, or is someone else's.
+const NOT_WAITING: &str = "That song is no longer waiting";
+
 fn main() {
     dioxus::launch(App);
+}
+
+/// A phone's name as the booth keeps names (trimmed, capped).
+fn named(by: SungBy) -> SungBy {
+    SungBy { name: by.name.as_deref().and_then(score::clean_name), ..by }
 }
 
 /// First visit: a demo current song and queue so the booth is never empty
@@ -72,6 +82,8 @@ fn demo_session() -> Session {
         song: cat[index].clone(),
         requester: requester.to_string(),
         part: None,
+        singer: None,
+        owner: None,
     };
     Session {
         current: Some(item(1, 3, "KTV Host")), // โจอี้ ภูวศิษฐ์ - รักไม่ไหวแล้วโว้ย
@@ -325,18 +337,25 @@ fn App() -> Element {
     };
 
     // Every way of requesting a song goes through here; a song that goes on stage starts a new take
-    let mut request = move |mut song: Song, requester: Requester, placement: Placement| {
+    // With fair turns on, "at the end" means the singer's turn
+    let in_turn = move |placement: Placement| match placement {
+        Placement::Back if settings.peek().fair_turns => Placement::Turn,
+        other => other,
+    };
+    let mut request_by = move |mut song: Song, requester: Requester, placement: Placement, by: SungBy| {
         // Library songs are not in `catalog`, so a guide timed on this device is applied as they are requested
         timing::apply_overrides([&mut song], &guide_overrides.peek());
-        if booth.write().add(song, requester, placement) {
+        if booth.write().add_by(song, requester, in_turn(placement), &by) {
             song_started_at.set(js_sys::Date::now());
         }
     };
+    let mut request =
+        move |song: Song, requester: Requester, placement: Placement| request_by(song, requester, placement, SungBy::default());
     let song_by_code =
         move |code: &str| catalog::find_song(&catalog.read(), song_library(), |s| s.code == code).cloned();
 
     // A medley goes in as one entry per part, back to back; every part's song must be found first
-    let mut queue_medley = move |medley: Medley, requester: Requester, placement: Placement| -> Result<String, String> {
+    let mut queue_medley = move |medley: Medley, requester: Requester, placement: Placement, by: SungBy| -> Result<String, String> {
         let slots = medley::slots(&medley, &components::tempo::load_grids()).map_err(|e| e.message())?;
         let mut parts = Vec::with_capacity(slots.len());
         for (song_id, slot) in slots {
@@ -348,14 +367,14 @@ fn App() -> Element {
             parts.push((song, slot));
         }
         let (title, count) = (medley::display_title(&medley).to_string(), parts.len());
-        if booth.write().add_medley(parts, requester, placement) {
+        if booth.write().add_medley_by(parts, requester, in_turn(placement), &by) {
             song_started_at.set(js_sys::Date::now());
             return Ok(format!("Playing {title} ({count} parts)"));
         }
         Ok(format!("Queued {title} ({count} parts)"))
     };
     let handle_queue_medley =
-        move |(medley, placement): (Medley, Placement)| queue_medley(medley, Requester::Singer, placement);
+        move |(medley, placement): (Medley, Placement)| queue_medley(medley, Requester::Singer, placement, SungBy::default());
     let handle_open_shared_medley = move |shared: SharedMedley| shared.open(song_by_code);
     let handle_add_medley_code = move |code: String| -> Result<String, String> {
         let code = catalog::keypad_code(&code).ok_or("Type a 5-digit song code")?;
@@ -387,7 +406,7 @@ fn App() -> Element {
         }
         let voice = settings.peek().mc_voice;
         let tipped = booth::is_tip_request(&item);
-        let event = McEvent::SongUp { title: item.song.title.clone(), artist: item.song.artist.clone(), tipped };
+        let event = McEvent::SongUp { title: item.song.title.clone(), artist: item.song.artist.clone(), tipped, singer: item.singer.clone() };
         let seed = mc::seed_of(&item.song.id);
         spawn(async move {
             app::browser::sleep_ms(MC_SONG_UP_DELAY_MS).await;
@@ -446,18 +465,33 @@ fn App() -> Element {
             return Err(reason.to_string());
         }
         match cmd {
-            PhoneCommand::Queue { code } => {
+            PhoneCommand::Queue { code, by } => {
+                let by = named(by);
+                let from = by.name.as_ref().map(|n| format!("{n} · ")).unwrap_or_default();
                 let song = catalog::keypad_code(&code).and_then(song_by_code).ok_or(format!("No song with code {code}"))?;
                 let text = format!("Queued {code}: {} - {}", song.title, song.artist);
-                request(song, Requester::Phone, Placement::Back);
+                request_by(song, Requester::Phone, Placement::Back, by);
+                booth_notice.set(Some(format!("📱 {from}{text}")));
+                Ok(text)
+            }
+            PhoneCommand::QueueMedley { title, by } => {
+                let saved = medleys.peek().saved.iter().find(|m| medley::display_title(m) == title).cloned();
+                let text = queue_medley(saved.ok_or(format!("No saved medley called {title}"))?, Requester::Phone, Placement::Back, named(by))?;
                 booth_notice.set(Some(format!("📱 {text}")));
                 Ok(text)
             }
-            PhoneCommand::QueueMedley { title } => {
-                let saved = medleys.peek().saved.iter().find(|m| medley::display_title(m) == title).cloned();
-                let text = queue_medley(saved.ok_or(format!("No saved medley called {title}"))?, Requester::Phone, Placement::Back)?;
-                booth_notice.set(Some(format!("📱 {text}")));
-                Ok(text)
+            PhoneCommand::Remove { id, owner } => {
+                let title = booth.write().remove_owned(id, &owner).ok_or(NOT_WAITING)?;
+                Ok(format!("Removed {title}"))
+            }
+            PhoneCommand::Swap { id, owner, code } => {
+                let mut song = catalog::keypad_code(&code).and_then(song_by_code).ok_or(format!("No song with code {code}"))?;
+                timing::apply_overrides([&mut song], &guide_overrides.peek());
+                let text = format!("Changed to {code}: {} - {}", song.title, song.artist);
+                match booth.write().swap_owned(id, &owner, song) {
+                    true => Ok(text),
+                    false => Err(NOT_WAITING.to_string()),
+                }
             }
             PhoneCommand::Skip => {
                 transition_to_next(false);
@@ -521,6 +555,31 @@ fn App() -> Element {
     let handle_move_up = move |index: usize| booth.write().move_up(index);
     let handle_move_down = move |index: usize| booth.write().move_down(index);
     let handle_remove_queue = move |queue_id: u64| booth.write().remove(queue_id);
+    let handle_singer = move |(queue_id, name): (u64, Option<String>)| {
+        let mut booth = booth.write();
+        booth.set_singer(queue_id, name.as_deref());
+        if settings.peek().fair_turns {
+            booth.take_turns();
+        }
+    };
+    let handle_fair_turns = move |on: bool| {
+        settings.write().fair_turns = on;
+        if on {
+            booth.write().take_turns();
+        }
+    };
+    // Names for one tap: everyone in the queue, then whoever sang here before
+    let singers = use_memo(move || {
+        let booth = booth.read();
+        let waiting = booth.current.iter().chain(&booth.queue).filter_map(|it| it.singer.clone());
+        let mut names: Vec<String> = Vec::new();
+        for name in waiting.chain(score::recent_singers(&score_history.read(), SINGERS_OFFERED)) {
+            if names.len() < SINGERS_OFFERED && !names.iter().any(|n| n.to_lowercase() == name.to_lowercase()) {
+                names.push(name);
+            }
+        }
+        names
+    });
     let handle_clear_queue = move |_: ()| booth.write().clear_queue();
 
     // Add custom song from YouTube
@@ -738,6 +797,10 @@ fn App() -> Element {
                                 anticipated: ant_candidates,
                                 score_history: score_history(),
                                 leaders: score::leaderboard(&score_history.read(), js_sys::Date::now()),
+                                singers: singers(),
+                                on_singer: handle_singer,
+                                fair_turns: settings().fair_turns,
+                                on_fair_turns: handle_fair_turns,
                                 on_skip: handle_next_song,
                                 on_remove: handle_remove_queue,
                                 on_move_up: handle_move_up,

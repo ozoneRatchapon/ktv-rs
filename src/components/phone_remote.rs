@@ -198,7 +198,7 @@ pub fn PhoneRemotePanel(
                                 if confirm_new() { "Tap again: phones on the old code are disconnected" } else { "New link" }
                             }
                             span { class: "setting-sub",
-                                "Song titles in the queue pass through this site's server to the phones; no names are kept."
+                                "Song titles in the queue, and names guests type, pass through this site's server to the phones. The last list is deleted within a day of the booth closing, or at once by New link."
                             }
                         }
                     }

@@ -161,7 +161,7 @@ fn test_stored_book_round_trips_and_old_queue_items_load() {
     let json = serde_json::to_string(&book).unwrap();
     assert_eq!(serde_json::from_str::<MedleyBook>(&json).unwrap(), book);
     // A queue item saved before medleys existed has no part
-    let item = QueueItem { queue_id: 1, song: song(0), requester: "Guest".to_string(), part: None };
+    let item = QueueItem { queue_id: 1, song: song(0), requester: "Guest".to_string(), part: None, singer: None, owner: None };
     let json = serde_json::to_string(&item).unwrap();
     assert!(!json.contains("part"), "no part key when there is none");
     assert_eq!(serde_json::from_str::<QueueItem>(&json).unwrap(), item);

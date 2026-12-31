@@ -17,7 +17,7 @@ pub struct TakeResult {
     pub notes: u32,
     /// Duration-weighted mean |cents off| over judged notes.
     pub mean_abs_cents: f32,
-    /// Who sang, if someone typed it on the result card (stays on this device).
+    /// Who sang, from the queue or typed on the result card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub singer: Option<String>,
     /// When the take ended (ms since the epoch); 0 for takes saved before this was kept.
@@ -69,6 +69,10 @@ impl TakeResult {
 
     pub fn with_medley(self, medley: Option<MedleyTake>) -> Self {
         Self { medley, ..self }
+    }
+
+    pub fn with_singer(self, singer: Option<String>) -> Self {
+        Self { singer, ..self }
     }
 
     pub fn with_melody_score(self, melody_score: Option<u8>) -> Self {

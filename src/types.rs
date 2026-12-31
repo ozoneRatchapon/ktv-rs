@@ -52,9 +52,25 @@ pub struct QueueItem {
     /// One part of a medley: played from its start to its end, then the next part follows (plan 004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<MedleySlot>,
+    /// Who sings it, when someone said so: shown on the TV, called by the MC and put on the score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub singer: Option<String>,
+    /// The phone it came from ([`crate::booth::SungBy::owner`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 impl QueueItem {
+    /// The same for every part of one queued medley (its parts got consecutive ids); a song's own id otherwise.
+    pub fn entry_id(&self) -> u64 {
+        self.queue_id.saturating_sub(self.part.as_ref().map_or(0, |slot| u64::from(slot.index)))
+    }
+
+    /// The medley's title for a medley part, else the song's.
+    pub fn entry_title(&self) -> &str {
+        self.part.as_ref().map_or(&self.song.title, |slot| &slot.title)
+    }
+
     /// Karaoke second this entry plays from: a medley part's start (or its lead-in), else the song's (with or without its intro).
     pub fn start_at(&self, skip_intro: bool) -> f64 {
         match &self.part {
@@ -71,7 +87,7 @@ impl QueueItem {
     /// For a medley part, where its take sits in the medley (its parts were queued with consecutive ids).
     pub fn medley_take(&self) -> Option<MedleyTake> {
         self.part.as_ref().map(|slot| MedleyTake {
-            id: self.queue_id.saturating_sub(u64::from(slot.index)),
+            id: self.entry_id(),
             index: slot.index,
             count: slot.count,
             title: slot.title.clone(),
@@ -122,6 +138,9 @@ pub struct AppSettings {
     /// Fan and MIDI karaoke uploads (marked "Unofficial") left out of the songbook and search on this device.
     #[serde(default)]
     pub hide_unofficial: bool,
+    /// Singers take turns in the queue (off: first come, first served).
+    #[serde(default)]
+    pub fair_turns: bool,
 }
 
 impl AppSettings {
@@ -163,6 +182,7 @@ impl Default for AppSettings {
             duet: false,
             hidden_channels: Vec::new(),
             hide_unofficial: false,
+            fair_turns: false,
         }
     }
 }

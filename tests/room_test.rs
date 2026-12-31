@@ -1,4 +1,4 @@
-use app::booth::{Booth, Placement, Requester};
+use app::booth::{Booth, Placement, Requester, SungBy};
 use app::catalog::builtin_catalog;
 use app::room::{
     booth_state, is_valid_key, key_from_bytes, phone_url, refusal, room_of, socket_url, BoothMessage, PhoneCommand,
@@ -40,14 +40,14 @@ fn test_phone_commands_parse_as_the_worker_forwards_them() {
     let parse = |text: &str| serde_json::from_str::<ServerMessage>(text).ok();
     assert_eq!(
         parse(r#"{"t":"cmd","from":7,"cmd":"queue","code":"10004"}"#),
-        Some(ServerMessage::Cmd { from: 7, cmd: PhoneCommand::Queue { code: "10004".into() } })
+        Some(ServerMessage::Cmd { from: 7, cmd: PhoneCommand::Queue { code: "10004".into(), by: SungBy::default() } })
     );
     assert_eq!(parse(r#"{"t":"cmd","from":1,"cmd":"skip"}"#), Some(ServerMessage::Cmd { from: 1, cmd: PhoneCommand::Skip }));
     assert_eq!(parse(r#"{"t":"cmd","from":1,"cmd":"volume_up"}"#), Some(ServerMessage::Cmd { from: 1, cmd: PhoneCommand::VolumeUp }));
     assert_eq!(parse(r#"{"t":"cmd","from":1,"cmd":"volume_down"}"#), Some(ServerMessage::Cmd { from: 1, cmd: PhoneCommand::VolumeDown }));
     assert_eq!(
         parse(r#"{"t":"cmd","from":2,"cmd":"queue_medley","title":"ยาวๆ"}"#),
-        Some(ServerMessage::Cmd { from: 2, cmd: PhoneCommand::QueueMedley { title: "ยาวๆ".into() } })
+        Some(ServerMessage::Cmd { from: 2, cmd: PhoneCommand::QueueMedley { title: "ยาวๆ".into(), by: SungBy::default() } })
     );
     assert_eq!(parse(r#"{"t":"phones","n":3}"#), Some(ServerMessage::Phones { n: 3 }));
     assert_eq!(parse(r#"{"t":"cmd","from":1,"cmd":"eject"}"#), None);
@@ -83,7 +83,7 @@ fn test_state_sends_the_next_few_and_counts_the_rest() {
     assert_eq!(state.waiting, STATE_NEXT + 2);
     assert!(state.playback);
     assert_eq!(state.volume, 60);
-    // State bytes stay far under the Worker's 8 KB booth message cap
+    // State bytes stay far under the Worker's 16 KB booth message cap
     let bytes = serde_json::to_string(&BoothMessage::State { state: booth_state("Room 1", booth.current.as_ref(), &booth.queue, true, 60) }).unwrap().len();
     assert!(bytes < 2048, "{bytes} bytes");
 }
@@ -92,8 +92,8 @@ fn test_state_sends_the_next_few_and_counts_the_rest() {
 fn test_phones_queue_only_unless_the_host_allows_playback() {
     let queue_only = RemoteConfig { enabled: true, allow_playback: false };
     let playback = RemoteConfig { enabled: true, allow_playback: true };
-    assert_eq!(refusal(&PhoneCommand::Queue { code: "10004".into() }, &queue_only), None);
-    assert_eq!(refusal(&PhoneCommand::QueueMedley { title: "Mix".into() }, &queue_only), None, "a medley is queued, not playback");
+    assert_eq!(refusal(&PhoneCommand::Queue { code: "10004".into(), by: SungBy::default() }, &queue_only), None);
+    assert_eq!(refusal(&PhoneCommand::QueueMedley { title: "Mix".into(), by: SungBy::default() }, &queue_only), None, "a medley is queued, not playback");
     for cmd in [PhoneCommand::Skip, PhoneCommand::Pause, PhoneCommand::Replay, PhoneCommand::VolumeUp, PhoneCommand::VolumeDown] {
         assert!(refusal(&cmd, &queue_only).is_some(), "{cmd:?}");
         assert_eq!(refusal(&cmd, &playback), None, "{cmd:?}");
@@ -135,7 +135,7 @@ fn test_state_lists_saved_medleys_by_title_and_stays_under_the_worker_cap() {
     let state = booth_state("Room 1", None, &[], false, 85).with_medleys(&book.saved);
     assert_eq!(serde_json::to_value(&state).unwrap()["medleys"], serde_json::json!([{ "title": "Medley 1", "parts": 2 }]));
 
-    // A full book of longest Thai titles, beside a full queue: still far under 8 KB
+    // A full book of longest Thai titles, beside a full queue: still far under 16 KB
     let mut booth = Booth::default();
     for song in builtin_catalog().iter().take(STATE_NEXT + 3) {
         booth.add(song.clone(), Requester::Phone, Placement::Back);
@@ -150,4 +150,56 @@ fn test_state_lists_saved_medleys_by_title_and_stays_under_the_worker_cap() {
     assert_eq!(state.medleys.len(), STATE_MEDLEYS);
     let text = serde_json::to_string(&BoothMessage::State { state }).unwrap();
     assert!(text.chars().count() < 4096, "{} characters", text.chars().count());
+}
+
+fn by(name: Option<&str>, owner: &str) -> SungBy {
+    SungBy { name: name.map(str::to_string), owner: Some(owner.to_string()) }
+}
+
+#[test]
+fn test_phone_songs_carry_the_name_and_tag_the_worker_adds() {
+    let parse = |text: &str| match serde_json::from_str::<ServerMessage>(text).unwrap() {
+        ServerMessage::Cmd { cmd, .. } => cmd,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        parse(r#"{"t":"cmd","from":7,"cmd":"queue","code":"10004","name":"แนน","owner":"tag1"}"#),
+        PhoneCommand::Queue { code: "10004".into(), by: by(Some("แนน"), "tag1") }
+    );
+    let remove = parse(r#"{"t":"cmd","from":7,"cmd":"remove","id":12,"owner":"tag1"}"#);
+    let swap = parse(r#"{"t":"cmd","from":7,"cmd":"swap","id":12,"code":"10005","owner":"tag1"}"#);
+    assert_eq!(remove, PhoneCommand::Remove { id: 12, owner: "tag1".into() });
+    assert_eq!(swap, PhoneCommand::Swap { id: 12, owner: "tag1".into(), code: "10005".into() });
+    let queue_only = RemoteConfig { enabled: true, allow_playback: false };
+    assert_eq!(refusal(&remove, &queue_only), None, "guests may always change their own songs");
+    assert_eq!(refusal(&swap, &queue_only), None);
+}
+
+#[test]
+fn test_state_tells_each_phone_its_songs_past_the_first_few_and_fits_the_worker_cap() {
+    let cat = builtin_catalog();
+    let mut booth = Booth::default();
+    booth.add_by(cat[0].clone(), Requester::Phone, Placement::Back, &by(Some("Nan"), "tag-nan"));
+    for song in cat.iter().skip(1).take(7) {
+        booth.add(song.clone(), Requester::Guest, Placement::Back);
+    }
+    booth.add_by(cat[9].clone(), Requester::Phone, Placement::Back, &by(None, "tag-boy"));
+    let state = booth_state("Room 1", booth.current.as_ref(), &booth.queue, false, 60);
+    let now = state.now.as_ref().unwrap();
+    assert_eq!((now.singer.as_deref(), now.owner.as_deref()), (Some("Nan"), Some("tag-nan")));
+    assert_eq!(state.owned.len(), 1, "the song on stage is not waiting");
+    assert_eq!((state.owned[0].owner.as_str(), state.owned[0].ahead), ("tag-boy", 7));
+
+    // The worst night: everything from phones with the longest names, and a full medley list
+    let name = "ก".repeat(24);
+    let mut song = cat[0].clone();
+    song.title = "ก".repeat(120);
+    song.artist = "ข".repeat(80);
+    for _ in 0..80 {
+        booth.add_by(song.clone(), Requester::Phone, Placement::Back, &by(Some(&name), "0123456789abcdef"));
+    }
+    let mut state = booth_state("Room 1", booth.current.as_ref(), &booth.queue, true, 60);
+    state.medleys = vec![app::room::StateMedley { title: "ค".repeat(60), parts: 12 }; STATE_MEDLEYS];
+    let text = serde_json::to_string(&BoothMessage::State { state }).unwrap();
+    assert!(text.chars().count() < 16384, "{} characters", text.chars().count());
 }

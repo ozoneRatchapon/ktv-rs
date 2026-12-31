@@ -1,13 +1,13 @@
 // One karaoke room: relays phone commands to the booth and the booth's state (now playing, up next) to phones.
 // WebSocket Hibernation API: the object sleeps between messages, so an idle room costs nothing. Per-socket data
 // lives in attachments (they survive hibernation); the only stored value is the last booth state, deleted by an
-// alarm a day after the booth was last heard from. No names, no history. A band backdrop room (/tip) also keeps
+// alarm a day after the booth was last heard from: with the names of singers still in the queue, no history. A band backdrop room (/tip) also keeps
 // its payers' names for 15 minutes to pair them with tips (worker/tip_pairs.js), deleted by the same alarm, and the
 // band's tip summary (amount, bank, name, message per tip) for 3 days (LOG_MS), which only key holders can read.
 import { DurableObject } from 'cloudflare:workers';
 import {
     CLOSE, IDLE_MS, MAX_BOARDS, MAX_PENDING_BOOTHS, MAX_PHONES, NOTE_ADDRESS_BURST, NOTE_ADDRESS_REFILL_MS, NOTE_BURST, NOTE_REFILL_MS, parse_board, parse_booth, parse_phone,
-    cents_of, room_of, take_token,
+    cents_of, owner_tag, room_of, take_token,
 } from './protocol.js';
 import { LOG_MS, LOG_PREFIX, claim_status, new_tip_state, on_claim, on_tip, tip_summary } from './tip_pairs.js';
 
@@ -217,15 +217,18 @@ export class Room extends DurableObject {
         }
     }
 
-    from_phone(ws, meta, text) {
+    async from_phone(ws, meta, text) {
         const cmd = parse_phone(text);
         if (!cmd) return;
         const [allowed, bucket] = take_token(meta.bucket, Date.now());
         ws.serializeAttachment({ ...meta, bucket });
+        // The booth and the other phones get the tag, never the phone's secret
+        const { me, ...asked } = cmd;
+        if (me) asked.owner = await owner_tag(meta.room, me);
         const booth = this.booth();
         if (!allowed) return send(ws, JSON.stringify({ t: 'reply', ok: false, text: 'Too many requests: wait a few seconds' }));
         if (!booth) return send(ws, JSON.stringify({ t: 'reply', ok: false, text: 'The booth is offline' }));
-        send(booth, JSON.stringify({ t: 'cmd', from: meta.id, ...cmd }));
+        send(booth, JSON.stringify({ t: 'cmd', from: meta.id, ...asked }));
     }
 
     webSocketClose(ws, code) {

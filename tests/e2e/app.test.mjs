@@ -598,6 +598,86 @@ test('phone remote: the Keypad QR opens /remote, a phone sees the stage, queues 
   }
 }));
 
+test('singers in the queue: two phones with names take fair turns, each changes only its own songs, the TV shows who sings', () => with_page({}, async (booth) => {
+  const status = `document.querySelector('.phone-remote [role=status]')?.textContent ?? ''`;
+  const tab = (name) => booth.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('${name}')).click()`);
+  await tab('Queue');
+  await booth.wait_for(`!!document.getElementById('fair_turns')`);
+  await booth.click('.clear-all-btn');
+  await booth.click('#fair_turns');
+  await booth.wait_for(`document.getElementById('fair_turns').textContent === 'Fair turns: On'`);
+  await tab('Keypad');
+  await booth.wait_for(`!!document.querySelector('.phone-remote .toggle-btn')`);
+  await booth.click('.phone-remote .toggle-btn');
+  await booth.wait_for(`${status}.startsWith('Online')`);
+  const url = await booth.eval(`document.querySelector('.phone-remote-qr-link').href`);
+  const phones = [await browser.new_page({ width: 390, height: 844 }), await browser.new_page({ width: 390, height: 844 })];
+  const [nan, boy] = phones;
+  const type = (phone, id, value) => phone.eval(`(() => { const i = document.getElementById('${id}'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input')); })()`);
+  const ask = async (phone, code) => {
+    await type(phone, 'code', code);
+    await phone.click('#queue');
+    await phone.wait_for(`document.getElementById('reply').textContent.includes('${code}')`);
+  };
+  const places = `[...document.querySelectorAll('#mine .place')].map((p) => p.textContent).join('|')`;
+  try {
+    // Both pages share one browser profile, so each phone gets its own memory before it loads
+    for (const [i, phone] of phones.entries()) {
+      await phone.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const kept = {}; const own = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }; Object.defineProperty(window, 'localStorage', { value: own }); window.__phone = ${i}; })()` });
+      await phone.send('Page.navigate', { url });
+      await phone.wait_for(`document.getElementById('status').textContent === 'Connected to the booth'`);
+    }
+    await type(nan, 'singer', 'แนน');
+    await type(boy, 'singer', 'Boy');
+    await ask(nan, '10001');
+    await ask(nan, '10005');
+    await ask(boy, '10025');
+    // Boy's first song goes before Nan's second
+    await nan.wait_for(`${places} === 'You are next|2 songs before yours'`);
+    await boy.wait_for(`${places} === '1 song before yours'`);
+    await tab('Queue');
+    const cards = `[...document.querySelectorAll('.queue-item-card')].map((c) => c.querySelector('.item-code').textContent.slice(1, 6) + c.querySelector('.singer-tag').textContent).join('|')`;
+    await booth.wait_for(`${cards} === '10001🎤 แนน|10025🎤 Boy|10005🎤 แนน'`);
+    assert.equal(await boy.eval(`document.querySelectorAll('#mine li').length`), 1, 'only his own song is listed');
+    // Change keeps the place
+    await nan.click('#mine li:nth-child(2) button');
+    await nan.wait_for(`document.getElementById('queue').textContent === 'Sing this instead'`);
+    await type(nan, 'code', '10026');
+    await nan.click('#queue');
+    await nan.wait_for(`document.getElementById('reply').textContent.startsWith('Changed to 10026')`);
+    await booth.wait_for(`${cards} === '10001🎤 แนน|10025🎤 Boy|10026🎤 แนน'`);
+    // Remove
+    await boy.eval(`[...document.querySelectorAll('#mine button')].find((b) => b.textContent === 'Remove').click()`);
+    await boy.wait_for(`document.getElementById('mine_section').hidden`);
+    await booth.wait_for(`${cards} === '10001🎤 แนน|10026🎤 แนน'`);
+    // The host puts a name on a song
+    await booth.click('.queue-item-card:last-child .singer-tag');
+    await booth.wait_for(`!!document.querySelector('.singer-edit input')`);
+    await booth.eval(`(() => { const i = document.querySelector('.singer-edit input'); i.value = 'Mint'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await booth.eval(`[...document.querySelectorAll('.singer-edit button')].find((b) => b.textContent === 'Save').click()`);
+    await booth.wait_for(`${cards} === '10001🎤 แนน|10026🎤 Mint'`);
+    // On stage: the player and the phone say so
+    await booth.eval(`document.querySelector('.now-actions .skip-btn').click()`);
+    await booth.wait_for(`document.querySelector('.now-singer')?.textContent === '🎤 แนน'`);
+    await nan.wait_for(`${places} === '🎤 You are on now|You are next'`);
+    // Favourites stay on the phone; one tap fills the code
+    await type(nan, 'song_search', 'คุกเข่า');
+    await nan.wait_for(`!!document.querySelector('#results button')`);
+    await nan.click('#results button');
+    await nan.click('#star');
+    await nan.wait_for(`document.querySelectorAll('#favourites li').length === 1`);
+    await type(nan, 'code', '');
+    await nan.click('#favourites button.title');
+    assert.equal(await nan.eval(`document.getElementById('code').value`), await nan.eval(`document.querySelector('#favourites .code').textContent`));
+    for (const phone of phones) {
+      assert.deepEqual(await phone.eval('window.__csp'), [], 'phone CSP violations');
+      assert.deepEqual(phone.errors, [], 'phone console errors');
+    }
+  } finally {
+    for (const phone of phones) await phone.close();
+  }
+}));
+
 test('search: romanised alias and wrong keyboard layout both find Thai songs', () => with_page({}, async (page) => {
   const titles = `[...document.querySelectorAll('.song-title')].map((e) => e.textContent)`;
   for (const key of 'rak mai wai'.replace(/ /g, '')) await page.key(key);
@@ -1223,7 +1303,7 @@ test('chord sheet: written on /chords, moved to another key, played by tempo, fo
 
   // Find the song and write its sheet; the sheet draws as it is typed
   await go('/chords');
-  await page.wait_for(`document.getElementById('written_count')?.textContent !== ''`);
+  await page.wait_for(`!!document.getElementById('written_count')?.textContent`);
   await set('song_search', code);
   await page.wait_for(`document.querySelector('#results .code')?.textContent === '${code}'`);
   await page.eval(`document.querySelector('#results button').click()`);

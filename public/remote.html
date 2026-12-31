@@ -44,6 +44,19 @@
         #medleys .artist { display: inline; }
         #medleys button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: #00f5d4; color: #0b0d13; }
         #medleys button:disabled { background: #2a3142; color: #8a97ab; }
+        #mine_section:not([hidden]), #favourites_section:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+        #mine, #favourites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        #mine li, #favourites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #141926; }
+        #mine li { border: 1px solid #00f5d4; }
+        #mine .title, #favourites .title { flex: 1 1 100%; }
+        #favourites .title { flex: 1 1 0; text-align: left; border: 0; background: none; padding: 4px 0; font-weight: 400; }
+        #mine .place { flex: 1; color: #f59e0b; font-weight: 700; font-size: 14px; }
+        #mine button, #favourites button, #star, #cancel_swap, #forget { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 1px solid #2a3142; background: #0b0d13; color: #e2e8f0; }
+        #mine button:disabled { color: #8a97ab; }
+        #favourites button.title { font-weight: 400; border: 0; background: none; padding: 4px 0; }
+        #forget { font-size: 14px; align-self: flex-start; }
+        #swapping:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: #f59e0b; font-weight: 700; }
+        .singer { color: #00f5d4; font-weight: 700; }
         #reply { margin: 0; min-height: 1.5em; font-weight: 700; }
         #reply[data-ok="true"] { color: #00f5d4; }
         #reply[data-ok="false"] { color: #fca5a5; }
@@ -61,6 +74,11 @@
             <h2 id="now_label">Now singing</h2>
             <span id="now_title" lang="th">…</span>
             <span id="now_artist" lang="th"></span>
+            <span id="now_singer" class="singer" lang="th"></span>
+        </section>
+        <section id="mine_section" aria-labelledby="mine_label" hidden>
+            <h2 id="mine_label">Your songs</h2>
+            <ul id="mine"></ul>
         </section>
         <div id="controls" hidden>
             <button type="button" data-cmd="pause">⏯ Pause</button>
@@ -71,6 +89,10 @@
             <button type="button" data-cmd="volume_up" aria-label="Volume up">🔊 +</button>
         </div>
         <form id="form">
+            <label for="singer">Your name (optional)
+                <input id="singer" name="singer" maxlength="24" autocomplete="nickname" placeholder="Shown on the TV when it is your turn" />
+            </label>
+            <p id="swapping" hidden><span id="swapping_text" lang="th"></span><button id="cancel_swap" type="button">Keep it</button></p>
             <label for="song_search">Find a song
                 <input id="song_search" name="song_search" type="search" autocomplete="off" placeholder="Title or artist (ไทย / English)" />
             </label>
@@ -78,9 +100,14 @@
             <label for="code">Song code (5 digits)
                 <input id="code" name="code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" />
             </label>
+            <button id="star" type="button" hidden>☆ Keep in favourites</button>
             <button id="queue" class="primary" type="submit" disabled>Add to the queue</button>
             <p id="reply" role="status"></p>
         </form>
+        <section id="favourites_section" aria-labelledby="favourites_label" hidden>
+            <h2 id="favourites_label">Your favourites</h2>
+            <ul id="favourites"></ul>
+        </section>
         <section id="medleys_section" aria-labelledby="medleys_label" hidden>
             <h2 id="medleys_label">Medleys</h2>
             <p class="muted">Parts of several songs sung back to back, saved at the booth.</p>
@@ -91,9 +118,11 @@
             <ol id="next"></ol>
             <p class="muted" id="more"></p>
         </section>
+        <button id="forget" type="button" hidden>Forget my name and favourites</button>
     </div>
-    <p class="muted">Songs you add show on the booth's queue. This page keeps no names; the song list goes through
-        this site's server (Cloudflare) to reach your phone. <a href="/privacy.html">Privacy</a></p>
+    <p class="muted">Songs you add, and your name if you type one, show on the booth's screen and on the other phones
+        in this room. They go through this site's server (Cloudflare), which deletes its copy within a day after the booth closes.
+        Your favourites stay on this phone. <a href="/privacy.html">Privacy</a></p>
 </main>
 <script src="/song_search.js"></script>
 <script src="/remote.js"></script>

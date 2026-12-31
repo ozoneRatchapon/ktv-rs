@@ -24,6 +24,9 @@ pub fn UpNext(queue: Vec<QueueItem>) -> Element {
                     if let Some(slot) = &item.part {
                         span { class: "medley-badge", "{slot.index + 1}/{slot.count}" }
                     }
+                    if let Some(name) = &item.singer {
+                        span { class: "singer-badge", lang: "th", "🎤 {name}" }
+                    }
                     span { class: "up-next-title", lang: "th", "{item.song.title}" }
                     span { class: "up-next-artist", lang: "th", "{item.song.artist}" }
                 }

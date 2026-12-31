@@ -3344,3 +3344,55 @@ details.tuning-score {
     border: 1px solid rgba(252, 211, 77, 0.45);
     background: rgba(252, 211, 77, 0.08);
 }
+
+/* Who sings: queue cards, TV strip and the player */
+.now-singer {
+    margin: 2px 0 0;
+    color: var(--accent-cyan);
+    font-weight: 700;
+}
+
+.singer-badge {
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: var(--accent-cyan);
+    color: #0b0d13;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.singer-tag {
+    margin-top: 4px;
+    padding: 4px 10px;
+    border: 1px dashed var(--border-glass);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.singer-tag.named {
+    border-style: solid;
+    color: var(--accent-cyan);
+    font-weight: 700;
+}
+
+.singer-edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.queue-header-row {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.queue-header-row button,
+.queue-count-pill {
+    white-space: nowrap;
+}

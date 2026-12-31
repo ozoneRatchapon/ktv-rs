@@ -35,7 +35,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 * Keyboard arrow navigation: **`ArrowLeft`** (-5s) and **`ArrowRight`** (+5s).
 * **Practice loop** for musicians and singers: **A** at the start of a part, **B** at its end, and it plays A→B over and over (✕ or a new song ends it).
 * **Chord sheets** (`/chords`, or **Chord sheet ↗** under the player): a song's key, tempo and chords by section, no lyrics, big enough for a music stand. Move it to any key, play it by tempo with a bar counted in, or let it follow the player in another window of the same browser. Anyone can write one (it stays on their device) and send it; the owner approves it on `/approve`, then every screen has it. A key and a tempo alone are enough, and the medley builder uses both.
-* **Chords ↗** opens a web search for the song's chords: other sites' sheets are their own work and are never copied, and the audio cannot be analysed inside a YouTube player.
+* **Chords ↗** opens a web search for the song's chords: the app never copies another site's sheet, and the audio cannot be analysed inside a YouTube player.
 * **Chords by ear**: while the song plays, type a chord (`Am`, `F#m7`, `G/B`) and press Enter, or tap one you already used, at each change. The player then shows the chord sounding now and the next one; **− / +** transposes the display (e.g. for a capo) without changing what you entered. Charts stay on this device (**Copy chart** exports JSON).
 
 ### 4. Synchronized Vocal Switcher with Intro Offset Compensation
@@ -62,6 +62,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 
 ### 8. Install as an App
 * Chrome/Edge: **Install**; iPhone/iPad Safari: **Share → Add to Home Screen**. KTV-RS then opens in its own window, which suits a booth PC or TV.
+* **Phone remote** (Keypad tab): guests scan a code to queue songs, with their name if they like. Each phone sees how many songs go before its own and can change or remove them, and nobody else's. **Fair turns** (Queue tab) makes singers take turns.
 * **TV** (header): bigger text and player, plus **Up next** under the video, readable from across the room.
 
 ### 9. Mic Pitch Meter & Tuning Score

@@ -2,14 +2,17 @@
 
 use sha2::{Digest, Sha256};
 
-use super::types::{BoothState, RoomId, RoomKey, StateMedley, StateSong};
+use super::types::{BoothState, RoomId, RoomKey, StateMedley, StateOwned, StateSong};
 use crate::medley::{display_title, Medley};
 use crate::types::QueueItem;
 
 /// Songs after the current one sent to phones (the rest is only counted).
 pub const STATE_NEXT: usize = 5;
-/// Saved medleys listed on phones: enough for a night, and the state stays well under the Worker's 8 KB cap.
+/// Saved medleys listed on phones: enough for a night, and the state stays well under the Worker's 16 KB cap.
 pub const STATE_MEDLEYS: usize = 12;
+/// Waiting songs listed for the phones that asked for them, and the characters of each title.
+pub const STATE_OWNED: usize = 40;
+const OWNED_TITLE_CHARS: usize = 60;
 
 /// A key from 32 random bytes.
 pub fn key_from_bytes(bytes: &[u8; 32]) -> RoomKey {
@@ -46,16 +49,36 @@ pub fn booth_state(room: &str, current: Option<&QueueItem>, queue: &[QueueItem],
         title: item.song.title.clone(),
         artist: item.song.artist.clone(),
         requester: item.requester.clone(),
+        singer: item.singer.clone(),
+        owner: item.owner.clone(),
     };
     BoothState {
         room: room.to_string(),
         now: current.map(song),
         next: queue.iter().take(STATE_NEXT).map(song).collect(),
         waiting: queue.len(),
+        owned: owned_songs(queue),
         playback,
         volume,
         medleys: Vec::new(),
     }
+}
+
+fn owned_songs(queue: &[QueueItem]) -> Vec<StateOwned> {
+    // The rest of a medley on stage is not waiting for its turn
+    let entries = queue.iter().filter(|it| !it.is_medley_join()).enumerate();
+    entries
+        .filter_map(|(ahead, item)| {
+            Some(StateOwned {
+                id: item.queue_id,
+                owner: item.owner.clone()?,
+                title: item.entry_title().chars().take(OWNED_TITLE_CHARS).collect(),
+                ahead,
+                medley: item.part.is_some(),
+            })
+        })
+        .take(STATE_OWNED)
+        .collect()
 }
 
 impl BoothState {

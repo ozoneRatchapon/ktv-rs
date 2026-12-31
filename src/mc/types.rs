@@ -43,7 +43,8 @@ impl McVoice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McEvent {
     /// A song goes on stage; `tipped` when a guest paid for it (plan 003 S3).
-    SongUp { title: String, artist: String, tipped: bool },
+    /// `singer` when the queue knows who sings.
+    SongUp { title: String, artist: String, tipped: bool, singer: Option<String> },
     /// The take that just ended, with its tuning score (0–100) and the singer's name if typed.
     TakeEnded { score: u8, singer: Option<String> },
 }
