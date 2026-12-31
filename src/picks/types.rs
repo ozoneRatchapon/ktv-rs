@@ -25,6 +25,8 @@ pub enum Shelf {
     All,
     /// Most viewed first, a few songs per artist (see `top_hits`).
     Hits,
+    /// Views growing fastest, a few songs per artist (`top_hits` too).
+    Rising,
     /// Sung most often on this device.
     MostSung,
     Favourites,
@@ -40,6 +42,7 @@ impl Shelf {
         match self {
             Self::All => "All",
             Self::Hits => "🔥 Top hits",
+            Self::Rising => "📈 Rising",
             Self::MostSung => "🎤 Sung most here",
             Self::Favourites => "★ Favourites",
             Self::Recent => "Recently sung",

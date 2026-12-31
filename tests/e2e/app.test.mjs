@@ -1499,6 +1499,44 @@ test('a song with only its MV is found, marked, and can be asked for; the owner 
   await admin('dismiss');
 }));
 
+test('band sheet: the medley builder links it; all parts in one key, sections left out, kept over a reload; a song without a sheet says so', () => with_page({}, async (page) => {
+  await page.eval(`localStorage.setItem('ktv.sheets.v1', JSON.stringify({
+    10003: { key: 'G', bpm: 90, beats: 4, start_secs: null, text: '[Verse]\\nG D | Em\\n[Chorus] x2\\nC | D', title: 'หนึ่ง', theme: 'longing' },
+    10004: { key: 'Am', bpm: 94, beats: 4, start_secs: null, text: '[Verse]\\nAm F | G', title: 'สอง', theme: 'heartbreak' } }))`);
+  await page.reload();
+  await page.wait_for(`!!document.querySelector('.nav-btn')`);
+  await page.eval(`[...document.querySelectorAll('.nav-btn')].find((b) => b.textContent.startsWith('Queue')).click()`);
+  await page.wait_for(`!!document.getElementById('medley_code')`);
+  const add = async (code, n) => {
+    await page.eval(`(() => { const i = document.getElementById('medley_code'); i.value = '${code}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.eval(`[...document.querySelectorAll('.medley-add button')].find((b) => b.textContent === 'Add').click()`);
+    await page.wait_for(`document.querySelectorAll('.medley-part').length === ${n}`);
+  };
+  await add('10003', 1);
+  assert.equal(await page.eval(`!!document.querySelector('.medley-band')`), false, 'one part is no medley');
+  await page.wait_for(`[...document.querySelectorAll('.medley-join-why')].some((e) => e.textContent.includes('the story goes on: heartbreak'))`);
+  await add('10004', 2);
+  await add('10001', 3);
+  const href = await page.eval(`document.querySelector('.medley-band').href`);
+  await page.send('Page.navigate', { url: href });
+  const bars = `[...document.querySelectorAll('.bar')].map((b) => [...b.children].map((s) => s.textContent).join(' ')).join('|')`;
+  await page.wait_for(`${bars} === 'G D|Em|C|D|Am F|G'`);
+  assert.equal(await page.eval(`document.querySelectorAll('.part').length`), 3);
+  assert.match(await page.eval(`document.querySelectorAll('.part')[2].textContent`), /No chords for this song yet/);
+  assert.equal(await page.eval(`document.querySelector('.join').textContent`), '↓ G → Am · 90 → 94 BPM (+4)');
+  // Everything with C's notes: G goes up a fourth, Am stays
+  await page.eval(`(() => { const s = document.getElementById('target'); s.value = '0'; s.dispatchEvent(new Event('change')); })()`);
+  await page.wait_for(`${bars} === 'C G|Am|F|G|Am F|G'`);
+  await page.eval(`document.querySelector('.section_name').click()`);
+  await page.wait_for(`${bars} === 'F|G|Am F|G'`);
+  await page.eval(`window.__before = true`);
+  await page.send('Page.reload');
+  await page.wait_for(`!window.__before && ${bars} === 'F|G|Am F|G'`);
+  await page.eval(`document.getElementById('reset').click()`);
+  await page.wait_for(`${bars} === 'G D|Em|C|D|Am F|G'`);
+  assert.deepEqual(await page.eval('window.__csp'), [], 'CSP violations');
+}));
+
 test('chord sheet: written on /chords, moved to another key, played by tempo, follows the player, and the owner\'s approval gives it to every screen', () => with_page({}, async (page) => {
   const owner = !!process.env.KTV_ADMIN_KEY;
   const code = '10001';
@@ -1601,6 +1639,13 @@ test('chord sheet: written on /chords, moved to another key, played by tempo, fo
   await page.wait_for(`${note}.startsWith('Published')`);
   const live = await fetch(new URL('/api/data/chords.json', app_url)).then((r) => r.json());
   assert.equal(live[code].bpm, 88);
+  // The owner sets what it is about from the list, and the sheet itself stays as it was
+  await click('close');
+  await page.wait_for(`!!document.querySelector('select[name=theme_${code}]')`);
+  await page.eval(`(() => { const s = document.querySelector('select[name=theme_${code}]'); s.value = 'love'; s.dispatchEvent(new Event('change')); })()`);
+  await page.wait_for(`${note}.startsWith('Saved: ')`);
+  const themed = await fetch(new URL('/api/data/chords.json', app_url)).then((r) => r.json());
+  assert.deepEqual(themed[code], { ...live[code], theme: 'love' });
   await forget();
 }));
 

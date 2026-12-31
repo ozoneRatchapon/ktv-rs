@@ -4,7 +4,7 @@
 // worker/chords.js) under the ones written on this device (localStorage ktv.sheets.v1).
 'use strict';
 
-const SHEETS_STORE = 'ktv.sheets.v1';
+const { SHEETS_STORE, THEMES, load, load_published, load_reader, store, wasm_reader } = typeof module !== 'undefined' ? require('./chord_reader.js') : KtvChordReader;
 const VIEW_STORE = 'ktv.sheet_view.v1';
 const OWNER_STORE = 'ktv.admin_key';
 /** Without word from the player for this long, it is closed or on another device. */
@@ -14,23 +14,6 @@ const STAGE_COAST_MS = 900;
 const SIZES = [0.6, 0.75, 0.9, 1, 1.2, 1.4, 1.7, 2];
 const KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B', 'Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
 const FIRST_LOCAL_CODE = 90001;
-
-/** `read(key, text, shift)` over an instantiated `chordsheet.wasm`: the sheet to draw, or `{error, line}`. */
-function wasm_reader(wasm) {
-    return (key, text, shift) => {
-        const input = new TextEncoder().encode(`${key ?? ''}\n${text}`);
-        const at = wasm.text_buffer(input.length);
-        const out_len = wasm.text_buffer(4);
-        new Uint8Array(wasm.memory.buffer, at, input.length).set(input);
-        const out = wasm.sheet_json(at, input.length, shift, out_len);
-        const len = new DataView(wasm.memory.buffer).getUint32(out_len, true);
-        const answer = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, out, len)));
-        wasm.release_text(at, input.length);
-        wasm.release_text(out_len, 4);
-        wasm.release_text(out, len);
-        return answer;
-    };
-}
 
 /** Where bar number `n` (in playing order) stands at `secs` after bar 1: `{bar, beat}`; `bar` is negative before it. */
 function position(secs, bpm, beats) {
@@ -54,22 +37,6 @@ function stage_secs(last, now_ms) {
 
 function main() {
     const $ = (id) => document.getElementById(id);
-    const load = (key) => {
-        try {
-            const value = JSON.parse(localStorage.getItem(key));
-            return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-        } catch {
-            return {};
-        }
-    };
-    const store = (key, value) => {
-        try {
-            localStorage.setItem(key, JSON.stringify(value));
-            return true;
-        } catch {
-            return false;
-        }
-    };
     const element = (tag, props = {}, ...children) => {
         const node = Object.assign(document.createElement(tag), props);
         node.append(...children);
@@ -97,12 +64,36 @@ function main() {
     let wake = null;
 
     const saved = (code) => drafts[code] ?? published[code] ?? null;
-    const facts = (s) => [s.key, s.bpm ? `${Math.round(s.bpm)} BPM` : null].filter(Boolean).join(' · ');
+    const facts = (s) => [s.key, s.bpm ? `${Math.round(s.bpm)} BPM` : null, THEMES[s.theme]?.split(' · ')[1]].filter(Boolean).join(' · ');
     const owner_key = () => localStorage.getItem(OWNER_STORE);
     const on_stage = () => stage !== null && performance.now() - stage.at < STAGE_GONE_MS;
     const following = () => follow && on_stage() && song !== null && stage.code === song.code;
 
     // ---- list ----
+    const theme_options = () => [element('option', { value: '', textContent: 'Theme?' }), ...Object.entries(THEMES).map(([value, textContent]) => element('option', { value, textContent }))];
+    const publish = (code, value) => fetch('/api/admin/chords', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${owner_key()}` },
+        body: JSON.stringify({ ...value, code, action: 'publish' }),
+    }).then((r) => r.status, () => 0);
+    const theme_picker = (code) => {
+        const select = element('select', { name: `theme_${code}` }, ...theme_options());
+        select.setAttribute('aria-label', `What ${published[code].title || code} is about`);
+        select.value = published[code].theme ?? '';
+        select.addEventListener('change', async () => {
+            select.disabled = true;
+            const value = { ...published[code], theme: select.value || null };
+            const status = await publish(code, value);
+            select.disabled = false;
+            if (status === 200) {
+                published[code] = value;
+                return say(`Saved: ${value.title || code}`);
+            }
+            select.value = published[code].theme ?? '';
+            say(status === 401 ? 'The owner key saved in this browser is wrong. Open /approve and enter it again.' : 'Could not save the theme. Try again.', true);
+        });
+        return select;
+    };
     const show_list = () => {
         const all = Object.entries({ ...published, ...drafts }).sort(([, a], [, b]) => (a.title ?? '').localeCompare(b.title ?? '', 'th'));
         $('written').replaceChildren(...all.map(([code, s]) => {
@@ -111,7 +102,10 @@ function main() {
                 element('span', { className: 'facts', textContent: facts(s) }),
                 element('span', { className: 'artist', textContent: drafts[code] ? `${s.artist ?? ''} · on this device` : s.artist ?? '' }));
             button.addEventListener('click', () => open({ code, title: s.title, artist: s.artist }));
-            return element('li', {}, button);
+            const item = element('li', {}, button);
+            // The owner sets themes from the list, one tap each (a sheet only on this device is published from its page)
+            if (owner_key() && published[code] && !drafts[code]) item.append(theme_picker(code));
+            return item;
         }));
         $('written_count').textContent = `(${all.length})`;
     };
@@ -158,6 +152,7 @@ function main() {
         $('bpm').value = sheet.bpm ?? '';
         $('beats').value = String(sheet.beats ?? 4);
         $('start').value = sheet.start_secs ?? '';
+        $('theme').value = sheet.theme ?? '';
         $('text').value = sheet.text ?? '';
         $('discard').hidden = !drafts[song.code];
         $('send').textContent = owner_key() ? 'Publish to every screen' : 'Send to the owner';
@@ -168,7 +163,7 @@ function main() {
         stop();
         const known = songs.get(next.code);
         song = { code: next.code, title: known?.title ?? next.title ?? '', artist: known?.artist ?? next.artist ?? '' };
-        sheet = { key: null, bpm: null, beats: 4, start_secs: null, text: '', ...saved(song.code) };
+        sheet = { key: null, bpm: null, beats: 4, start_secs: null, text: '', theme: published[song.code]?.theme ?? null, ...saved(song.code) };
         taps = [];
         $('tap').textContent = 'Tap';
         history.replaceState(null, '', `#${song.code}`);
@@ -304,9 +299,10 @@ function main() {
 
     // ---- editor: the sheet below redraws as it is typed ----
     $('key_input').append(element('option', { value: '', textContent: '?' }), ...KEYS.map((k) => element('option', { textContent: k })));
+    $('theme').append(...theme_options());
     const number = (id) => ($(id).value === '' || !Number.isFinite($(id).valueAsNumber) ? null : $(id).valueAsNumber);
     const from_editor = () => {
-        sheet = { key: $('key_input').value || null, bpm: number('bpm'), beats: Number($('beats').value), start_secs: number('start'), text: $('text').value };
+        sheet = { key: $('key_input').value || null, bpm: number('bpm'), beats: Number($('beats').value), start_secs: number('start'), text: $('text').value, theme: $('theme').value || null };
         draw();
     };
     $('editor').addEventListener('input', from_editor);
@@ -364,11 +360,11 @@ function main() {
         $('send').disabled = true;
         say('Sending…');
         const key = owner_key();
-        const status = await fetch(key ? '/api/admin/chords' : '/api/chord_sheet', {
+        const status = await (key ? publish(code, value) : fetch('/api/chord_sheet', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
-            body: JSON.stringify({ ...value, code, ...(key ? { action: 'publish' } : {}) }),
-        }).then((r) => r.status, () => 0);
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...value, code }),
+        }).then((r) => r.status, () => 0));
         $('send').disabled = false;
         if (status === 200 && key) {
             published[code] = value;
@@ -397,12 +393,9 @@ function main() {
         return /^\d{5}$/.test(code) && Number(code) < FIRST_LOCAL_CODE ? code : null;
     };
     const start = async () => {
-        const [wasm, sheets] = await Promise.all([
-            WebAssembly.instantiateStreaming(fetch('/chordsheet.wasm')).then(({ instance }) => instance.exports, () => null),
-            fetch('/api/data/chords.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
-        ]);
-        if (!wasm) return say('Could not load the chord reader. Reload the page.', true);
-        read = wasm_reader(wasm);
+        const [reader, sheets] = await Promise.all([load_reader(), load_published()]);
+        if (!reader) return say('Could not load the chord reader. Reload the page.', true);
+        read = reader;
         published = sheets;
         show_list();
         if (song) open(song);

@@ -1,7 +1,7 @@
 //! "Joins well" (plan 010 C3): which songs with a chord sheet can follow a part. Tempo comes first (a change of speed is
-//! what a room notices), then key. A hint from the sheets only: nobody has listened to the join.
+//! what a room notices), then key, then what the songs are about. A hint from the sheets only: nobody has listened to the join.
 
-use crate::chords::{Key, KeyStep, SheetBook, SheetFacts};
+use crate::chords::{theme_step, Key, KeyStep, SheetBook, SheetFacts, Theme, ThemeStep};
 
 /// Songs further apart in speed than this do not join.
 pub const MAX_TEMPO_CHANGE: f64 = 0.12;
@@ -12,6 +12,16 @@ const SAME_TEMPO: f64 = 0.02;
 const FOLD_COST: f64 = 3.0;
 const KEY_COST: f64 = 2.0;
 const UNKNOWN_COST: f64 = 20.0;
+
+/// Less than two steps of key distance at most: the subject decides between songs that join about equally well.
+fn theme_cost(step: ThemeStep) -> f64 {
+    match step {
+        ThemeStep::Same => 0.0,
+        ThemeStep::Follows => 1.0,
+        ThemeStep::Unknown => 2.0,
+        ThemeStep::Apart => 3.5,
+    }
+}
 
 /// How the speed changes over a join.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,6 +57,20 @@ pub struct Join {
     pub bpm: Option<f64>,
     pub key_step: KeyStep,
     pub tempo: TempoStep,
+    pub theme: Option<Theme>,
+    pub theme_step: ThemeStep,
+}
+
+impl Join {
+    /// What it is about, and how that follows on; `None` without a theme.
+    pub fn theme_label(&self) -> Option<String> {
+        let theme = self.theme?.label();
+        Some(match self.theme_step {
+            ThemeStep::Same => format!("also {theme}"),
+            ThemeStep::Follows => format!("the story goes on: {theme}"),
+            ThemeStep::Apart | ThemeStep::Unknown => theme.to_string(),
+        })
+    }
 }
 
 /// The change of speed and its size (0 = none), or `None` when it is too big.
@@ -78,8 +102,9 @@ pub fn joins_after(from: SheetFacts, sheets: &SheetBook, used: &[&str]) -> Vec<J
                 return None;
             }
             let (tempo, cost) = tempo_step(from.bpm, facts.bpm)?;
-            let cost = cost + KEY_COST * f64::from(from_key.distance(key));
-            Some((cost, Join { code: code.to_string(), key, bpm: facts.bpm, key_step, tempo }))
+            let theme_step = theme_step(from.theme, facts.theme);
+            let cost = cost + KEY_COST * f64::from(from_key.distance(key)) + theme_cost(theme_step);
+            Some((cost, Join { code: code.to_string(), key, bpm: facts.bpm, key_step, tempo, theme: facts.theme, theme_step }))
         })
         .collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.code.cmp(&b.1.code)));

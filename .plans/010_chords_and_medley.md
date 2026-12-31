@@ -16,8 +16,10 @@ makes a join work; tempo comes first, then key, then what the songs are about, t
   10017, 10021). 5 of the published still have no tempo (10003, 10016, 10018, 10022, 10033); 10012 = 115, 10014 = 76 (listed 152), 10020 = 68 (listed 136) come from songbpm and fit the bar counts, not checked by ear; no sheet has a bar 1 time; most sung bar lengths are estimated.
 - [x] C3. "Songs that join well" in the medley builder: `src/medley/joins.rs` (tempo within 12 %, half and double time count, then same
   or near key; no tempo on a sheet = listed last and said so)
-- [ ] C3b. A theme per song, drafted for the owner to edit, as a third thing to join on
-- [ ] C4. Medley sheet for a live band: every part's chords on one page, moved to one key
+- [x] C3b. A theme per song (v0.80.0, `src/chords/theme.rs`), third after speed and key. Drafted from published descriptions of the songs;
+  songs with no source stay without one (never from the title alone). The owner edits them in the list on /chords
+- [x] C4. Medley sheet for a live band (`/band`, v0.80.0): every part's chords on one page, moved to one key, sections left out by tapping
+  (a sheet covers the whole song: with no bar 1 time a part's seconds cannot pick its sections)
 - [ ] Sheets for the 20-30 songs the owner plays most (needs the list, and the keys the band uses)
 - [ ] Follow the player from another device (over the phone remote's room)
 

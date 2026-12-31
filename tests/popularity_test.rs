@@ -57,6 +57,16 @@ fn test_top_hits_limit_an_artist_and_drop_a_second_upload() {
 }
 
 #[test]
+fn test_rising_shelf_needs_two_weeks_and_keeps_its_own_order() {
+    let lib = small(&[(1, "a", "x"), (2, "b", "y"), (3, "c", "z")], &[1, 2, 3]);
+    assert!(!lib.has_rising(), "a file without the list");
+    let book = Songbook::new(lib.songs().to_vec()).with_popularity(Some(r#"{"as_of":"2027-01-07","codes":[1,2,3],"rising":[3,1]}"#));
+    let lib = Library::new(Box::leak(Box::new(book)));
+    assert!(lib.has_rising());
+    assert_eq!(codes(&Picks::default().shelf(&[], lib, &Shelf::Rising)), ["3", "1"]);
+}
+
+#[test]
 fn test_lead_artist() {
     let same = lead_artist("เสก โลโซ");
     assert_eq!(lead_artist("เสก โลโซ, เบิร์ด ธงไชย"), same);

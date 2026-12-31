@@ -27,8 +27,9 @@ pub fn CatalogView(
     let mut shelf = use_signal(|| Shelf::All);
     // One label only (None: every label not hidden)
     let mut label = use_signal(|| None::<String>);
-    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Hits, Shelf::MostSung, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
+    let shelves: Vec<Shelf> = [Shelf::All, Shelf::Hits, Shelf::Rising, Shelf::MostSung, Shelf::Favourites, Shelf::Recent, Shelf::Duets]
         .into_iter()
+        .filter(|s| *s != Shelf::Rising || library.has_rising())
         .chain(CATEGORIES.into_iter().map(Shelf::Category))
         .collect();
 
@@ -45,7 +46,7 @@ pub fn CatalogView(
     on_shelf.retain(|s| !hidden_channels.contains(&s.channel) && label.read().as_ref().is_none_or(|l| &s.channel == l));
     // Places on the Top hits shelf: a label picked above gets its own top list, and a search keeps the numbers
     let top: std::collections::HashMap<&str, usize> = match shelf() {
-        Shelf::Hits => {
+        Shelf::Hits | Shelf::Rising => {
             on_shelf = top_hits(on_shelf);
             on_shelf.iter().enumerate().map(|(i, s)| (s.id.as_str(), i + 1)).collect()
         }
@@ -126,6 +127,9 @@ pub fn CatalogView(
                         Shelf::Hits => rsx! { span { class: "shelf-hint", "The list is still loading, or this label has no view counts." } },
                         _ => rsx! {},
                     }
+                }
+                if shelf() == Shelf::Rising && total > 0 {
+                    span { class: "shelf-hint", "Karaoke whose YouTube views grew fastest lately" }
                 }
                 if shelf() == Shelf::Hits && total > 0 {
                     span { class: "shelf-hint", "Most viewed karaoke on YouTube, up to {crate::picks::MAX_PER_ARTIST} songs per artist" }

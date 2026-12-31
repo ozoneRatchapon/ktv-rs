@@ -46,8 +46,9 @@
         <tr><td><code>ktv.melodies.v1</code></td><td>Melodies for the melody score, if any were saved on this device (per song: note times and pitches)</td></tr>
         <tr><td><code>ktv.tempo.v1</code></td><td>Song tempos you tapped for the count-in (beats per minute and where the beat falls, per song)</td></tr>
         <tr><td><code>ktv.medleys.v1</code></td><td>Medleys you built or saved (their titles and each part's song and times) and the parts you marked per song</td></tr>
-        <tr><td><code>ktv.sheets.v1</code></td><td>Chord sheets you wrote on /chords (key, tempo, chords by section, per song)</td></tr>
+        <tr><td><code>ktv.sheets.v1</code></td><td>Chord sheets you wrote on /chords (key, tempo, theme, chords by section, per song)</td></tr>
         <tr><td><code>ktv.sheet_view.v1</code></td><td>How you look at chord sheets (chord size, the key you moved each song to)</td></tr>
+        <tr><td><code>ktv.band_view.v1</code></td><td>How you look at a medley's band sheet (/band): chord size, keys, sections left out, for the last 20 medleys</td></tr>
         <tr><td><code>ktv.phone.v1</code></td><td>On a guest's phone (<code>/remote</code>): the name you typed, your favourites, and a random key that says which waiting songs are yours. The server turns the key into a tag for the room and keeps no copy of the key. <em>Forget my name and favourites</em> on that page clears the first two</td></tr>
         <tr><td><code>ktv.room.v1</code></td><td>The booth's secret phone-remote key (a new link makes a new one)</td></tr>
         <tr><td><code>_ktv_*_lead</code></td><td>How long this device's players take to start, so the original-vocal guide stays in sync</td></tr>
@@ -71,7 +72,7 @@
         <li><strong>What you send to the owner (Cloudflare)</strong>: only when you press send. <em>Not in the songbook?</em> sends the YouTube
             link; <em>Send this timing</em> sends two video ids, the timing and the song's name; <em>Report video</em> and <em>Ask for karaoke</em> send the
             video id, the song's code and name, and what you picked. 
-            Sending a <em>chord sheet</em> sends the song's code and name, key, tempo and chords. No name, address or other detail about you is kept with them.</li>
+            Sending a <em>chord sheet</em> sends the song's code and name, key, tempo, theme and chords. No name, address or other detail about you is kept with them.</li>
         <li><strong>GitHub</strong>: only if you use <em>Share on GitHub</em> in Guide Timing Tools, which opens a pre-filled issue
             in your browser. Nothing is sent until you submit it there.</li>
         <li><strong>Google</strong>: only if you tap <em>Chords</em>, which opens a Google search for the song's title and artist

@@ -41,6 +41,9 @@ pub struct LibraryRow(pub String, pub u32, pub u32, pub String, pub String, pub 
 pub struct PopularityFile {
     pub as_of: String,
     pub codes: Vec<u32>,
+    /// Codes whose views grew most lately, fastest first; none until two weekly runs.
+    #[serde(default)]
+    pub rising: Vec<u32>,
 }
 
 /// Library songs with their search keys, worked out once: normalising 8000 titles per keystroke took ~20 ms.
@@ -50,19 +53,23 @@ pub struct Songbook {
     keys: Vec<String>,
     /// Keypad code -> place by views, 0 = most viewed (`assets/popularity.json`)
     places: HashMap<String, usize>,
+    /// Keypad code -> place among the rising songs.
+    rising: HashMap<String, usize>,
 }
 
 impl Songbook {
     pub fn new(songs: Vec<Song>) -> Self {
         let keys = songs.iter().map(search_key).collect();
-        Self { songs, keys, places: HashMap::new() }
+        Self { songs, keys, places: HashMap::new(), rising: HashMap::new() }
     }
 
     /// With the songs' places by views; an unreadable file ranks nothing.
     pub fn with_popularity(mut self, json: Option<&str>) -> Self {
         let file: Option<PopularityFile> = json.and_then(|text| serde_json::from_str(text).ok());
-        let codes = file.map(|f| f.codes).unwrap_or_default();
-        self.places = codes.into_iter().enumerate().map(|(place, code)| (code.to_string(), place)).collect();
+        let places = |codes: Vec<u32>| codes.into_iter().enumerate().map(|(place, code)| (code.to_string(), place)).collect();
+        if let Some(file) = file {
+            (self.places, self.rising) = (places(file.codes), places(file.rising));
+        }
         self
     }
 }
@@ -83,6 +90,16 @@ impl Library {
     /// The song's place by views (0 = most viewed), curated songs too; `None` when unknown.
     pub fn place(self, song: &Song) -> Option<usize> {
         self.0?.places.get(&song.code).copied()
+    }
+
+    /// The song's place among the ones whose views grow fastest.
+    pub fn rising_place(self, song: &Song) -> Option<usize> {
+        self.0?.rising.get(&song.code).copied()
+    }
+
+    /// Rising songs are known (two weekly view counts were taken).
+    pub fn has_rising(self) -> bool {
+        self.0.is_some_and(|book| !book.rising.is_empty())
     }
 
     /// The precomputed [`search_key`] when `song` is one of this library's own entries (not a copy).

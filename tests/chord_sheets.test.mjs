@@ -87,3 +87,19 @@ test('a full-length sheet fits; the waiting list is capped, but a song already o
     assert.equal((await post(env, { ...sheet, code: '30001' })).status, 429);
     assert.equal((await post(env, sheet)).status, 200);
 });
+
+test('a theme is one of ours; a page from before themes does not wipe it, null does', async () => {
+    assert.equal(parse_sheet({ ...sheet, theme: 'love' }).theme, 'love');
+    assert.equal(parse_sheet({ ...sheet, theme: 'x' }), null);
+    const env = { DATA: bucket(), ADMIN_KEY: KEY };
+    const theme = async (body) => {
+        assert.equal((await admin(env, { action: 'publish', ...sheet, ...body })).status, 200);
+        return published(env)[sheet.code].theme;
+    };
+    assert.equal(await theme({ theme: 'heartbreak' }), 'heartbreak');
+    assert.equal(await theme({}), 'heartbreak');
+    await post(env, sheet);
+    await admin(env, { action: 'approve', code: sheet.code });
+    assert.equal(published(env)[sheet.code].theme, 'heartbreak');
+    assert.equal(await theme({ theme: null }), null);
+});

@@ -79,6 +79,11 @@ impl Picks {
         match shelf {
             Shelf::All => songs.collect(),
             Shelf::Hits => by_popularity(songs.filter(|s| library.place(s).is_some()).collect(), library),
+            Shelf::Rising => {
+                let mut found: Vec<(usize, &Song)> = songs.filter_map(|s| Some((library.rising_place(s)?, s))).collect();
+                found.sort_by_key(|(place, _)| *place);
+                found.into_iter().map(|(_, s)| s).collect()
+            }
             Shelf::Category(name) => by_popularity(songs.filter(|s| s.category == *name).collect(), library),
             Shelf::Duets => songs.filter(|s| crate::catalog::is_duet(s)).collect(),
             Shelf::MostSung => self.most_sung(songs),

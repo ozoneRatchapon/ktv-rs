@@ -1,4 +1,4 @@
-use app::chords::{Chord, ChordChart, ChordParseError, SheetBook, SheetFacts, MERGE_SECS};
+use app::chords::{Theme, Chord, ChordChart, ChordParseError, SheetBook, SheetFacts, MERGE_SECS};
 
 fn chord(text: &str) -> Chord {
     text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"))
@@ -119,9 +119,18 @@ fn test_sheet_book_puts_this_devices_sheets_over_the_published_ones() {
     let drafts = r#"{"10001":{"key":"D","bpm":null}}"#;
     let book = SheetBook::read(Some(published), Some(drafts));
     let key = |name: &str| Some(name.parse().unwrap());
-    assert_eq!(book.get("10001"), SheetFacts { key: key("D"), bpm: None });
-    assert_eq!(book.get("10002"), SheetFacts { key: key("Bb"), bpm: None });
+    assert_eq!(book.get("10001"), SheetFacts { key: key("D"), ..Default::default() });
+    assert_eq!(book.get("10002"), SheetFacts { key: key("Bb"), ..Default::default() });
     assert_eq!(book.get("10003"), SheetFacts::default(), "out of range is unknown");
     assert!(book.has("10003") && !book.has("10004") && !book.has("10005"));
     assert_eq!(SheetBook::read(Some("<html>"), None), SheetBook::default());
+}
+
+#[test]
+fn test_a_device_sheet_from_before_themes_keeps_the_published_theme() {
+    let published = r#"{"1":{"key":"C","theme":"love"},"2":{"key":"C","theme":"love"},"3":{"key":"C","theme":"love"},"4":{"key":"C","theme":"what"}}"#;
+    let drafts = r#"{"1":{"key":"D"},"2":{"key":"D","theme":null},"3":{"key":"D","theme":"fun"}}"#;
+    let book = SheetBook::read(Some(published), Some(drafts));
+    assert_eq!(["1", "2", "3", "4"].map(|code| book.get(code).theme), [Some(Theme::Love), None, Some(Theme::Fun), None]);
+    assert_eq!(book.get("4").key, "C".parse().ok(), "an unknown theme does not cost the key");
 }
