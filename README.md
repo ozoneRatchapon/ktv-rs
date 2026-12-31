@@ -48,6 +48,7 @@ Live: https://ktv-rs.solana-thailand.workers.dev · Changes: [CHANGELOG.md](CHAN
 * Type any song title, artist, or 5-digit code anywhere on your keyboard to instantly filter the catalog.
 * Native support for `Backspace`, `Delete`, and `Escape` for both English and Thai scripts.
 * **🔥 Top hits** lists the 100 most viewed karaoke videos (up to 3 per artist); with a label picked, that label's own list.
+* **🎤 Sung most here** counts the songs sung on this device (at least half the song; not what Auto-DJ played by itself).
 * ☆ a song to keep it under **★ Favourites**; songs you sing for 30 seconds or more appear under **Recently sung** (both stay on this device).
 * Thai-friendly matching: tone marks and spaces are optional (`รักไมไหว` finds `รักไม่ไหว`), romanised titles work (`rak mai wai`), and a query typed with the keyboard on the wrong layout (`l;ylfu` for `สวัสดี`) is retried on the other one. Aliases come from the official karaoke video titles: `cargo run --release --manifest-path tools/ktv-tools/Cargo.toml --bin title_aliases -- --write`.
 

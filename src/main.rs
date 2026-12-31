@@ -313,12 +313,21 @@ fn App() -> Element {
     };
     let resting = use_memo(move || rest().is_some_and(|r| current_song().is_some_and(|c| c.queue_id == r.after)));
 
+    // A song left the stage, however that came about: recently sung, times sung, tonight's list
+    let mut note_sung = move |item: &QueueItem, secs: f64| {
+        let mut picks = picks.write();
+        picks.record_sung(&item.song.id, secs);
+        if !app::night::is_unattended(item) {
+            picks.count_sung(&item.song, secs);
+        }
+        night.write().record(item, secs, js_sys::Date::now());
+    };
+
     // Record telemetry for the finished/skipped song
     let mut finish_song = move |completed_natural: bool| {
         let elapsed_secs = ((js_sys::Date::now() - song_started_at()) / 1000.0).max(1.0);
         if let Some(curr) = current_song() {
-            picks.write().record_sung(&curr.song.id, elapsed_secs);
-            night.write().record(&curr, elapsed_secs, js_sys::Date::now());
+            note_sung(&curr, elapsed_secs);
             let tele = SongTelemetry {
                 song_id: curr.song.id.clone(),
                 code: curr.song.code.clone(),
@@ -435,8 +444,7 @@ fn App() -> Element {
             return;
         }
         if let (Some(curr), false) = (booth.peek().current.as_ref(), on_break()) {
-            let now = js_sys::Date::now();
-            night.write().record(curr, (now - *song_started_at.peek()) / 1000.0, now);
+            note_sung(curr, (js_sys::Date::now() - *song_started_at.peek()) / 1000.0);
         }
         log_cheers();
     };

@@ -75,4 +75,4 @@ live in about a minute, checked, without touching the app.
   and `tools/views.tsv` (last 5 weeks). Top hits shelf, genre chips and equal search matches use it.
 - [ ] P2. "Rising" shelf from the weekly change: needs at least 2 weekly runs. YouTube rounds counts above 1,000, so big songs may
   need exact counts read one by one.
-- [ ] P3. "Sung most here": count finished songs on this device only.
+- [x] P3. "Sung most here" (v0.78.0): songs sung for at least half their length, counted on this device only (`Picks::count_sung`).

@@ -112,6 +112,25 @@ test('top hits: numbered, most viewed first, a label gets its own list, All goes
   await page.wait_for(`${count} > 5000 && ${badges}.length === 0`);
 }));
 
+test('sung most here: a song sung past its half is counted, a skipped one is not', () => with_page({}, async (page) => {
+  const badges = `[...document.querySelectorAll('.sung-badge')].map((e) => e.textContent)`;
+  const codes = `[...document.querySelectorAll('.song-code-tag')].map((e) => e.textContent)`;
+  const play = async (code) => {
+    const title = await page.eval(`(() => { const c = [...document.querySelectorAll('.song-card')].find((e) => e.querySelector('.song-code-tag').textContent === '#${code}'); c.querySelector('.play-now').click(); return c.querySelector('.song-title').textContent; })()`);
+    await page.wait_for(`${now_title} === ${JSON.stringify(title)}`);
+  };
+  await play('10001');
+  // Ten minutes pass (the page's own clock), then the next song takes the stage
+  await page.eval(`(() => { const now = Date.now.bind(Date); Date.now = () => now() + 600000; })()`);
+  await play('10003');
+  await play('10005');
+  await page.wait_for(`JSON.parse(localStorage.getItem('ktv.picks.v1')).sung.length > 0`);
+  await page.eval(`[...document.querySelectorAll('.chip')].find((c) => c.textContent === '🎤 Sung most here').click()`);
+  await page.wait_for(`${badges}.length > 0`);
+  assert.deepEqual(await page.eval(codes), ['#10001']);
+  assert.deepEqual(await page.eval(badges), ['Sung once']);
+}));
+
 test('labels and duets: pick one label, list duets, hide a label in Settings (gone from songbook and search)', () => with_page({}, async (page) => {
   const count = `parseInt(document.querySelector('.catalog-meta-row .count-text')?.textContent.replace(/\\D/g, ''), 10)`;
   await page.wait_for(`${count} > 5000`);
