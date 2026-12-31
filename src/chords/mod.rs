@@ -5,8 +5,10 @@
 
 mod chart;
 mod sheets;
+mod theme;
 mod types;
 
 pub use ktv_chordsheet::{order_cost, smoothest_order, Chord, ChordParseError, Key, KeyStep, MIN_KEY_MARKS};
 pub use sheets::{SheetBook, SheetFacts, MAX_BPM, MIN_BPM};
+pub use theme::{theme_step, Theme, ThemeStep};
 pub use types::{ChordChart, ChordCharts, ChordMark, MERGE_SECS};

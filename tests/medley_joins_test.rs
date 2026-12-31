@@ -1,6 +1,6 @@
 //! Songs that join well after a medley part (plan 010 C3).
 
-use app::chords::{KeyStep, SheetBook, SheetFacts};
+use app::chords::{KeyStep, SheetBook, SheetFacts, Theme, ThemeStep};
 use app::medley::{joins_after, TempoStep};
 
 fn sheets(songs: &[(&str, &str, Option<f64>)]) -> SheetBook {
@@ -10,7 +10,7 @@ fn sheets(songs: &[(&str, &str, Option<f64>)]) -> SheetBook {
 }
 
 fn from(key: &str, bpm: Option<f64>) -> SheetFacts {
-    SheetFacts { key: key.parse().ok(), bpm }
+    SheetFacts { key: key.parse().ok(), bpm, theme: None }
 }
 
 fn codes(facts: SheetFacts, book: &SheetBook) -> Vec<String> {
@@ -46,8 +46,24 @@ fn half_and_double_time_count_after_the_real_speed() {
 #[test]
 fn nothing_is_guessed_without_a_key() {
     let book = sheets(&[("1", "C", Some(100.0)), ("2", "x", Some(100.0))]);
-    assert!(joins_after(SheetFacts { key: None, bpm: Some(100.0) }, &book, &[]).is_empty());
+    assert!(joins_after(SheetFacts { key: None, bpm: Some(100.0), theme: None }, &book, &[]).is_empty());
     assert_eq!(codes(from("C", None), &book), ["1"], "a song with no readable key is not offered");
+}
+
+#[test]
+fn the_theme_decides_between_equal_joins_but_never_over_speed() {
+    let book = SheetBook::read(
+        Some(
+            r#"{"apart":{"key":"C","bpm":100,"theme":"fun"},"none":{"key":"C","bpm":100},"next":{"key":"C","bpm":100,"theme":"comfort"},
+                "same":{"key":"C","bpm":100,"theme":"heartbreak"},"slow":{"key":"C","bpm":93,"theme":"heartbreak"}}"#,
+        ),
+        None,
+    );
+    let joins = joins_after(SheetFacts { theme: Some(Theme::Heartbreak), ..from("C", Some(100.0)) }, &book, &[]);
+    assert_eq!(joins.iter().map(|j| j.code.as_str()).collect::<Vec<_>>(), ["same", "next", "none", "apart", "slow"]);
+    assert_eq!(joins.iter().map(|j| j.theme_step).collect::<Vec<_>>()[..4], [ThemeStep::Same, ThemeStep::Follows, ThemeStep::Unknown, ThemeStep::Apart]);
+    let labels: Vec<_> = joins.iter().filter_map(|j| j.theme_label()).collect();
+    assert_eq!(labels, ["also heartbreak", "the story goes on: comfort", "fun", "also heartbreak"]);
 }
 
 #[test]

@@ -54,7 +54,7 @@ pub fn MedleyPanel(
     // What can follow the last part, by its key and tempo (a beat tapped here is closer than the sheet's)
     let last = draft.parts.last().map(|part| {
         let bpm = grids.get(&part.song_id).map(|g| g.bpm()).or(sheets.get(&part.code).bpm);
-        (part.clone(), SheetFacts { key: keys.last().copied().flatten(), bpm })
+        (part.clone(), SheetFacts { key: keys.last().copied().flatten(), bpm, theme: sheets.get(&part.code).theme })
     });
     let used: Vec<&str> = draft.parts.iter().map(|p| p.code.as_str()).collect();
     let joins: Vec<_> = last
@@ -229,7 +229,7 @@ pub fn MedleyPanel(
                         } else if joins.is_empty() {
                             "No other song with a chord sheet is close enough in key and speed."
                         } else {
-                            "From the key and speed on the chord sheets, for songs that have one. Listen before you rely on it."
+                            "From the key, speed and theme on the chord sheets, for songs that have one. Listen before you rely on it."
                         }
                     }
                     ul { class: "medley-saved",
@@ -241,6 +241,7 @@ pub fn MedleyPanel(
                                     span { class: "medley-join-why",
                                         "{join.key} · {join.key_step.label()} · {join.tempo.label()}"
                                         if let Some(bpm) = join.bpm { " · ♩ {bpm:.0}" }
+                                        if let Some(theme) = join.theme_label() { " · {theme}" }
                                     }
                                 }
                                 button {
@@ -320,6 +321,15 @@ pub fn MedleyPanel(
                         },
                         "Share"
                     }
+                    if ready {
+                        a {
+                            class: "ctrl-btn action-btn medley-band",
+                            href: "/band{share_fragment(&draft)}",
+                            target: "_blank",
+                            title: "Every part's chords on one page, in one key, for a live band",
+                            "Band sheet ↗"
+                        }
+                    }
                     button {
                         class: "ctrl-btn action-btn",
                         title: "Start a new medley",
@@ -358,6 +368,7 @@ pub fn MedleyPanel(
                                 },
                                 "Queue"
                             }
+                            a { class: "antic-btn", href: "/band{share_fragment(&medley)}", target: "_blank", title: "Chords for a live band", "Band ↗" }
                             button { class: "antic-btn", onclick: move |_| book.write().edit(i), "Edit" }
                             button { class: "item-delete-btn", title: "Delete this medley", onclick: move |_| book.write().delete(i), "✕" }
                         }

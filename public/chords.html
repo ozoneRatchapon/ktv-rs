@@ -25,6 +25,8 @@
         #results, #written { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
         #results { max-height: 50vh; overflow-y: auto; }
         #results button, #written button { width: 100%; text-align: left; font-weight: 400; }
+        #written li { display: flex; gap: 6px; }
+        #written select { flex: 0 0 auto; max-width: 40%; }
         .code { color: #00f5d4; font-weight: 700; margin-right: 8px; }
         .artist { display: block; color: #a3aec2; font-size: 14px; }
         .facts { float: right; color: #fbbf24; font-weight: 700; }
@@ -89,6 +91,7 @@
                 <label>Tempo (BPM)<input id="bpm" name="bpm" type="number" min="40" max="240" step="0.1" inputmode="decimal" /></label>
                 <label>Tap the beat<button id="tap" type="button">Tap</button></label>
                 <label>Beats in a bar<select id="beats" name="beats"><option>3</option><option selected>4</option><option>6</option></select></label>
+                <label>What it is about<select id="theme" name="theme"></select></label>
                 <label>Bar 1 in the karaoke video (s)<input id="start" name="start_secs" type="number" min="0" max="600" step="0.01" inputmode="decimal" /></label>
                 <label id="start_now_label" hidden>While it plays<button id="start_now" type="button">Bar 1 is now</button></label>
             </div>
@@ -105,6 +108,7 @@
     </section>
 </main>
 <script src="/song_search.js"></script>
+<script src="/chord_reader.js"></script>
 <script src="/chords.js"></script>
 </body>
 </html>

@@ -40,13 +40,17 @@ fn main() -> Result<(), String> {
     check_fresh(&history, &songs)?;
     let date = today();
     history.add(&date, &songs);
-    let ranking = history.ranking();
+    let (ranking, rising) = (history.ranking(), history.rising());
     store::write(&paths.views, &history.to_tsv())?;
-    store::write(&paths.popularity, &popularity_json(&date, &ranking))?;
+    store::write(
+        &paths.popularity,
+        &popularity_json(&date, &ranking, &rising),
+    )?;
     eprintln!(
-        "ranked {} of {} songs, {} dates kept",
+        "ranked {} of {} songs, {} rising, {} dates kept",
         ranking.len(),
         songs.len(),
+        rising.len(),
         history.dates.len()
     );
     Ok(())

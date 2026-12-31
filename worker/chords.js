@@ -4,7 +4,7 @@
 //
 // R2 objects this Worker owns (deploys never write them):
 // - `chord_reports.json`: `{pending: [{code, ...sheet, title, artist, at}]}`, one per song
-// - `chords.json`: `{"<keypad code>": {key, bpm, beats, start_secs, text, title, artist}}`
+// - `chords.json`: `{"<keypad code>": {key, bpm, beats, start_secs, text, title, artist, theme?}}`
 // By code, not video id: a song keeps its code when its label uploads the video again.
 // Only chord names and section names are taken: a line with any other word is refused, so no lyrics get in.
 import { body_of, clean, is_owner, json, read, update } from './requests.js';
@@ -19,6 +19,8 @@ const MAX_START = 600;
 const MAX_BODY = 16384;
 /** Songbook codes; 90001 and up are songs added on one device. */
 const CODE = /^[1-8]\d{4}$/;
+/** src/chords/theme.rs */
+const THEMES = ['crush', 'love', 'longing', 'unrequited', 'heartbreak', 'comfort', 'fun'];
 const KEY = /^[A-G][#b]?m?$/;
 const SECTION = /^\[[^[\]]{0,24}\]\s*(?:[x×]?\s*\d{1,2})?$/iu;
 const WORD = /^(?:%|\.|-|N\.C\.|NC|[A-G][#b♯♭]?(?:maj|min|m|M|sus|add|dim|aug|b5|[°+\d])*(?:\/[A-G][#b♯♭]?)?)$/i;
@@ -35,17 +37,21 @@ export function is_sheet_text(text) {
 
 /** A sheet as stored (with its `code`), or null when a field is out of range or it says nothing at all. */
 export function parse_sheet(msg) {
-    const { code, key = null, bpm = null, beats = 4, start_secs = null, text = '' } = msg ?? {};
+    const { code, key = null, bpm = null, beats = 4, start_secs = null, text = '', theme } = msg ?? {};
     if (typeof code !== 'string' || !CODE.test(code)) return null;
     if (key !== null && !(typeof key === 'string' && KEY.test(key))) return null;
     if (bpm !== null && !(Number.isFinite(bpm) && bpm >= BPM.min && bpm <= BPM.max)) return null;
     if (!BEATS.includes(beats)) return null;
     if (start_secs !== null && !(Number.isFinite(start_secs) && start_secs >= 0 && start_secs <= MAX_START)) return null;
+    if (theme !== undefined && theme !== null && !THEMES.includes(theme)) return null;
     if (!is_sheet_text(text)) return null;
     if (key === null && bpm === null && !text.trim()) return null;
     const round = (n, step) => (n === null ? null : Math.round(n * step) / step);
-    return { code, key, bpm: round(bpm, 10), beats, start_secs: round(start_secs, 100), text: text.trim(), title: clean(msg.title), artist: clean(msg.artist) };
+    return { code, key, bpm: round(bpm, 10), beats, start_secs: round(start_secs, 100), text: text.trim(), title: clean(msg.title), artist: clean(msg.artist), ...(theme === undefined ? {} : { theme }) };
 }
+
+/** `sheet` over the one there: a page from before themes says nothing about one, so it stays. */
+const over = (before, sheet) => (before?.theme && sheet.theme === undefined ? { ...sheet, theme: before.theme } : sheet);
 
 /** `POST /api/chord_sheet` from a page on this site: waits for the owner (`pending`). A newer one for a song replaces
  *  the waiting one. */
@@ -80,7 +86,7 @@ export async function admin_chords(request, env) {
             if (!parsed) return json({ error: 'bad_request' }, 400);
             const { code, ...sheet } = parsed;
             return update(env.DATA, [CHORDS], ([chords]) => {
-                chords[code] = sheet;
+                chords[code] = over(chords[code], sheet);
                 return { write: [CHORDS[0]], result: json({ state: 'published' }) };
             });
         }
@@ -90,7 +96,7 @@ export async function admin_chords(request, env) {
                 const report = reports.pending.find((p) => p.code === msg.code);
                 if (!report) return { result: json({ error: 'not_pending' }, 400) };
                 const { code, at: _, ...sheet } = report;
-                chords[code] = sheet;
+                chords[code] = over(chords[code], sheet);
                 reports.pending = reports.pending.filter((p) => p !== report);
                 return { write: [CHORDS[0], REPORTS[0]], result: json({ ok: true }) };
             });

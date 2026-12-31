@@ -133,6 +133,48 @@ fn history_keeps_the_last_weeks_and_ranks_by_the_newest_known_count() {
 }
 
 #[test]
+fn rising_songs_grew_more_than_the_rounding_since_a_run_days_ago() {
+    let mut history = ViewHistory::default();
+    history.add(
+        "2026-12-29",
+        &[
+            views(1, Some(2_000)),
+            views(2, Some(1_300_000)),
+            views(3, Some(50_000)),
+            views(4, Some(500)),
+            views(5, None),
+        ],
+    );
+    assert!(history.rising().is_empty(), "one run");
+    history.add(
+        "2026-12-31",
+        &[
+            views(1, Some(9_000)),
+            views(2, Some(1_400_000)),
+            views(3, Some(60_000)),
+            views(4, Some(550)),
+            views(5, Some(9_000)),
+        ],
+    );
+    assert!(history.rising().is_empty(), "two days apart");
+    history.add(
+        "2027-01-02",
+        &[
+            views(1, Some(9_000)),
+            views(2, Some(1_400_000)),
+            views(3, Some(60_000)),
+            views(4, Some(550)),
+            views(5, Some(9_000)),
+        ],
+    );
+    assert_eq!(
+        history.rising(),
+        [1, 3],
+        "over the new year; a big song's one rounding step, 50 views and a new song are left out"
+    );
+}
+
+#[test]
 fn a_cut_short_listing_is_refused() {
     let mut history = ViewHistory::default();
     assert!(
@@ -157,9 +199,9 @@ fn dates_and_the_app_file() {
     assert_eq!(civil_date(19_782), "2024-02-29");
     assert_eq!(civil_date(20_818), "2026-12-31");
     let json: serde_json::Value =
-        serde_json::from_str(&popularity_json("2026-12-31", &[3, 1])).expect("json");
+        serde_json::from_str(&popularity_json("2026-12-31", &[3, 1], &[1])).expect("json");
     assert_eq!(
         json,
-        serde_json::json!({"as_of": "2026-12-31", "codes": [3, 1]})
+        serde_json::json!({"as_of": "2026-12-31", "codes": [3, 1], "rising": [1]})
     );
 }

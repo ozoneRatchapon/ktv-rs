@@ -3,7 +3,13 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
-## [0.79.0] - 2026-12-31
+## [0.80.0] - 2026-12-31
+### Added
+- **Band sheet** (plan 010): **Band sheet ↗** in the medley builder opens every part's chords on one page for a live band, with what changes between the songs (key and speed). Put the whole medley in one key, move a single song, leave sections out, make it bigger or print it. A share link's medley works too: it stays in the address and never reaches the server.
+- **Themes** (plan 010): a chord sheet can say what its song is about (falling in love, in love, missing someone, one-sided love, heartbreak, comfort, fun). **Joins well** uses it after speed and key, and says when the story goes on. The owner sets themes in the list on `/chords`.
+- **📈 Rising** in the songbook: karaoke whose views grew fastest lately. It appears by itself after the second weekly count.
+
+## [0.79.0] - 2026-12-31 (`187bbf01`)
 ### Added
 - **🔥 Top hits on the phone**: the phone remote and the tip request page list the booth's 100 top hits with one tap, for a guest with no song in mind.
 

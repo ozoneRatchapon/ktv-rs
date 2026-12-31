@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Band sheet · KTV-RS</title>
+    <meta name="description" content="A medley's chords on one page, in one key, for a live band." />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.ico" />
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; min-height: 100vh; background: #07080d; color: #f8fafc; font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Thai', sans-serif; }
+        main { margin: 0 auto; max-width: 1200px; padding: 14px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
+        h1 { font-size: 24px; margin: 0; }
+        h2 { font-size: 20px; margin: 0; }
+        a { color: #00f5d4; }
+        .muted, .about { color: #a3aec2; font-size: 14px; margin: 0; }
+        .row { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+        select, button { font: inherit; font-weight: 700; min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid #2a3142; background: #141926; color: #e2e8f0; cursor: pointer; }
+        #parts { display: flex; flex-direction: column; gap: 10px; }
+        .part { padding: 12px; border: 1px solid #2a3142; border-radius: 14px; }
+        .about { color: #fbbf24; font-weight: 700; }
+        .moves { display: flex; gap: 6px; margin-left: auto; }
+        .join { margin: 0; text-align: center; color: #00f5d4; font-weight: 800; font-size: 18px; }
+        .section { margin-top: 8px; }
+        .section_name { min-height: 36px; padding: 4px 10px; margin-bottom: 4px; color: #a3aec2; background: none; }
+        .out .section_name { text-decoration: line-through; opacity: 0.6; }
+        .bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+        .bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.35em; min-height: 2em; padding: 4px 8px; border: 1px solid #2a3142; border-radius: 8px; background: #10141f; font-weight: 800; font-size: calc(clamp(15px, 3.2vw, 24px) * var(--size, 1)); line-height: 1.15; }
+        .bar span { flex: var(--share, 1) 1 0; min-width: max-content; }
+        @media (max-width: 600px) { .bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar { font-size: calc(20px * var(--size, 1)); } }
+        @media print {
+            body, .bar, .part { background: #fff; color: #000; }
+            main { max-width: none; padding: 0; }
+            #controls, .moves, .out, .home { display: none !important; }
+            .part, .bar { border-color: #999; }
+            .about, .join, .section_name { color: #000; }
+            .section_name { border: 0; padding: 0; min-height: 0; }
+            .section { break-inside: avoid; }
+            .bar { font-size: calc(14px * var(--size, 1)); min-height: 0; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <div class="row"><h1 id="title" lang="th"></h1><a class="home" href="/">KTV-RS</a></div>
+    <div id="controls" class="row" hidden>
+        <select id="target" name="target" aria-label="Key for the whole medley"></select>
+        <button id="smaller" type="button" aria-label="Smaller chords">A−</button>
+        <button id="bigger" type="button" aria-label="Bigger chords">A+</button>
+        <button id="print" type="button">Print</button>
+        <button id="reset" type="button" hidden>Start over</button>
+        <p class="muted">Tap a section's name to leave it out. The sheets cover whole songs: keep the sections you play.</p>
+    </div>
+    <p id="empty" class="muted" hidden>No medley here. Build one in <a href="/">KTV-RS</a> (Queue → Medley), then press <strong>Band sheet</strong>.</p>
+    <p id="note" role="status"></p>
+    <div id="parts"></div>
+</main>
+<script src="/song_search.js"></script>
+<script src="/chord_reader.js"></script>
+<script src="/band.js"></script>
+</body>
+</html>
