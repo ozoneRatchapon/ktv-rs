@@ -340,7 +340,7 @@ test('first visit, autoplay blocked: the clock waits, Play shows, Space starts t
     const time = `document.querySelector('.current-time')?.textContent`;
     const start = await page.eval(time);
     const button = `[...document.querySelectorAll('.player-main-controls-row button')].find((b) => /Playback/.test(b.title))?.textContent`;
-    await page.wait_for(`${button} === 'Play'`, 6000);
+    await page.wait_for(`${button} === 'Play'`); // the full wait: YouTube's frame can be slow on CI
     assert.equal(await page.eval(time), start, 'time did not run while the video was not playing');
     assert.equal(await page.eval(`window.KtvSync.debug().karaoke_state`), -1, 'YouTube: unstarted');
     await page.eval(`document.activeElement?.blur()`);
@@ -588,6 +588,22 @@ test('phone remote: the Keypad QR opens /remote, a phone sees the stage, queues 
     assert.equal(await phone.eval(`document.getElementById('reply').dataset.ok`), 'true');
     await booth.wait_for(`document.querySelector('.auto-dj-toast')?.textContent.includes('📱 Queued 10001')`);
     await phone.wait_for(`[...document.querySelectorAll('#next li')].some((li) => li.textContent.startsWith('10001') && li.textContent.includes('📱 Phone'))`);
+    // No song in mind: one tap lists the booth's top hits, a second tap closes them, typing replaces them
+    const listed = `document.querySelectorAll('#results button').length`;
+    await phone.eval(`document.getElementById('hits').click()`);
+    await phone.wait_for(`${listed} === 100`);
+    assert.match(await phone.eval(`document.querySelector('#results .artist').textContent`), /^No\. 1 · /);
+    await phone.eval(`document.getElementById('hits').click()`);
+    assert.equal(await phone.eval(listed), 0);
+    await phone.eval(`document.getElementById('hits').click()`);
+    await phone.wait_for(`${listed} === 100`);
+    await phone.eval(`(() => { const i = document.getElementById('song_search'); i.value = 'รักไม่ไหวแล้ว'; i.dispatchEvent(new Event('input')); })()`);
+    await phone.wait_for(`${listed} > 0 && ${listed} < 100 && document.getElementById('hits').getAttribute('aria-expanded') === 'false'`);
+    await phone.eval(`document.getElementById('hits').click()`);
+    await phone.wait_for(`${listed} === 100`);
+    const hit = await phone.eval(`(() => { const b = document.querySelector('#results button'); const code = b.querySelector('.code').textContent; b.click(); return code; })()`);
+    assert.deepEqual([await phone.eval(`document.getElementById('code').value`), await phone.eval(listed)], [hit, 0]);
+    assert.equal(await phone.eval(`document.getElementById('queue').disabled`), false, 'ready to add (not sent: a phone may send only a few commands in a row)');
     // A code the booth does not have is refused with a reason
     await phone.eval(`(() => { const c = document.getElementById('code'); c.value = '00000'; c.dispatchEvent(new Event('input')); document.getElementById('queue').click(); })()`);
     await phone.wait_for(`document.getElementById('reply').textContent === 'No song with code 00000'`);
@@ -2042,6 +2058,10 @@ test('tip request: the room QR opens the phone page; a paid request plays next a
   assert.equal(await page.eval(`document.getElementById('code').value`), '10004');
   assert.match(await page.eval(`document.getElementById('pay').getAttribute('href')`), /&memo=ktv%3Areq%3A10004$/);
   assert.equal(await page.eval(`document.querySelectorAll('#results li').length`), 0, 'results close on pick');
+  await page.eval(`document.getElementById('hits').click()`);
+  await page.wait_for(`document.querySelectorAll('#results button').length === 100`);
+  const hit = await page.eval(`(() => { const b = document.querySelector('#results button'); b.click(); return b.querySelector('.code').textContent; })()`);
+  assert.match(await page.eval(`document.getElementById('pay').getAttribute('href')`), new RegExp(`&memo=ktv%3Areq%3A${hit}$`));
 }));
 
 test('MC voice + mic: while the MC talks the mic scores nothing (its voice is not singing), then listens again', () => with_page({ fake_mic: true }, async (page) => {

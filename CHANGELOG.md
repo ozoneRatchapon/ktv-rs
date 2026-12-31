@@ -3,6 +3,10 @@
 User-visible changes per release. Live at https://ktv-rs.solana-thailand.workers.dev (Cloudflare Worker version in brackets).
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/) (0.x: anything may change).
 
+## [0.79.0] - 2026-12-31
+### Added
+- **🔥 Top hits on the phone**: the phone remote and the tip request page list the booth's 100 top hits with one tap, for a guest with no song in mind.
+
 ## [0.78.0] - 2026-12-31 (`263444c7`)
 ### Added
 - **🎤 Sung most here** in the songbook: the songs sung most often on this device, with how many times. A song counts once at least half of it was sung; songs Auto-DJ played by itself and parts of a medley do not. Counting starts with this version. Kept on this device only; **Clear my data** removes it.

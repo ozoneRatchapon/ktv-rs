@@ -55,6 +55,10 @@ test('phone search ranks like the booth and finds artist + title typed together'
     assert.deepEqual(codes('10002'), ['10002'], 'code');
     assert.deepEqual(codes('   '), []);
     assert.equal(find_songs(songs, 'รัก', 2).length, 2, 'limit');
+    const { top_hits } = require('../public/song_search.js');
+    const marked = parse_songs('1\ta\tx\t\thit\n2\tb\ty\t\n3\tc\tz\t\tmv\n4\td\tw\t\thit\n');
+    assert.deepEqual(top_hits(marked).map((s) => s.code), ['1', '4'], 'top hits in file order');
+    assert.deepEqual(top_hits(songs), [], 'an older index marks none');
 });
 
 test('approved requests (extras.json) are found on the phone page too; junk gives none', () => {

@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 
 use app::catalog::builtin_catalog;
-use app::picks::by_popularity;
+use app::picks::{by_popularity, top_hits, Picks, Shelf};
 use app::library::{parse_with, song_index, Additions, Library, Songbook};
 
 fn main() -> io::Result<()> {
@@ -15,5 +15,7 @@ fn main() -> io::Result<()> {
     let lib = Library::new(Box::leak(Box::new(Songbook::new(library).with_popularity(Some(include_str!("../assets/popularity.json"))))));
     // Most viewed first: the phone page lists equal matches in file order
     let songs = by_popularity(builtin_catalog().iter().chain(lib.songs()).collect(), lib);
-    io::stdout().lock().write_all(song_index(songs).as_bytes())
+    // The same list as the booth's Top hits
+    let hits = top_hits(Picks::default().shelf(builtin_catalog(), lib, &Shelf::Hits));
+    io::stdout().lock().write_all(song_index(songs.iter().copied(), &hits).as_bytes())
 }
